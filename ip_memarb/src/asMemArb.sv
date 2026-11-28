@@ -96,6 +96,10 @@ module asMemArb (
   // ---------------------------------------------------------------------------
   logic grant_d_s, grant_i_s;
 
+  // MEALY: grant_d_s/grant_i_s depend on state AND dcache_axi4/icache_axi4.arvalid;
+  // the AR request must pass through in its first cycle (a registered grant
+  // would add one cycle per burst). Glitches are harmless: the grants only
+  // steer AXI muxes that are sampled at the clock edge.
   assign grant_d_s = (state_s == ARB_GRANT_D_ST) | (state_s == ARB_IDLE_ST & dcache_axi4.arvalid);
   assign grant_i_s = (state_s == ARB_GRANT_I_ST) | (state_s == ARB_IDLE_ST & ~dcache_axi4.arvalid & icache_axi4.arvalid);
 

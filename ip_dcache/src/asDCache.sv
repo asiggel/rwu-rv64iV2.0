@@ -252,6 +252,11 @@ module asDCache #(
   end
 
   // SRAM / vd_reg write-port combinatorial decode
+  // MEALY: the FILL and EVICT_B write enables depend on state AND
+  // axi_if.rvalid/rlast/rresp resp. axi_if.bvalid/bresp; the last fill beat
+  // must be written in the cycle it arrives (registering would need an extra
+  // cycle + buffer), and the flush invalidate must coincide with the B
+  // response. Glitches are harmless: only feeds synchronous write ports.
   always_comb begin
     data_wr_en_s   = 1'b0;
     data_wr_way_s  = fill_way_r;

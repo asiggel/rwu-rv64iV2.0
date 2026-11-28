@@ -81,6 +81,9 @@ module as_rx (input  logic                  clk_i,
 
   // FSM block 3: output CLC
   // generate rdy in the middle of stop bit
+  // MEALY: rdy_s depends on state AND br2_i; br2_i marks the middle of the
+  // stop bit, which the state alone cannot resolve. Glitches are harmless:
+  // rdy_s only feeds the delay_rdy_r edge detector.
   assign rdy_s = ( (state_s == stop_st) && (br2_i == 1) ) ? 1 : 0;
   always_ff @(posedge clk_i, posedge rst_i)
   begin

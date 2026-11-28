@@ -31,7 +31,9 @@ module asScratch #(
   // -------------------------------------------------------------------------
   assign waddr_s = cpu_if.dc_addr[ADDR_W+2:3];
 
-  // MEALY: dc_stall depends on state AND dc_req/dc_wr inputs
+  // MEALY: dc_stall depends on state AND dc_req/dc_wr inputs; the SRAM read
+  // data arrives one cycle later, so the CPU must be stalled in the request
+  // cycle itself (a registered stall would come one cycle too late).
   assign cpu_if.dc_stall      = cpu_if.dc_req & ~cpu_if.dc_wr & (sc_state_s == IDLE_ST);
   assign cpu_if.dc_rvalid     = (sc_state_s == BUSY_ST);
   assign cpu_if.dc_flush_done = 1'b0;
@@ -104,6 +106,9 @@ module asScratch #(
   // 6. Module instantiations
   // -------------------------------------------------------------------------
   // To target ASIC: replace as_sram_sp64 with the X-Fab SRAM wrapper.
+  // MEALY: cen_i depends on state AND dc_req; the SRAM must be enabled in the
+  // request cycle to keep the 1-cycle read latency. Glitches are harmless:
+  // cen_i is only sampled at the SRAM clock edge.
   as_sram_sp64 #(.DEPTH(SP_DEPTH)) sram (
     .clk_i  (clk_i),
     .cen_i  (cpu_if.dc_req & (sc_state_s == IDLE_ST)),

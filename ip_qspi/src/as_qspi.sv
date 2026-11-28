@@ -361,6 +361,10 @@ module as_qspi (
   // ---------------------------------------------------------------------------
   // FIFO strobes
   // ---------------------------------------------------------------------------
+  // MEALY: tx_rd_o/rx_wr_o depend on state AND ctrl_reg_i.cpol/clkdiv_reg_i
+  // (via sck_drive_s/sck_sample_s); the FIFO strobe must coincide with the SCK
+  // edge that shifts the last bits. The inputs are configuration registers,
+  // stable during a transfer, so no glitch reaches the FIFOs.
   assign tx_rd_o = (state_s == dat_st) &&  tx_flag_r && sck_drive_s  &&
                    ((cnt_dat_r + {17'd0,bpc_s}) > dat_max_s);
 
