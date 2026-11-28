@@ -5,7 +5,7 @@
 
 \paragraph{D-Cache FSM overview.}
 The \texttt{asDCache} module implements a write-back, write-allocate
-4-way set-associative cache with a full 11-state Moore-FSM
+4-way set-associative cache with a full 12-state Moore-FSM
 (Fig.~\ref{fig:asDCacheFsm01}).
 The three columns in the figure reflect the three independent activity
 paths:
@@ -21,7 +21,9 @@ paths:
   \item \textbf{Right column (flush path):}
     \textsc{Flush} $\to$ \textsc{Flush\_Evict\_Prep} $\to$
     \textsc{Evict\_AW}; entered from \textsc{Idle} on
-    \texttt{dc\_flush\_i}.
+    \texttt{dc\_flush\_i}. After the write-back of a dirty line,
+    \textsc{Evict\_B} $\to$ \textsc{Flush\_Inv} invalidates the line
+    and advances the flush pointer.
 \end{itemize}
 
 \noindent
@@ -136,6 +138,16 @@ a normal dirty-victim eviction from a flush-triggered write-back.
       \end{array}$\end{tiny}
     };
 
+  % FLUSH_INV (below EVICT_B)
+  \node[state with output] (flush_inv) at (-6,-12)
+    { \texttt{FLUSH\_INV}
+      \nodepart{lower}
+      \begin{tiny}$\begin{array}{l}
+        \mathit{stall}{=}1 \\
+        \mathit{vd\_we}{=}1
+      \end{array}$\end{tiny}
+    };
+
   % ERR (right of FILL)
   \node[state with output] (err) at (5,-9)
     { \texttt{ERR}
@@ -200,12 +212,9 @@ a normal dirty-victim eviction from a flush-triggered write-back.
       edge [bend left=20]
         node [below right] {\scriptsize $\mathit{bvalid}{\wedge}\mathit{ok}{\wedge}\neg\mathit{fm}$}
         (miss)
-      edge [out=60, in=220]
-        node [below] {\scriptsize $\mathit{bvalid}{\wedge}\mathit{ok}{\wedge}\mathit{fm}{\wedge}\mathit{more}$}
-        (flush)
-      edge [out=85, in=200]
-        node [left] {\scriptsize $\mathit{bvalid}{\wedge}\mathit{ok}{\wedge}\mathit{fm}{\wedge}\mathit{done}$}
-        (idle)
+      edge
+        node [left] {\scriptsize $\mathit{bvalid}{\wedge}\mathit{ok}{\wedge}\mathit{fm}$}
+        (flush_inv)
       edge
         node [below] {\scriptsize $\mathit{bvalid}{\wedge}\mathit{bresp}{\neq}0$}
         (err)
@@ -262,6 +271,16 @@ a normal dirty-victim eviction from a flush-triggered write-back.
         node [below] {\scriptsize $\mathbf{1}$}
         (evict_aw);
 
+  % FLUSH_INV: routed around the outside of the figure
+  \draw[->, rounded corners=8pt]
+    (flush_inv.south) -- (-6,-14.2) -- (9,-14.2) -- (9,1.6) -- (6,1.6)
+      node [above, pos=0.5] {\scriptsize $\mathit{more}$}
+      -- (flush.north);
+  \draw[->, rounded corners=8pt]
+    (flush_inv.west) -- (-10,-12) -- (-10,1.6) -- (-0.5,1.6)
+      node [above, pos=0.5] {\scriptsize $\mathit{done}$}
+      -- (idle.north west);
+
 \end{tikzpicture}
 }% end resizebox
 \caption{Moore-FSM: \texttt{asDCache} Data Cache Controller
@@ -274,7 +293,8 @@ a normal dirty-victim eviction from a flush-triggered write-back.
   $\mathit{done}$: flush complete (all sets/ways iterated);
   $\mathit{ok}$: AXI4 response is OKAY ($\mathit{bresp}{=}0$ or
   $\mathit{rresp}{=}0$);
-  $\mathit{wr}$: the CPU request was a store (\texttt{lk\_wr\_r}).
+  $\mathit{wr}$: the CPU request was a store (\texttt{lk\_wr\_r});
+  $\mathit{vd\_we}$: valid/dirty write port clears the flushed line.
   \textbf{Outputs} $\mathit{rvalid}{=}{\neg}\mathit{wr}$ in
   \textsc{Fill\_Resp}: only a load returns data to the CPU.
   Self-loop label \textbf{1} denotes an unconditional single-cycle
@@ -348,15 +368,21 @@ a normal dirty-victim eviction from a flush-triggered write-back.
       \item $\mathit{bresp}{=}0$ and $\neg\mathit{flush\_mode\_r}$
         (normal miss eviction): proceed to fill the line; drive AR
         channel; go to \textsc{Miss}.
-      \item $\mathit{bresp}{=}0$ and $\mathit{flush\_mode\_r}$ and
-        more flush work remains (\texttt{flush\_way\_r} or
-        \texttt{flush\_idx\_r} not exhausted): invalidate the evicted
-        line via the combinatorial write-port; advance the flush
-        pointer; go back to \textsc{Flush}.
-      \item $\mathit{bresp}{=}0$ and $\mathit{flush\_mode\_r}$ and all
-        sets/ways exhausted: assert \texttt{dc\_flush\_done\_o};
-        de-assert stall; go to \textsc{Idle}.
+      \item $\mathit{bresp}{=}0$ and $\mathit{flush\_mode\_r}$
+        (flush write-back): go to \textsc{Flush\_Inv}.
     \end{itemize}
+
+  \item[\texttt{FLUSH\_INV}]
+    One-cycle state after a successful flush write-back.
+    The written-back line is invalidated via the valid/dirty write port;
+    the write enable depends on the state only (Moore), not on the
+    AXI4 B-channel inputs.
+    Advance the flush pointer (\texttt{flush\_way\_r}, then
+    \texttt{flush\_idx\_r}).
+    If more flush work remains, go back to \textsc{Flush}; otherwise
+    assert \texttt{dc\_flush\_done\_o}, de-assert stall and go to
+    \textsc{Idle}.
+    Costs one cycle per dirty line during a flush.
 
   \item[\texttt{MISS}]
     AXI4 AR-channel handshake for a cache-line fill.
@@ -374,20 +400,20 @@ a normal dirty-victim eviction from a flush-triggered write-back.
         \texttt{fill\_buf\_r}; increment \texttt{beat\_r}; remain in
         \textsc{Fill}.
       \item $\mathit{rvalid}{\wedge}\mathit{rlast}{\wedge}\mathit{ok}$:
-        on the last beat the combinatorial write-port decode writes
-        data, tag, and valid bit to the SRAMs; if the original request
-        was a write-miss (\texttt{lk\_wr\_r}), the write data is merged
-        into the fill line before the SRAM write; update PLRU; for a
-        read, latch the extracted data word into \texttt{rdata\_r};
-        go to \textsc{Fill\_Resp}.
+        store the last beat into \texttt{fill\_buf\_r} (the full line
+        is now buffered); update PLRU; go to \textsc{Fill\_Resp}.
     \end{itemize}
 
   \item[\texttt{FILL\_RESP}]
     One-cycle response state after a successful fill.
     \texttt{dc\_stall\_o} is de-asserted.
-    For a load: assert \texttt{dc\_rvalid\_o} with the latched data word.
-    For a write-miss: no rdata output; the merged line has already been
-    written to the SRAM in \textsc{Fill}.
+    The buffered line is written to the SRAMs (data, tag, valid bit;
+    dirty bit for a write-miss). For a write-miss (\texttt{lk\_wr\_r})
+    the store data is merged into the line before the write.
+    The write enables depend on the state only (Moore), not on the
+    AXI4 R-channel inputs.
+    For a load: extract the data word from the buffered line and
+    assert \texttt{dc\_rvalid\_o}.
     Return to \textsc{Idle}.
 
   \item[\texttt{ERR}]
@@ -477,10 +503,11 @@ the single registered bit \texttt{busy\_r} (Fig.~\ref{fig:asScratchFsm01}).
 \end{tikzpicture}
 \caption{Moore-FSM: \texttt{asScratch} Scratchpad Controller
   (\texttt{ip\_scratch/src/asScratch.sv}).
-  \textbf{Note:} The \texttt{dc\_stall\_o} output is a Mealy signal
-  (\textit{stall} $= \mathit{req} \wedge \neg\mathit{wr} \wedge
-  \neg\mathit{busy\_r}$) and therefore depends on both state and
-  inputs; it is not shown in the state node.
+  \textbf{Note:} \texttt{dc\_stall\_o} is tied to 0: the read latency
+  is fixed at one cycle and the CPU waits for \texttt{dc\_rvalid\_o}.
+  The only Mealy signal is the SRAM enable \texttt{cen\_i}
+  ($\mathit{req} \wedge \neg\mathit{busy\_r}$), which must be active in
+  the request cycle itself.
   Stores (\textit{req}~$\wedge$~\textit{wr}) are single-cycle and
   never cause a stall; the SRAM write completes in the same cycle.
   Only loads (\textit{req}~$\wedge$~$\neg$\textit{wr}) require one
@@ -499,13 +526,12 @@ the single registered bit \texttt{busy\_r} (Fig.~\ref{fig:asScratchFsm01}).
         assert \texttt{cen\_i}, \texttt{we\_i}, and the byte-write
         enables \texttt{wbe\_i} from \texttt{dc\_wstrb\_i}; the
         SRAM completes the write in the current cycle; remain in
-        \textsc{Idle} with no stall.
-        The \texttt{dc\_stall\_o} output is low for stores.
+        \textsc{Idle}.
       \item \textbf{Load} ($\mathit{req}{\wedge}\neg\mathit{wr}$):
         latch \texttt{dc\_size\_i} and \texttt{dc\_addr[2:0]} into
         \texttt{size\_r} and \texttt{boff\_r}; assert \texttt{cen\_i}
-        with \texttt{we\_i\,=\,0}; assert \texttt{dc\_stall\_o}
-        (Mealy output); set \texttt{busy\_r\,=\,1}; go to \textsc{Busy}.
+        with \texttt{we\_i\,=\,0}; set \texttt{busy\_r\,=\,1};
+        go to \textsc{Busy}.
     \end{itemize}
 
   \item[\texttt{BUSY} ($\mathit{busy\_r}{=}1$)]
@@ -516,9 +542,7 @@ the single registered bit \texttt{busy\_r} (Fig.~\ref{fig:asScratchFsm01}).
     and byte offset \texttt{boff\_r}, following the RISC-V load
     semantics (\texttt{LB}/\texttt{LH}/\texttt{LW}/\texttt{LD}/
     \texttt{LBU}/\texttt{LHU}/\texttt{LWU}).
-    \texttt{dc\_rvalid\_o} is asserted; \texttt{dc\_stall\_o} is
-    de-asserted (Mealy: \textit{req} would be 0 because the CPU sees
-    stall and has not issued a new request).
+    \texttt{dc\_rvalid\_o} is asserted.
     Unconditional transition back to \textsc{Idle}.
 
 \end{description}

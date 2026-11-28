@@ -188,18 +188,20 @@ All signal names correspond directly to the \texttt{asICache} port list
         \texttt{fill\_buf\_r} at position \texttt{beat\_r}; increment
         \texttt{beat\_r}; remain in \textsc{Fill}.
       \item If $\mathit{rlast}{=}1$ and $\mathit{rresp}{=}0$:
-        write the full line (data + tag + valid) to the SRAM;
-        update PLRU; latch the requested instruction word into
-        \texttt{rdata\_r}; transition to \textsc{Respond}.
+        store the last beat into \texttt{fill\_buf\_r} (the full line
+        is now buffered); update PLRU; latch the requested instruction
+        word into \texttt{rdata\_r}; transition to \textsc{Respond}.
     \end{itemize}
 
   \item[\texttt{RESPOND}]
     One-cycle response state.
     \texttt{ic\_rvalid\_o} is pulsed high; \texttt{ic\_stall\_o} is
     de-asserted; the FSM returns to \textsc{Idle}.
-    This extra cycle exists because the SRAM write (in \textsc{Fill})
-    and the read-data extraction occur in the same cycle, and the
-    CPU must sample valid data on the following edge.
+    The buffered line (\texttt{fill\_buf\_r}) is written to the SRAMs
+    (data + tag + valid) in this state. The write enables depend on the
+    state only (Moore), not on the AXI4 R-channel inputs; the next
+    lookup can start at the earliest in the following \textsc{Idle}
+    cycle and therefore already sees the new line.
 
   \item[\texttt{ERR}]
     One-cycle error state.

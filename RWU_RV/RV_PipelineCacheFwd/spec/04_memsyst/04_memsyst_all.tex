@@ -385,22 +385,32 @@ In simulation the SPRAM macros are replaced by \texttt{asSpramModel}.
 \end{table}
 
 \paragraph{Internal algorithm.}
-On a write (\texttt{it\_we\_i} or \texttt{id\_we\_i} high):
-\begin{itemize}
-  \item Tag SRAM: \texttt{BWEN} is set to all-zero (write all 96 bits);
-    \texttt{WEN} is driven low; \texttt{A} receives \texttt{it\_addr\_i};
-    \texttt{D} receives \texttt{it\_wdata\_i}.
-  \item Data SRAM: \texttt{id\_wlane\_i} selects one 64-bit lane.
-    \texttt{BWEN[255:0]} is constructed as: bits\,$[(lane+1)\cdot64-1\,:\,lane\cdot64]$
-    are driven to \texttt{0} (write-enable); all other bits are \texttt{1}
-    (mask).
-    \texttt{D[63:0]} is replicated four times to fill \texttt{D[255:0]};
-    only the selected lane is actually written due to BWEN masking.
-\end{itemize}
-On a read (\texttt{it\_ce\_i} or \texttt{id\_ce\_i} high, write enables
-low): \texttt{WEN} is driven high; \texttt{BWEN} is irrelevant (ignored
-on reads by the SPRAM); the read data appears on \texttt{Q} one clock
-cycle later.
+The arbiter is a three-state Moore FSM
+(\textsc{Arb\_Idle}, \textsc{Arb\_Grant\_D}, \textsc{Arb\_Grant\_I}).
+The grant signals depend on the state only:
+$\mathit{grant\_d}{=}(\mathit{state}{=}\textsc{Arb\_Grant\_D})$,
+$\mathit{grant\_i}{=}(\mathit{state}{=}\textsc{Arb\_Grant\_I})$.
+
+\begin{enumerate}
+  \item \textbf{\textsc{Arb\_Idle}:} no master is connected; both see
+    \texttt{arready}\,=\,0 and hold \texttt{arvalid} (AXI4 rule).
+    If the D-Cache presents \texttt{arvalid}, go to
+    \textsc{Arb\_Grant\_D}; else if the I-Cache presents
+    \texttt{arvalid}, go to \textsc{Arb\_Grant\_I} (fixed priority
+    D-Cache $>$ I-Cache).
+
+  \item \textbf{\textsc{Arb\_Grant\_D} / \textsc{Arb\_Grant\_I}:}
+    AR and R channels of the granted master are connected to the QSPI
+    port (combinatorial mux); the other master sees idle values.
+    The grant is held until the last R beat is accepted
+    ($\mathit{rvalid}{\wedge}\mathit{rlast}{\wedge}\mathit{rready}$),
+    then the FSM returns to \textsc{Arb\_Idle}.
+\end{enumerate}
+
+Because the grant is a Moore output, a request passes to the QSPI port
+one cycle after it is presented (one extra cycle per cache miss,
+negligible compared with the QSPI burst latency).
+The data path is purely combinatorial; only the FSM state is registered.
 
 % -------------------------------------------------------------------------
 \subsubsection{\texttt{asDCacheBlock} -- D-Cache SRAM Wrapper}
@@ -898,9 +908,9 @@ D-Cache has priority over I-Cache (Table~\ref{tab:asArbPriority}).
   Signal & Dir & Width & Connected to & Description \\
   \hline
   \hline
-  \texttt{clk\_i}  & in & 1 & \texttt{asMemTop} & System clock (used only for grant register) \\
+  \texttt{clk\_i}  & in & 1 & \texttt{asMemTop} & System clock (FSM state register only) \\
   \hline
-  \texttt{rst\_i}  & in & 1 & \texttt{asMemTop} & Asynchronous reset; clears grant register \\
+  \texttt{rst\_i}  & in & 1 & \texttt{asMemTop} & Asynchronous reset; resets FSM to \textsc{Arb\_Idle} \\
   \hline
   \multicolumn{5}{|l|}{\textit{I-Cache AXI4 Slave Port (AR + R channels)}} \\
   \hline
