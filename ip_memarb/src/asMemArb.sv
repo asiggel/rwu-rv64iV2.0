@@ -83,25 +83,14 @@ module asMemArb (
   
   // FSM block: Output logic -> calculates outputs
   // ---------------------------------------------------------------------------
-  // Combinatorial grant signals
-  //
-  // grant_d_s is high when D-Cache owns or immediately wins the bus:
-  //   - We are in GRANT_D (burst in progress), OR
-  //   - We are in IDLE and D-Cache has a pending AR request
-  //     (D-Cache has higher priority, so it preempts I-Cache in IDLE)
-  //
-  // grant_i_s is high when I-Cache owns or immediately wins the bus:
-  //   - We are in GRANT_I (burst in progress), OR
-  //   - We are in IDLE, D-Cache has no pending request, and I-Cache does
+  // Moore grant signals: a master is connected to the QSPI port only in its
+  // GRANT state. In ARB_IDLE_ST both masters see arready=0 and hold arvalid
+  // (AXI4 rule), so the request passes one cycle later.
   // ---------------------------------------------------------------------------
   logic grant_d_s, grant_i_s;
 
-  // MEALY: grant_d_s/grant_i_s depend on state AND dcache_axi4/icache_axi4.arvalid;
-  // the AR request must pass through in its first cycle (a registered grant
-  // would add one cycle per burst). Glitches are harmless: the grants only
-  // steer AXI muxes that are sampled at the clock edge.
-  assign grant_d_s = (state_s == ARB_GRANT_D_ST) | (state_s == ARB_IDLE_ST & dcache_axi4.arvalid);
-  assign grant_i_s = (state_s == ARB_GRANT_I_ST) | (state_s == ARB_IDLE_ST & ~dcache_axi4.arvalid & icache_axi4.arvalid);
+  assign grant_d_s = (state_s == ARB_GRANT_D_ST);
+  assign grant_i_s = (state_s == ARB_GRANT_I_ST);
 
   // ---------------------------------------------------------------------------
   // AR channel: mux selected master → QSPI

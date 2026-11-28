@@ -31,10 +31,8 @@ module asScratch #(
   // -------------------------------------------------------------------------
   assign waddr_s = cpu_if.dc_addr[ADDR_W+2:3];
 
-  // MEALY: dc_stall depends on state AND dc_req/dc_wr inputs; the SRAM read
-  // data arrives one cycle later, so the CPU must be stalled in the request
-  // cycle itself (a registered stall would come one cycle too late).
-  assign cpu_if.dc_stall      = cpu_if.dc_req & ~cpu_if.dc_wr & (sc_state_s == IDLE_ST);
+  // Fixed 1-cycle read latency: the CPU waits for dc_rvalid, no stall needed.
+  assign cpu_if.dc_stall      = 1'b0;
   assign cpu_if.dc_rvalid     = (sc_state_s == BUSY_ST);
   assign cpu_if.dc_flush_done = 1'b0;
   assign cpu_if.dc_err        = 1'b0;

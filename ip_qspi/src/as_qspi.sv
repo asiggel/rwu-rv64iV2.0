@@ -98,6 +98,12 @@ module as_qspi (
   logic [4:0]  cnt_addr_r;
   logic [5:0]  cnt_dum_r;
   logic [19:0] cnt_dat_r;
+  // Transfer configuration, frozen while not in idle_st
+  /* verilator lint_off UNUSEDSIGNAL */ // only quad/dual/addr_len/cpol are used
+  qspi_ctrl_t  cfg_ctrl_r;
+  /* verilator lint_on UNUSEDSIGNAL */
+  logic [7:0]  cfg_clkdiv_r;
+  logic [15:0] cfg_len_r;
 
   // ---------------------------------------------------------------------------
   // Preparation logic:
@@ -105,8 +111,8 @@ module as_qspi (
   // ---------------------------------------------------------------------------
   // Bus width; detects from ctrl-reg if the transaction should be done with 1 bit, 2 bits or 4 bits in parallel
   // ---------------------------------------------------------------------------
-  assign bpc_s = ctrl_reg_i.quad ? 3'd4 :
-                 ctrl_reg_i.dual ? 3'd2 : 3'd1;
+  assign bpc_s = cfg_ctrl_r.quad ? 3'd4 :
+                 cfg_ctrl_r.dual ? 3'd2 : 3'd1;
 
   // ---------------------------------------------------------------------------
   // Phase cycle counts (0-based max counter values)
@@ -117,12 +123,12 @@ module as_qspi (
 
   always_comb
     case (bpc_s)
-      3'd4:    addr_max_s = ctrl_reg_i.addr_len ? 5'd7  : 5'd5;   // 32/4-1, 24/4-1
-      3'd2:    addr_max_s = ctrl_reg_i.addr_len ? 5'd15 : 5'd11;
-      default: addr_max_s = ctrl_reg_i.addr_len ? 5'd31 : 5'd23;
+      3'd4:    addr_max_s = cfg_ctrl_r.addr_len ? 5'd7  : 5'd5;   // 32/4-1, 24/4-1
+      3'd2:    addr_max_s = cfg_ctrl_r.addr_len ? 5'd15 : 5'd11;
+      default: addr_max_s = cfg_ctrl_r.addr_len ? 5'd31 : 5'd23;
     endcase
 
-  assign dat_max_s = {len_reg_i, 3'b000} - 20'd1;
+  assign dat_max_s = {cfg_len_r, 3'b000} - 20'd1;
 
 
 
@@ -196,7 +202,7 @@ module as_qspi (
       sck_cnt_r <= '0;
       sck_r     <= ctrl_reg_i.cpol; // set clock polarity
     end 
-    else if (sck_cnt_r >= clkdiv_reg_i) 
+    else if (sck_cnt_r >= cfg_clkdiv_r) 
     begin
       sck_cnt_r <= '0;
       sck_r     <= ~sck_r;
@@ -210,12 +216,27 @@ module as_qspi (
   assign sck_o = sck_r;
 
   // Strobes fire one clk_i cycle BEFORE the actual SCK edge.
-  assign sck_fall_s  = sck_en_s && (sck_cnt_r == clkdiv_reg_i) &&  sck_r;
-  assign sck_rise_s  = sck_en_s && (sck_cnt_r == clkdiv_reg_i) && !sck_r;
+  assign sck_fall_s  = sck_en_s && (sck_cnt_r == cfg_clkdiv_r) &&  sck_r;
+  assign sck_rise_s  = sck_en_s && (sck_cnt_r == cfg_clkdiv_r) && !sck_r;
 
   // Mode 0 (CPOL=0,CPHA=0): drive on falling edge, sample on rising edge
-  assign sck_drive_s  = ctrl_reg_i.cpol ? sck_rise_s : sck_fall_s;
-  assign sck_sample_s = ctrl_reg_i.cpol ? sck_fall_s : sck_rise_s;
+  assign sck_drive_s  = cfg_ctrl_r.cpol ? sck_rise_s : sck_fall_s;
+  assign sck_sample_s = cfg_ctrl_r.cpol ? sck_fall_s : sck_rise_s;
+
+  // ---------------------------------------------------------------------------
+  // Transfer configuration: follows the registers in idle_st and is frozen
+  // during a transfer, so the FIFO strobes depend on registers only (Moore).
+  // ---------------------------------------------------------------------------
+  always_ff @(posedge clk_i, posedge rst_i)
+    if (rst_i) begin
+      cfg_ctrl_r   <= '0;
+      cfg_clkdiv_r <= '0;
+      cfg_len_r    <= '0;
+    end else if (state_s == idle_st) begin
+      cfg_ctrl_r   <= ctrl_reg_i;
+      cfg_clkdiv_r <= clkdiv_reg_i;
+      cfg_len_r    <= len_reg_i;
+    end
 
   // ---------------------------------------------------------------------------
   // Phase counters
@@ -361,10 +382,6 @@ module as_qspi (
   // ---------------------------------------------------------------------------
   // FIFO strobes
   // ---------------------------------------------------------------------------
-  // MEALY: tx_rd_o/rx_wr_o depend on state AND ctrl_reg_i.cpol/clkdiv_reg_i
-  // (via sck_drive_s/sck_sample_s); the FIFO strobe must coincide with the SCK
-  // edge that shifts the last bits. The inputs are configuration registers,
-  // stable during a transfer, so no glitch reaches the FIFOs.
   assign tx_rd_o = (state_s == dat_st) &&  tx_flag_r && sck_drive_s  &&
                    ((cnt_dat_r + {17'd0,bpc_s}) > dat_max_s);
 

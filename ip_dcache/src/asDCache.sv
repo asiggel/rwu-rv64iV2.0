@@ -63,7 +63,8 @@ module asDCache #(
     FILL_RESP_ST        = 4'd7,
     FLUSH_ST            = 4'd8,
     FLUSH_EVICT_PREP_ST = 4'd9,
-    ERR_ST              = 4'd10
+    ERR_ST              = 4'd10,
+    FLUSH_INV_ST        = 4'd11
   } state_t;
 
   state_t dc_state_s;
@@ -245,18 +246,14 @@ module asDCache #(
     // valid_reg: combinatorial output, so drive flush_idx_r during all flush states.
     if (dc_state_s == FLUSH_ST ||
         dc_state_s == FLUSH_EVICT_PREP_ST ||
-        dc_state_s == EVICT_B_ST)
+        dc_state_s == EVICT_B_ST ||
+        dc_state_s == FLUSH_INV_ST)
       vd_rd_addr_s = flush_idx_r;
     else
       vd_rd_addr_s = lk_idx_r;
   end
 
   // SRAM / vd_reg write-port combinatorial decode
-  // MEALY: the FILL and EVICT_B write enables depend on state AND
-  // axi_if.rvalid/rlast/rresp resp. axi_if.bvalid/bresp; the last fill beat
-  // must be written in the cycle it arrives (registering would need an extra
-  // cycle + buffer), and the flush invalidate must coincide with the B
-  // response. Glitches are harmless: only feeds synchronous write ports.
   always_comb begin
     data_wr_en_s   = 1'b0;
     data_wr_way_s  = fill_way_r;
@@ -275,11 +272,12 @@ module asDCache #(
     vd_wr_dirty_s = 1'b0;
 
     fill_wr_data_s = lk_wr_r
-      ? merge_write(fill_line_s, lk_dw_sel_r, lk_wdata_r, lk_wstrb_r)
-      : fill_line_s;
+      ? merge_write(fill_buf_r, lk_dw_sel_r, lk_wdata_r, lk_wstrb_r)
+      : fill_buf_r;
 
-    // FILL completion: write data+tag+valid to SRAM
-    if (dc_state_s == FILL_ST && axi_if.rvalid && axi_if.rlast && !(|axi_if.rresp)) begin
+    // FILL completion: the complete line is in fill_buf_r one cycle after the
+    // last beat; FILL_RESP_ST is entered only after an error-free burst.
+    if (dc_state_s == FILL_RESP_ST) begin
       data_wr_en_s   = 1'b1;
       data_wr_data_s = fill_wr_data_s;
       tag_wr_en_s    = 1'b1;
@@ -300,11 +298,10 @@ module asDCache #(
       vd_wr_dirty_s = 1'b1;
     end
 
-    // Invalidate: FLUSH clean/invalid line, or EVICT_B completing flush write-back
+    // Invalidate: FLUSH clean/invalid line, or flush write-back completed
     if ((dc_state_s == FLUSH_ST &&
          !(vd_valid_s[flush_way_r] && vd_dirty_s[flush_way_r])) ||
-        (dc_state_s == EVICT_B_ST &&
-         axi_if.bvalid && !(|axi_if.bresp) && flush_mode_r)) begin
+        dc_state_s == FLUSH_INV_ST) begin
       vd_wr_en_s    = 1'b1;
       vd_wr_way_s   = flush_way_r;
       vd_wr_addr_s  = flush_idx_r;
@@ -334,9 +331,7 @@ module asDCache #(
           if (|axi_if.bresp)
             dc_nextstate_s = ERR_ST;
           else if (flush_mode_r)
-            dc_nextstate_s =
-              (flush_way_r == $clog2(WAYS)'(WAYS-1) && (&flush_idx_r))
-              ? IDLE_ST : FLUSH_ST;
+            dc_nextstate_s = FLUSH_INV_ST;
           else
             dc_nextstate_s = MISS_ST;
         end
@@ -355,6 +350,11 @@ module asDCache #(
         else if (flush_way_r == $clog2(WAYS)'(WAYS-1) && (&flush_idx_r))
           dc_nextstate_s = IDLE_ST;
       FLUSH_EVICT_PREP_ST: dc_nextstate_s = EVICT_AW_ST;
+      FLUSH_INV_ST:
+        if (flush_way_r == $clog2(WAYS)'(WAYS-1) && (&flush_idx_r))
+          dc_nextstate_s = IDLE_ST;
+        else
+          dc_nextstate_s = FLUSH_ST;
       default:             dc_nextstate_s = IDLE_ST;
     endcase
   end
@@ -456,20 +456,7 @@ module asDCache #(
             if (|axi_if.bresp) begin
               err_r   <= '1;
               stall_r <= '0;
-            end else if (flush_mode_r) begin
-              // vd invalidation driven combinatorially by write-port decode above.
-              if (flush_way_r == $clog2(WAYS)'(WAYS-1)) begin
-                flush_way_r <= '0;
-                if (&flush_idx_r) begin
-                  flush_done_r <= '1;
-                  stall_r      <= '0;
-                end else begin
-                  flush_idx_r <= flush_idx_r + 1;
-                end
-              end else begin
-                flush_way_r <= flush_way_r + 1;
-              end
-            end else begin
+            end else if (!flush_mode_r) begin
               ar_addr_r  <= lk_line_addr_r;
               ar_valid_r <= '1;
               beat_r     <= '0;
@@ -490,9 +477,7 @@ module asDCache #(
               stall_r <= '0;
             end else if (axi_if.rlast) begin
               plru_r[lk_idx_r] <= plru_upd(plru_r[lk_idx_r], fill_way_r);
-              if (!lk_wr_r)
-                rdata_r <= extract_load(fill_wr_data_s,
-                                        lk_dw_sel_r, lk_byte_off_r, lk_size_r);
+              fill_buf_r       <= fill_line_s;
             end else begin
               fill_buf_r <= fill_line_s;
               beat_r     <= beat_r + 1;
@@ -501,8 +486,11 @@ module asDCache #(
         end
 
         FILL_RESP_ST: begin
-          if (!lk_wr_r)
+          if (!lk_wr_r) begin
+            rdata_r  <= extract_load(fill_wr_data_s,
+                                     lk_dw_sel_r, lk_byte_off_r, lk_size_r);
             rvalid_r <= '1;
+          end
           stall_r <= '0;
         end
 
@@ -524,6 +512,20 @@ module asDCache #(
             end else begin
               flush_way_r <= flush_way_r + 1;
             end
+          end
+        end
+
+        FLUSH_INV_ST: begin
+          if (flush_way_r == $clog2(WAYS)'(WAYS-1)) begin
+            flush_way_r <= '0;
+            if (&flush_idx_r) begin
+              flush_done_r <= '1;
+              stall_r      <= '0;
+            end else begin
+              flush_idx_r <= flush_idx_r + 1;
+            end
+          end else begin
+            flush_way_r <= flush_way_r + 1;
           end
         end
 

@@ -74,21 +74,20 @@ Abgeleitete Werte: ADDR_W = log2(SP_DEPTH) = 10; Wortadresse = dc_addr[12:3].
 | dc_size[2:0]    | CPU→Scratch  | RISC-V func3 (lb/lh/lw/ld/lbu/lhu/lwu)     |
 | dc_wdata[63:0]  | CPU→Scratch  | Schreibdaten (byte-positioniert)            |
 | dc_wstrb[7:0]   | CPU→Scratch  | Byte-Enables                                |
-| dc_stall        | Scratch→CPU  | 1 = 1-Takt-Stall (nur bei Lesezugriffen)    |
 | dc_rvalid       | Scratch→CPU  | Lesedaten gültig (1-Takt-Puls)              |
 | dc_rdata[63:0]  | Scratch→CPU  | Lesedaten (sign/zero-extended per dc_size)  |
 
-Nicht verwendete Signale: dc_flush, dc_flush_done, dc_err (immer 0).
+Nicht verwendete Signale: dc_flush, dc_flush_done, dc_err, dc_stall (immer 0).
+Die CPU wartet bei Lesezugriffen auf dc_rvalid (feste Latenz 1 Takt).
 
-## Timing-Diagramm Lesezugriff (1-Takt-Stall)
+## Timing-Diagramm Lesezugriff
 
     Takt  :  __|‾|__|‾|__|‾|__
     dc_req:  ___|‾‾‾|________
-    dc_stall:    |‾‾‾|_______   (1 Takt)
     dc_rvalid:       |‾‾‾|___   (nächster Takt)
     dc_rdata:        [gültig]
 
-Schreibzugriffe: dc_stall = 0, Daten werden am selben Takt-Flanke eingeschrieben.
+Schreibzugriffe: Daten werden an derselben Taktflanke eingeschrieben.
 
 ## Testfälle (tb_asScratch.sv)
 

@@ -205,7 +205,7 @@ module asICache #(
     data_wr_en_s   = 1'b0;
     data_wr_way_s  = fill_way_r;
     data_wr_addr_s = lk_idx_r;
-    data_wr_data_s = fill_line_s;
+    data_wr_data_s = fill_buf_r;
 
     tag_wr_en_s   = 1'b0;
     tag_wr_way_s  = fill_way_r;
@@ -219,10 +219,9 @@ module asICache #(
     valid_flush_en_s   = 1'b0;
     valid_flush_addr_s = flush_cnt_r;
 
-    // MEALY: wr_en depends on state AND axi_if.rvalid/rlast/rresp; the last beat
-    // must be written in the cycle it arrives (registering would need an extra
-    // cycle + buffer). Glitches are harmless: only feeds synchronous write ports.
-    if (ic_state_s == FILL_ST && axi_if.rvalid && axi_if.rlast && !(|axi_if.rresp)) begin
+    // The complete line is in fill_buf_r one cycle after the last beat;
+    // RESPOND_ST is entered only after an error-free burst.
+    if (ic_state_s == RESPOND_ST) begin
       data_wr_en_s  = 1'b1;
       tag_wr_en_s   = 1'b1;
       valid_wr_en_s = 1'b1;
@@ -333,7 +332,8 @@ module asICache #(
               stall_r <= '0;
             end else if (axi_if.rlast) begin
               plru_r[lk_idx_r] <= plru_upd(plru_r[lk_idx_r], fill_way_r);
-              rdata_r <= fill_line_s[{lk_instr_r, 5'd0} +: 32];
+              rdata_r    <= fill_line_s[{lk_instr_r, 5'd0} +: 32];
+              fill_buf_r <= fill_line_s;
             end else begin
               fill_buf_r <= fill_line_s;
               beat_r     <= beat_r + 1;
