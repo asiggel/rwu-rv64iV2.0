@@ -219,6 +219,9 @@ module asICache #(
     valid_flush_en_s   = 1'b0;
     valid_flush_addr_s = flush_cnt_r;
 
+    // MEALY: wr_en depends on state AND axi_if.rvalid/rlast/rresp; the last beat
+    // must be written in the cycle it arrives (registering would need an extra
+    // cycle + buffer). Glitches are harmless: only feeds synchronous write ports.
     if (ic_state_s == FILL_ST && axi_if.rvalid && axi_if.rlast && !(|axi_if.rresp)) begin
       data_wr_en_s  = 1'b1;
       tag_wr_en_s   = 1'b1;
