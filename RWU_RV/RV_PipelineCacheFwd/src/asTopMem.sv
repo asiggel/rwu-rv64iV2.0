@@ -272,7 +272,9 @@ module as_top_mem (
     .im_upd_o(im_upd_s),   .im_mode_o(im_mode_s),
     .bs_tdo_i(bs_tdo_s),   .bs_tdi_o(bs_tdi_s),
     .bs_shift_o(bs_shift_s), .bs_clock_o(bs_clock_s),
-    .bs_upd_o(bs_upd_s),   .bs_mode_o(bs_mode_s)
+    .bs_upd_o(bs_upd_s),   .bs_mode_o(bs_mode_s),
+    // Scan clock mux and boundary-scan INTEST exist only in RV_NoPipeline.
+    .sc01_mode_o(),        .bs_intest_o()
   );
 
   // ── CPU ──────────────────────────────────────────────────────────

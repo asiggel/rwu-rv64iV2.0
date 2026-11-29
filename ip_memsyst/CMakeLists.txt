@@ -7,8 +7,15 @@ set(AS_PACK ${PROJECT_ROOT}/../RWU_RV/RV_NoPipeline/src/as_pack.sv)
 
 set(SOURCES_SV
     ${AS_PACK}
+    ${PROJECT_ROOT}/../ip_icache/src/as_icache_data_ram.sv
+    ${PROJECT_ROOT}/../ip_icache/src/as_icache_tag_ram.sv
+    ${PROJECT_ROOT}/../ip_icache/src/as_icache_valid_reg.sv
     ${PROJECT_ROOT}/../ip_icache/src/asICache.sv
+    ${PROJECT_ROOT}/../ip_dcache/src/as_dcache_data_ram.sv
+    ${PROJECT_ROOT}/../ip_dcache/src/as_dcache_tag_ram.sv
+    ${PROJECT_ROOT}/../ip_dcache/src/as_dcache_valid_reg.sv
     ${PROJECT_ROOT}/../ip_dcache/src/asDCache.sv
+    ${PROJECT_ROOT}/../ip_scratch/src/as_sram_sp64.sv
     ${PROJECT_ROOT}/../ip_scratch/src/asScratch.sv
     ${PROJECT_ROOT}/../ip_memarb/src/asMemArb.sv
     ${PROJECT_ROOT}/src/asMemTop.sv
