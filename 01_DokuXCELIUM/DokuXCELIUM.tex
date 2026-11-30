@@ -233,13 +233,21 @@ cd RWU_RV/RV_NoPipeline
 ./scripts/xcelium/xrun_single.sh --list       # all test names
 ./scripts/xcelium/xrun_single.sh -b instr38ld
 \end{lstlisting}
-\begin{lstlisting}
+\begin{lstlisting}[basicstyle=\ttfamily\scriptsize]
+Script-Dir: .../RWU_RV/RV_NoPipeline/scripts/xcelium
+Project-Root: .../RWU_RV/RV_NoPipeline
+IP-Root: .../asgit
+Build-Root: .../RWU_RV/RV_NoPipeline/build_xcelium
+Tests-CFG-Line: ld 38
 === [instr38ld] 1/3 assemble .../rv64Sim/instr38ld.asm
 === [instr38ld] 2/3 xrun (batch) in .../build_xcelium/instr38ld
+    xrun -sv -define LOGIC_SV ...
 === [instr38ld] 3/3 result
 PASS  instr38ld
 \end{lstlisting}
   \begin{itemize}
+    \item The first lines show the directories the script works with and the
+      test table entry (test name, expected GPIO value)
     \item Test name = name of the \cmd{.asm} file in \cmd{rv64Sim/} without extension
     \item Exit code: \cmd{0} = PASS, \cmd{1} = FAIL, \cmd{2} = wrong call / tool error
     \item Takes about one second (plus waiting time for a license)
@@ -516,7 +524,7 @@ cp asm/rv64i.mem riscvtest.mem
 \end{lstlisting}
     \item Otherwise $\rightarrow$ \cmd{tb/tb\_rv64i\_<test>.sv}, no plusargs\\
       (\cmd{readgpioid}, \cmd{uart\_tx}, \cmd{uart\_rx}, \cmd{instr99scantest},
-      \cmd{instr99loadimem})
+      \cmd{instr99bscan}, \cmd{instr99loadimem})
     \item The testbench reads them with \cmd{\$value\$plusargs}
       at run time: one compiled testbench for 59 tests
   \end{itemize}
@@ -637,14 +645,15 @@ cd RWU_RV/RV_NoPipeline
 ./scripts/xcelium/xrun_regression.sh -c
 \end{lstlisting}
 \begin{lstlisting}
-=== Xcelium regression: 64 tests, timeout 300s
+=== Xcelium regression: 65 tests, timeout 300s
 PASS  instr99scantest         0s
-PASS  instr99loadimem         1s
-PASS  readgpioid              0s
+PASS  instr99bscan            1s
+PASS  instr99loadimem         0s
+PASS  readgpioid              1s
 ...
 PASS  instr60ebreak           1s
 
-Passed: 64 / 64   Failed: 0   Time: 28s
+Passed: 65 / 65   Failed: 0   Time: 29s
 Regression PASSED
 Report: .../build_xcelium/regression.txt
 \end{lstlisting}

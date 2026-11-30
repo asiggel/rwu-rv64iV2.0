@@ -42,10 +42,6 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 IP_ROOT="$(cd "$PROJECT_ROOT/../.." && pwd)"
 BUILD_ROOT="${BUILD_ROOT:-$PROJECT_ROOT/build_xcelium}"
-echo "Script-Dir: $SCRIPT_DIR"
-echo "Project-Root: $PROJECT_ROOT"
-echo "IP-Root: $IP_ROOT"
-echo "Build-Root: $BUILD_ROOT"
 
 MODE="gui"
 WAVES=0
@@ -77,6 +73,13 @@ if [ -z "$TEST" ]; then
   echo "ERROR: no test given. Available tests: ./scripts/xcelium/xrun_single.sh --list" >&2
   exit 2
 fi
+
+# Not before option parsing: xrun_regression.sh reads the test names from
+# the stdout of --list, so nothing else may be printed there.
+echo "Script-Dir: $SCRIPT_DIR"
+echo "Project-Root: $PROJECT_ROOT"
+echo "IP-Root: $IP_ROOT"
+echo "Build-Root: $BUILD_ROOT"
 
 ASM_FILE="$PROJECT_ROOT/rv64Sim/$TEST.asm"
 if [ ! -f "$ASM_FILE" ]; then
