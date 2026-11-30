@@ -12,7 +12,8 @@
 #                   all      both, one after the other (default)
 #   -g, --genus     rtl2syn with the dofile Genus wrote (write_do_lec,
 #                   build_genus/cc_chip_top_rtl2syn_genus.do) instead of
-#                   ../04_rv64_lec.tcl -- fallback and cross-check
+#                   ../04_rv64_lec.tcl -- cross-check; runs a patched copy
+#                   (_patched.do): Genus holds rst_i in reset there
 #   -i, --gui       Conformal GUI stays open after the run (one mode only),
 #                   e.g. to debug a non-equivalent point in the schematic
 #   -c, --clean     delete build_lec/ before starting
@@ -108,13 +109,15 @@ esac
 [ "$CLEAN" -eq 1 ] && rm -rf "$BUILD_ROOT"
 mkdir -p "$BUILD_ROOT"
 
-# Last compare table in a log: "<class> <total>" for Equivalent,
-# Non-equivalent, Abort (VERIFY-LAB: table layout of Conformal 26.1)
+# Last main compare table in a log: "<class> <total>" for Equivalent,
+# Non-equivalent, Abort. Conformal 26.10 prints after it a second, small
+# table ("Compared points  DFF  Total", sequential merge) -- the main table
+# is the one with a PO column.
 lec_counts() {
-  awk '/Compared points/ {eq=0; ne=0; ab=0; seen=1}
-       seen && /^ *Equivalent/     {eq=$NF}
-       seen && /^ *Non-equivalent/ {ne=$NF}
-       seen && /^ *Abort/          {ab=$NF}
+  awk '/Compared points/ {main = ($0 ~ / PO /); if (main) {eq=0; ne=0; ab=0; seen=1}}
+       main && /^ *Equivalent/     {eq=$NF}
+       main && /^ *Non-equivalent/ {ne=$NF}
+       main && /^ *Abort/          {ab=$NF}
        END {if (seen) print eq, ne, ab; else print "? ? ?"}' "$1"
 }
 
@@ -135,6 +138,24 @@ for mode in $MODES; do
         echo "ERROR: Genus did not write $WORK/$DOFILE" >&2; RC=1; continue
       fi
     fi
+    # Patched copy of the Genus dofile. 01b defines rst_i/trst_i as test
+    # modes (DFT rule check: async resets controllable); write_do_lec holds
+    # them at the inactive test-mode value, rst_i = 1 -- the chip stays in
+    # reset and the compare only sees 11 outputs and 1 flip-flop. Instead:
+    # resets free, shift enable cut and held at 0, chain end cut (the RTL has
+    # the short TDI -> TDO there, the netlist the scan chain), as in
+    # 04_rv64_lec.tcl.
+    PATCHED="${DOFILE%.do}_patched.do"
+    sed -E \
+      -e 's/^(add_pin_constraints [01] \{(rst_i|trst_i)\} -(golden|revised))/# lec.sh: \1/' \
+      -e 's/^# (add_primary_input \{core\/as_jtag\/sc01_shift_o\} -pin) -(golden|revised)/\1 -cut -\2/' \
+      -e 's/^# (add_pin_constraints 0 \{core\/as_jtag\/sc01_shift_o\} -(golden|revised))/\1/' \
+      -e 's/^(check_verification_information)/add_primary_input {core\/as_jtag\/sc01_tdo_i} -pin -cut -both\n\1/' \
+      "$WORK/$DOFILE" > "$WORK/$PATCHED"
+    if ! grep -q 'sc01_tdo_i' "$WORK/$PATCHED" || grep -qE '^add_pin_constraints 1 \{rst_i\}' "$WORK/$PATCHED"; then
+      echo "ERROR: patching $DOFILE failed (layout of write_do_lec changed?)" >&2; RC=1; continue
+    fi
+    DOFILE="$PATCHED"
     LOG="$WORK/lec_genus_rtl2syn.log"
     LEC_ARGS=(-xl -dofile "$DOFILE")
   else
@@ -144,7 +165,9 @@ for mode in $MODES; do
       echo "set SYN_NETLIST $SYN_NETLIST"
       echo "set PNR_NETLIST $PNR_NETLIST"
       echo "source $TCL_DIR/04_rv64_lec.tcl"
-      [ "$GUI" -eq 0 ] && echo "exit -force"
+      # Tcl mode: "exit" is the Tcl command and takes a return code; the
+      # dofile form "exit -force" aborted the dofile here.
+      [ "$GUI" -eq 0 ] && echo "exit 0"
     } > "$WORK/run_$mode.tcl"
     LOG="$WORK/lec_$mode.log"
     LEC_ARGS=(-xl -tclmode -dofile "run_$mode.tcl")
@@ -159,12 +182,29 @@ for mode in $MODES; do
   fi
   lec "${LEC_ARGS[@]}" -nogui < /dev/null > "lec_${mode}_stdout.txt" 2>&1
 
-  read -r EQ NE AB <<< "$(lec_counts "$LOG" 2>/dev/null || echo '? ? ?')"
-  printf '    equivalent %s, non-equivalent %s, abort %s\n' "$EQ" "$NE" "$AB"
-  if grep -qE '^// *Error|^Error' "$LOG" 2>/dev/null; then
-    grep -E '^// *Error|^Error' "$LOG" | head -5 | sed 's/^/    /'
+  if [ "$WORK" = "$GENUS_ROOT" ]; then
+    # The Genus dofile compares in two steps (RTL -> fv_map flat, fv_map ->
+    # netlist module by module); point counts of single tables say nothing.
+    # Its summary lists "Compare result:" per flat compare and
+    # "Hierarchical Compare Result :" per hierarchical run.
+    NRES="$(grep -cE '// (Compare result|Hierarchical Compare Result) *:' "$LOG")"
+    NBAD="$(grep -E '// (Compare result|Hierarchical Compare Result) *:' "$LOG" | grep -vc ': *Equivalent')"
+    NMOD="$(grep -oE 'module pair\(s\) are written for hierarchical comparison: [0-9]+' "$LOG" | grep -oE '[0-9]+$' | head -1)"
+    printf '    flat + hierarchical compares: %s, not equivalent: %s (hierarchical: %s module pairs)\n' \
+      "$NRES" "$NBAD" "${NMOD:-?}"
+    if [ "$NRES" -gt 0 ] && [ "$NBAD" -eq 0 ]; then EQ="$NRES"; NE=0; AB=0; else EQ="?"; NE="$NBAD"; AB=0; fi
+  else
+    read -r EQ NE AB <<< "$(lec_counts "$LOG" 2>/dev/null || echo '? ? ?')"
+    printf '    equivalent %s, non-equivalent %s, abort %s\n' "$EQ" "$NE" "$AB"
   fi
-  if [ "$EQ" = "?" ] || [ "$EQ" = "0" ] || [ "$NE" != "0" ] || [ "$AB" != "0" ]; then
+  UNM="$(grep -m1 -E '^// Warning: Golden has [0-9]+ unmapped key points which will not be compared' "$LOG" | grep -oE '[0-9]+')"
+  [ -n "$UNM" ] && echo "    not compared: $UNM unmapped golden key point(s), see lec_${mode}_unmapped.rpt"
+  ERR=0
+  if grep -qE '^// *Error|^Error|is aborted at line' "$LOG" 2>/dev/null; then
+    grep -E '^// *Error|^Error|is aborted at line' "$LOG" | head -5 | sed 's/^/    /'
+    ERR=1
+  fi
+  if [ "$ERR" -eq 1 ] || [ "$EQ" = "?" ] || [ "$EQ" = "0" ] || [ "$NE" != "0" ] || [ "$AB" != "0" ]; then
     echo "FAIL  LEC $mode (see $LOG, ${WORK}/lec_${mode}_noneq.rpt)"
     RC=1
   else

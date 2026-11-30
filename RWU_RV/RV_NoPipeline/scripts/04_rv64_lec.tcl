@@ -93,6 +93,9 @@ set_system_mode lec
 
 report_unmapped_points -summary  > lec_${LEC_MODE}_unmapped.rpt
 report_unmapped_points -notmapped >> lec_${LEC_MODE}_unmapped.rpt
+# Unreachable = no path to an output or a compared point (dead logic, e.g.
+# registers Genus removed); not compared, but listed for the review.
+report_unmapped_points -unreachable >> lec_${LEC_MODE}_unmapped.rpt
 
 add_compared_points -all
 compare

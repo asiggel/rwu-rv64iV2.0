@@ -203,6 +203,28 @@
 \end{block}
 \end{frame}
 
+\renewcommand{\assubtitle}{Unmapped Points in This Design}
+\begin{frame}
+\frametitle{\astitle}
+\begin{block}{\assubtitle}
+  \begin{itemize}
+    \item \textbf{64 not-mapped}: all \cmd{cpu/regfile/regfile\_s\_reg[0][*]},
+      register x0. The RTL has 64 flip-flops for it, Genus removed them
+      (x0 always reads 0) -- no partner, so not compared. Expected;
+      \cmd{lec.sh} prints the count
+    \item \textbf{500 unreachable} (golden), largest groups: CGU core,
+      GPIO and UART interrupt registers, \cmd{trap\_csr}, the IDCODE
+      register, 64 UART ID latches -- bits that hold a constant or feed
+      nothing; listed with \cmd{report\_unmapped\_points -unreachable}
+    \item 8 black boxes unreachable on both sides: the supply pads
+  \end{itemize}
+  \begin{itemize}
+    \item Review rule: a new not-mapped point outside x0 is a finding;
+      the unreachable list only needs a look when it grows
+  \end{itemize}
+\end{block}
+\end{frame}
+
 \renewcommand{\assubtitle}{Compare Result}
 \begin{frame}
 \frametitle{\astitle}
@@ -242,7 +264,8 @@
     \item SE is \cmd{core/as\_jtag/sc01\_shift\_o} (TAP, SCANTEST +
       Shift-DR); in the RTL nothing uses it
     \item The chain end goes to \cmd{core/as\_jtag/sc01\_tdo\_i}; in the
-      RTL (\cmd{XFAB\_DFT}) this pin is a constant 0
+      RTL this pin is shorted to the chain start (\cmd{sc01\_tdi}),
+      in the netlist the 3838 scan flip-flops lie between them
     \item Without constraints: every scan flip-flop is non-equivalent,
       and TDO in SCANTEST as well
   \end{itemize}
@@ -258,6 +281,7 @@
 add_primary_input core/as_jtag/sc01_shift_o -pin -cut -both
 add_pin_constraints 0 core/as_jtag/sc01_shift_o -both
 # chain end: cut in both designs, a free input on both sides
+# (RTL: short TDI -> TDO, netlist: the scan chain)
 add_primary_input core/as_jtag/sc01_tdo_i   -pin -cut -both
 \end{lstlisting}
   \begin{itemize}
@@ -300,7 +324,7 @@ add_primary_input core/as_jtag/sc01_tdo_i   -pin -cut -both
   \begin{itemize}
     \item The golden RTL must be read \emph{exactly} as Genus read it:
       same files, same defines (\cmd{XFAB\_SPRAM}, \cmd{XFAB\_PADS},
-      \cmd{XFAB\_CLKCELLS}, \cmd{XFAB\_DFT}, cell names) -- hence one
+      \cmd{XFAB\_CLKCELLS}, cell names) -- hence one
       shared file
   \end{itemize}
 \end{block}
@@ -322,8 +346,11 @@ add_primary_input core/as_jtag/sc01_shift_o -pin -cut -both
 add_pin_constraints 0 core/as_jtag/sc01_shift_o -both
 add_primary_input core/as_jtag/sc01_tdo_i   -pin -cut -both
 set_flatten_model -seq_constant -seq_constant_x_to 0
+set_flatten_model -gated_clock
 set_analyze_option -auto
 set_system_mode lec                          ;# mapping
+report_unmapped_points -notmapped   >  lec_rtl2syn_unmapped.rpt
+report_unmapped_points -unreachable >> lec_rtl2syn_unmapped.rpt
 add_compared_points -all
 compare
 analyze_abort -compare
@@ -345,13 +372,16 @@ cd RWU_RV/RV_NoPipeline
 \end{lstlisting}
 \begin{lstlisting}[style=out]
 === [lec] rtl2syn
-    equivalent NNNNN, non-equivalent 0, abort 0
+    equivalent 4074, non-equivalent 0, abort 0
+    not compared: 64 unmapped golden key point(s), see lec_rtl2syn_unmapped.rpt
 PASS  LEC rtl2syn
 === [lec] syn2pnr
-    equivalent NNNNN, non-equivalent 0, abort 0
+    equivalent 4074, non-equivalent 0, abort 0
 PASS  LEC syn2pnr
 \end{lstlisting}
   \begin{itemize}
+    \item Both together about 30\,s
+    \item 4074 = 11 outputs + 4060 flip-flops + 1 latch + 2 SRAMs
     \item Needs: \cmd{build\_genus/} and for \cmd{syn2pnr}
       \cmd{build\_innovus/cc\_chip\_top\_routed.v} from the post-route
       step (\cmd{innovus\_post.sh}, 05)
@@ -410,6 +440,31 @@ diagnose <point>                      ;# counterexample for one point
 \end{block}
 \end{frame}
 
+\renewcommand{\assubtitle}{Does LEC Find a Bug? A Test}
+\begin{frame}[fragile]
+\frametitle{\astitle}
+\begin{block}{\assubtitle}
+  \begin{itemize}
+    \item A PASS is only worth something if a FAIL is possible. Test: in
+      \cmd{ip\_jtag/src/tap\_fsm.sv} decode \cmd{ir\_upd\_s} from
+      \cmd{update\_dr\_st} instead of \cmd{update\_ir\_st}, old netlist:
+  \end{itemize}
+\begin{lstlisting}[style=out]
+    equivalent 4073, non-equivalent 1, abort 0
+FAIL  LEC rtl2syn
+\end{lstlisting}
+\begin{lstlisting}[style=out]
+Compared points are: Non-equivalent (reachable)
+  (G) + 4343  DFF  /core/as_jtag/tapc/ir_upd_o_reg
+\end{lstlisting}
+  \begin{itemize}
+    \item Exactly the changed flip-flop. Undo the change
+      (\cmd{git checkout}) -- and use a separate \cmd{BUILD\_ROOT} for
+      such tests
+  \end{itemize}
+\end{block}
+\end{frame}
+
 \renewcommand{\assubtitle}{Typical Causes}
 \begin{frame}
 \frametitle{\astitle}
@@ -447,8 +502,38 @@ diagnose <point>                      ;# counterexample for one point
     \item Synthesis ran before this was added? \cmd{lec.sh -g} writes it
       from \cmd{cc\_chip\_top\_syn.db}
     \item Use: cross-check, or as a template if the own script has many
-      not-mapped points. Whether Genus also constrains the internal scan
-      enable: VERIFY-LAB
+      not-mapped points
+    \item Two steps: RTL $\rightarrow$ \cmd{fv\_map} (Genus-internal
+      netlist) flat, then \cmd{fv\_map} $\rightarrow$ netlist module by
+      module (\emph{hierarchical compare}, 22 module pairs). \cmd{lec.sh}
+      evaluates the summary lines \emph{Compare result} and
+      \emph{Hierarchical Compare Result}
+  \end{itemize}
+\end{block}
+\end{frame}
+
+\renewcommand{\assubtitle}{The Genus Dofile Holds the Chip in Reset}
+\begin{frame}[fragile]
+\frametitle{\astitle}
+\begin{block}{\assubtitle}
+  \footnotesize
+\begin{lstlisting}[style=sh]
+# written by write_do_lec (01b: define_test_mode rst_off -active low rst_i)
+add_pin_constraints 1 {rst_i}  -golden
+add_pin_constraints 0 {trst_i} -golden
+# add_primary_input {core/as_jtag/sc01_shift_o} -pin -golden
+\end{lstlisting}
+  \begin{itemize}
+    \item \cmd{01b} declares the resets as test modes (DFT rule check:
+      asynchronous resets controllable). To switch test mode off, Genus
+      holds them at the other value: \cmd{rst\_i} = 1 is \emph{reset}
+    \item Result unpatched: PASS with 11 outputs and 1 flip-flop
+      compared -- the PASS proves almost nothing
+    \item \cmd{lec.sh -g} runs \cmd{\_patched.do}: reset lines commented
+      out, shift enable cut and held at 0, chain end cut -- then 4074
+      points, as with \cmd{04\_rv64\_lec.tcl}
+    \item Lesson: read a generated dofile, and look at \emph{how many}
+      points a PASS compared
   \end{itemize}
 \end{block}
 \end{frame}
@@ -459,20 +544,22 @@ diagnose <point>                      ;# counterexample for one point
 \section{Open Points}
 \renewcommand{\astitle}{Open Points}
 
-\renewcommand{\assubtitle}{VERIFY-LAB: Not Yet Run with Conformal}
+\renewcommand{\assubtitle}{Verified on 30.11.2026 (Conformal 26.10)}
 \begin{frame}
 \frametitle{\astitle}
 \begin{block}{\assubtitle}
   \begin{itemize}
-    \item \cmd{lec -xl -tclmode}: licence option and the Tcl command
-      names (\cmd{read\_design}, \cmd{add\_primary\_input -pin -cut})
-    \item \cmd{read\_design -define NAME=VALUE} syntax for the cell-name
-      defines
-    \item Hierarchical pin names \cmd{core/as\_jtag/...} after flattening
-    \item Redirection \cmd{> file} in Tcl mode (otherwise everything is in
-      \cmd{lec\_<mode>.log})
-    \item Layout of the compare table that \cmd{lec.sh} parses
-    \item Ends of \cmd{write\_do\_lec} output (\cmd{exit} present?)
+    \item \cmd{rtl2syn}, \cmd{syn2pnr}, \cmd{rtl2syn -g}: each 4074
+      equivalent, 0 non-equivalent, 0 abort; a planted bug is found
+    \item Fixed: the run file ended with \cmd{exit -force} -- in Tcl mode
+      \cmd{exit} is the Tcl command and wants a number. The dofile aborted
+      there, \emph{after} the compare: the reports were missing, and
+      \cmd{lec.sh} read the wrong table (4 points of the sequential-merge
+      table printed after the main table). Now \cmd{exit 0}; the parser
+      takes the table with the PO column; an aborted dofile is a FAIL
+    \item Fixed: \cmd{-g} held the chip in reset (see Debugging)
+    \item Still open: the scan mode itself is not checked by LEC (only
+      by the GLS scan test and later ATPG)
   \end{itemize}
 \end{block}
 \end{frame}
