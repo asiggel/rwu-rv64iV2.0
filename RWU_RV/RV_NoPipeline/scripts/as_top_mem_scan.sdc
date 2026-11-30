@@ -3,7 +3,7 @@
 #
 # Read after as_top_mem.sdc, only by the sign-off STA (xh018_mmmc_sta.tcl).
 # Genus and Innovus do not optimize for it: in SCANTEST the core runs on
-# tck_i, and a 40 ns capture budget for the functional logic would make
+# tck_i, and a 100 ns capture budget for the functional logic would make
 # Genus upsize paths that only need 800 ns in operation.
 #
 # JTAG SCANTEST (IR = 129): core_ckmux selects tck_i, gated by scan_ckgate in
@@ -16,7 +16,7 @@
 # the flip-flops, and the clock tree skew alone can break it.
 #
 # Setup violations in capture only limit the TCK frequency of SCANTEST; the
-# tester can shift at 25 MHz and capture slower. Hold violations must be zero.
+# tester can shift at 10 MHz and capture slower. Hold violations must be zero.
 # GPIO/UART pins: no tester timing yet (ATPG not set up), so the pin paths
 # keep their clk_core budgets from as_top_mem.sdc and are asynchronous to
 # tck_i here.

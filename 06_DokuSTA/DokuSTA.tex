@@ -346,7 +346,7 @@ PASS  RC extraction of cc_chip_top (quantus), next: ./scripts/sta/sta.sh -b
     \textbf{mode} & \textbf{SDC} & \textbf{situation}\\\hline
     \cmd{func}      & \cmd{as\_top\_mem\_func.sdc} & CPU runs on \cmd{clk\_core} (1.25\,MHz)\\
     \cmd{jtag\_load} & \cmd{as\_top\_mem\_jtag.sdc} & JTAG loads the I-Mem, macro on \cmd{tck\_i}\\
-    \cmd{scan}      & \cmd{as\_top\_mem\_scan.sdc} & SCANTEST: core on \cmd{tck\_i} (25\,MHz)\\
+    \cmd{scan}      & \cmd{as\_top\_mem\_scan.sdc} & SCANTEST: core on \cmd{tck\_i} (10\,MHz)\\
   \end{tabularx}
   \vspace{4pt}
   \begin{itemize}
@@ -355,7 +355,7 @@ PASS  RC extraction of cc_chip_top (quantus), next: ./scripts/sta/sta.sh -b
       \cmd{im\_mode\_o} with \cmd{set\_case\_analysis}
     \item \cmd{scan} is new and only in the STA
       (\cmd{xh018\_mmmc\_sta.tcl}): Genus must not upsize the core logic
-      for a 40\,ns capture that is not needed in operation
+      for a 100\,ns capture that is not needed in operation
   \end{itemize}
 \end{block}
 \end{frame}
@@ -394,7 +394,7 @@ PASS  RC extraction of cc_chip_top (quantus), next: ./scripts/sta/sta.sh -b
     \item \textbf{Shift}: flip-flop $\rightarrow$ flip-flop with no logic
       in between. The data path is short, so clock skew alone can break
       \emph{hold} -- the classic scan problem
-    \item \textbf{Capture}: the functional logic, at 25\,MHz instead of
+    \item \textbf{Capture}: the functional logic, at 10\,MHz instead of
       1.25\,MHz
     \item Rules for \cmd{av\_scan\_*}:
     \begin{itemize}

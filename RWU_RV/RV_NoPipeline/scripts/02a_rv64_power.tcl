@@ -19,12 +19,17 @@
 # WELLTAP_*, ENDCAP_*). Widths and pitch below are a first pass (the core
 # draws a few mA at 1.25 MHz); an IR-drop analysis (Voltus) is still open.
 #
-# VERIFY-LAB (first run):
-#   - Stylus command options (connect_global_net, add_rings, add_stripes,
-#     route_special) in Innovus 26.1
-#   - which metal layers the SRAM macros block: stripes over the macros
-#     must not short their internal routing (verify_drc around the macros)
-#   - the macro power pins are reached by route_special -connect block_pin
+# Innovus runs in its legacy UI (the default up to 26.x, like the rest of
+# 02_rv64_floorplan_pnr.tcl): globalNetConnect, addRing, addStripe, sroute.
+# The Stylus names (connect_global_net, add_rings, ...) do not exist there.
+#
+# SRAM macros: all pins (signal pins on MET1, supply pins as many small
+# top-metal pieces) sit on one edge of the macro, and the macro blocks
+# MET1 up to the top metal over its whole area. Each macro therefore gets its own VDD/GND
+# ring (block ring) inside the halo; sroute connects every supply pin piece
+# to it, the stripes end on it. Without the ring sroute left 31 supply pin
+# pieces open (Innovus 26.10, 2026-11-30). The pin edge faces the core, so
+# that the signal routes do not have to go around the core ring.
 #===============================================================================
 
 # ------------------------------------------------------------------------
@@ -37,13 +42,23 @@ set PG_RING_OFF      3.0
 set PG_STRIPE_W      8.0
 set PG_STRIPE_S      3.0
 set PG_STRIPE_PITCH 200.0     ;# VDD-GND pair every 200 um
-set MACRO_HALO      20.0      ;# keep-out around the macros, room for rails
+set MACRO_HALO      25.0      ;# keep-out around the macros: block ring + rails
+# Block ring around each SRAM: offset + 2 x (width + spacing) must fit into
+# MACRO_HALO: 2 + 2 x (8 + 2) = 22 <= 25. Width: the SRAM datasheet asks for
+# 20 um supply wires (electromigration) at the minimum cycle time of 9-11 ns;
+# the RMS current scales with 1/sqrt(cycle time), and the SRAMs here run at
+# 100 ns (TCK, I-Mem load) or 800 ns (clk_core), i.e. ~7 um or less.
+set BR_W             8.0
+set BR_S             2.0
+set BR_OFF           2.0
 
 # ------------------------------------------------------------------------
 # 1. SRAM macros: fixed in the lower corners of the core
 # ------------------------------------------------------------------------
 # I-Mem lower left, D-Mem lower right; if both do not fit next to each
 # other, the D-Mem goes to the upper right. Sizes from the macro LEF.
+# The pins are on the bottom edge of the macro (LEF): a macro in the lower
+# half is mirrored (MX), so that its pins face the core and not the core ring.
 set core_bbox [lindex [get_db current_design .core_bbox] 0]
 lassign $core_bbox cllx clly curx cury
 
@@ -64,62 +79,84 @@ set iy [expr {$clly + $MACRO_HALO}]
 set dx [expr {$curx - $MACRO_HALO - $dw}]
 if {$ix + $iw + 2*$MACRO_HALO <= $dx} {
   set dy [expr {$clly + $MACRO_HALO}]
+  set dori MX
 } else {
   set dy [expr {$cury - $MACRO_HALO - $dh}]
+  set dori R0
 }
-placeInstance [get_db $imem .name] [list $ix $iy] R0 -fixed
-placeInstance [get_db $dmem .name] [list $dx $dy] R0 -fixed
+placeInstance [get_db $imem .name] [list $ix $iy] MX    -fixed
+placeInstance [get_db $dmem .name] [list $dx $dy] $dori -fixed
 foreach m [list $imem $dmem] {
   addHaloToBlock $MACRO_HALO $MACRO_HALO $MACRO_HALO $MACRO_HALO [get_db $m .name]
 }
-puts "AS-pnr: I-Mem ${iw}x${ih} at ($ix,$iy), D-Mem ${dw}x${dh} at ($dx,$dy)"
+puts "AS-pnr: I-Mem ${iw}x${ih} at ($ix,$iy) MX, D-Mem ${dw}x${dh} at ($dx,$dy) $dori"
 
 # ------------------------------------------------------------------------
 # 2. Global net connections: which cell pins belong to which supply net
 # ------------------------------------------------------------------------
+# The netlist has no supply nets; legacy globalNetConnect needs them to exist.
+foreach {net kind} {VDD -power VDDO -power GND -ground} {
+  if {[get_db nets $net] eq ""} { addNet $net $kind }
+}
 foreach {net pins} [list VDD $PG_PINS_VDD GND $PG_PINS_GND VDDO $PG_PINS_VDDO] {
   foreach p $pins {
-    connect_global_net $net -type pg_pin -pin_base_name $p -inst_base_name *
+    globalNetConnect $net -type pgpin -pin $p -instanceBasename * -all
   }
 }
 # Constant 1/0 from synthesis (tie cells or 1'b1 / 1'b0 nets)
-connect_global_net VDD -type tie_hi -inst_base_name *
-connect_global_net GND -type tie_lo -inst_base_name *
+globalNetConnect VDD -type tiehi -instanceBasename * -all
+globalNetConnect GND -type tielo -instanceBasename * -all
 
 # ------------------------------------------------------------------------
 # 3. Well taps and end caps (only if the library needs them)
 # ------------------------------------------------------------------------
 if {[info exists WELLTAP_CELL] && $WELLTAP_CELL ne ""} {
-  add_well_taps -cell $WELLTAP_CELL -cell_interval $WELLTAP_INTERVAL
+  addWellTap -cell $WELLTAP_CELL -cellInterval $WELLTAP_INTERVAL
 }
 if {[info exists ENDCAP_CELL] && $ENDCAP_CELL ne ""} {
-  set_db add_endcaps_left_edge  $ENDCAP_CELL
-  set_db add_endcaps_right_edge $ENDCAP_CELL
-  add_endcaps
+  setEndCapMode -leftEdge $ENDCAP_CELL -rightEdge $ENDCAP_CELL
+  addEndCap
 }
 
 # ------------------------------------------------------------------------
 # 4. Core ring VDD/GND: horizontal sides on PG_LAYER_H, vertical on PG_LAYER_V
 # ------------------------------------------------------------------------
-add_rings -nets {VDD GND} -type core_rings -follow core \
+addRing -nets {VDD GND} -type core_rings -follow core \
   -layer [list top $PG_LAYER_H bottom $PG_LAYER_H left $PG_LAYER_V right $PG_LAYER_V] \
   -width   $PG_RING_W \
   -spacing $PG_RING_S \
   -offset  $PG_RING_OFF
 
 # ------------------------------------------------------------------------
+# 4a. Block rings VDD/GND around each SRAM macro, same layers as the core
+#     ring. Before the stripes, so that stripes over a macro end on its ring.
+# ------------------------------------------------------------------------
+addRing -nets {VDD GND} -type block_rings -around each_block \
+  -layer [list top $PG_LAYER_H bottom $PG_LAYER_H left $PG_LAYER_V right $PG_LAYER_V] \
+  -width   $BR_W \
+  -spacing $BR_S \
+  -offset  $BR_OFF
+
+# ------------------------------------------------------------------------
+# 4b. SRAM supply pins to their block ring, before the stripes: a stripe
+#     that ends at a macro would otherwise take the place of the pin
+#     connections under it (18 pin pieces left open, 2026-11-30)
+# ------------------------------------------------------------------------
+sroute -nets {VDD GND} -connect {blockPin} \
+  -blockPin useLef -blockPinTarget {blockring}
+
+# ------------------------------------------------------------------------
 # 5. Vertical stripes VDD/GND on the top metal, ring to ring
 # ------------------------------------------------------------------------
-add_stripes -nets {VDD GND} -layer $PG_LAYER_V -direction vertical \
+addStripe -nets {VDD GND} -layer $PG_LAYER_V -direction vertical \
   -width   $PG_STRIPE_W \
   -spacing $PG_STRIPE_S \
   -set_to_set_distance $PG_STRIPE_PITCH \
   -start_offset [expr {$PG_STRIPE_PITCH / 2}]
 
 # ------------------------------------------------------------------------
-# 6. Special routes: row rails (followpins), supply pads to the ring,
-#    macro power pins to ring/stripes
+# 6. Special routes: row rails (followpins), supply pads to the ring
 # ------------------------------------------------------------------------
-route_special -nets {VDD GND} -connect {core_pin pad_pin block_pin}
+sroute -nets {VDD GND} -connect {corePin padPin}
 
 verify_connectivity -net {VDD GND} -type special > ${DESIGN_TOP}_pg_connectivity.rpt

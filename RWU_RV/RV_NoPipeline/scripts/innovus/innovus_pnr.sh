@@ -171,8 +171,9 @@ if [ "$MODE" = "gui" ]; then
 fi
 
 # Innovus keeps reading stdin after -files; /dev/null makes it exit even if
-# the script stopped with an error before its "exit".
-innovus -batch -files run.tcl -log run -overwrite < /dev/null > /dev/null 2>&1
+# the script stopped with an error before its "exit". Tcl puts output (the
+# "AS-pnr:" lines of the flow) goes to stdout only, not into run.log.
+innovus -batch -files run.tcl -log run -overwrite < /dev/null > run.out 2>&1
 
 # ------------------------------------------------------------------------
 # 4. Evaluate (batch)
@@ -191,6 +192,7 @@ for s in fp place cts route; do
 done
 
 echo "=== [innovus] 3/3 result"
+grep '^AS-pnr' run.out 2>/dev/null | sed 's/^/  /'
 # Innovus messages: "**ERROR: (IMPxxx-nnn) ..."
 if grep -q '^\*\*ERROR' run.log 2>/dev/null; then
   grep '^\*\*ERROR' run.log | head -10
@@ -212,7 +214,7 @@ if [ "$STAGE" = "route" ]; then
     printf '  %-17s %s\n' "$r:" "${line:-see ${DESIGN_TOP}_$r.rpt}"
   done
 fi
-echo "--- reports: $BUILD_ROOT/${DESIGN_TOP}_*.rpt, log: $BUILD_ROOT/run.log"
+echo "--- reports: $BUILD_ROOT/${DESIGN_TOP}_*.rpt, log: $BUILD_ROOT/run.log (stdout: run.out)"
 echo "--- view a stage: ./scripts/innovus/innovus_pnr.sh --open $STAGE"
 [ "$STAGE" = "route" ] && echo "--- next: ./scripts/innovus/innovus_post.sh -b"
 

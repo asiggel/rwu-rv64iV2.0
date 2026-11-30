@@ -16,6 +16,7 @@
 %%
 %% v0.1  2026-07-12  Claude-AI  Initial version -- RV_NoPipeline clock requirements
 %% v0.2  2026-11-26  Claude-AI  CGU register interface on clk_div_s (CLK-02)
+%% v0.3  2026-11-30  Claude-AI  TCK 10 MHz instead of 25 MHz (CLK-03)
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
@@ -158,7 +159,7 @@ The Genus scripts target XH018 (TECH-02). The common constraint file
 \texttt{scripts/as\_top\_mem.sdc} implements the operating point of
 Table~\ref{tab:asNoPipelineClk}: \texttt{clk\_i} with 10\,ns, the generated
 clock \texttt{clk\_core} (\texttt{-divide\_by 80}) on the CGU output, and
-\texttt{tck\_i} with 40\,ns, asynchronous to the core clocks. Two constraint
+\texttt{tck\_i} with 100\,ns (10\,MHz), asynchronous to the core clocks. Two constraint
 modes fix the scan clock multiplexer (\texttt{sc01\_mode\_o}\,=\,0) and the
 I-Mem clock multiplexer by case analysis on \texttt{im\_mode\_o} (TECH-05):
 \texttt{func} (\texttt{as\_top\_mem\_func.sdc}, I-Mem on
@@ -195,9 +196,12 @@ timing-signed-off number.
     1.25\,MHz core clock already assumed in the UART timing calculation
     (Section~\ref{subsec:uartsimtest}) \\
   \hline
-  \texttt{tck\_i} (JTAG) & $\leq$ \texttt{clk\_i}/4 (typ.\ 25\,MHz or less) &
-    Conservative default; JTAG is asynchronous to \texttt{clk\_i}
-    (Table~\ref{tab:asCguDomains}) and not on the CPU's timing-critical path \\
+  \texttt{tck\_i} (JTAG) & $\leq$ 10\,MHz (100\,ns period) &
+    TDO changes on the falling TCK edge, so the TAP flip-flop, the output
+    pad and the board budget (25\,\% of the period) must fit into half a
+    period. At 25\,MHz the routed layout missed this by 0.09\,ns at the slow
+    corner (2026-11-30, CLK-03); 10\,MHz is a common JTAG adapter speed. JTAG
+    is asynchronous to \texttt{clk\_i} (Table~\ref{tab:asCguDomains}) \\
   \hline
 \end{tabularx}
 \end{table}
@@ -241,10 +245,19 @@ timing-signed-off number.
 CPU path into the \texttt{clk\_i} domain left, so \texttt{as\_top\_mem.sdc}
 needs no exception between \texttt{clk\_core} and \texttt{clk\_i}.
 
+\textbf{Closed (CLK-03, 2026-11-30):} \texttt{tck\_i} is specified with
+10\,MHz instead of 25\,MHz. In the routed layout (Innovus, view
+\texttt{av\_slow}) the path from the TAP flip-flop \texttt{tdo\_ena\_o}
+(falling TCK edge) through the output pad to \texttt{tdo\_o} took 9.8\,ns
+against a budget of half a period minus the 25\,\% board output delay
+(20\,ns $-$ 10\,ns), slack $-0.09$\,ns. At 10\,MHz the budget is
+50\,ns $-$ 25\,ns. The output delay stays 25\,\% of the period, so the
+board side keeps the same relative budget.
+
 \textbf{Action (CLK-01):} Once I-Mem/D-Mem SRAM macros are integrated into
 the \texttt{RV\_NoPipeline} netlist, run Genus \texttt{report\_timing} for the views \texttt{av\_slow}
 (generated clock \texttt{clk\_core}, \texttt{-divide\_by 80}) and
-\texttt{av\_jtag\_slow} (25\,MHz TCK) and
+\texttt{av\_jtag\_slow} (10\,MHz TCK) and
 confirm that 1.25\,MHz core / 100\,MHz external clears timing with adequate
 margin at the worst-case corner.
 If margin is large, a higher core frequency may be considered for a later

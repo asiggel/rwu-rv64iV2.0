@@ -230,7 +230,7 @@ setenv XFAB_PATHS /path/to/X-FAB/xh018_paths.tcl     # csh
                      & typ\,\, 1.80\,V / 25\,\textdegree C\\
                      & fast 1.98\,V / $-$40\,\textdegree C (hold)\\[2pt]
     clocks           & \cmd{clk\_i} 100\,MHz, \cmd{clk\_core} = \cmd{clk\_i}/80 = 1.25\,MHz,
-                       \cmd{tck\_i} $\le$ 25\,MHz\\
+                       \cmd{tck\_i} $\le$ 10\,MHz\\
   \end{tabularx}
 \end{block}
 \end{frame}
@@ -282,9 +282,9 @@ cd RWU_RV/RV_NoPipeline
 === [genus] 2/3 synthesize (batch), log: .../build_genus/syn.log
 === [genus] 3/3 result
 --- worst slack per setup view (negative = timing violated)
-  av_slow       Slack:=    4470
-  av_typ        Slack:=    6604
-  av_jtag_slow  Slack:=    4470
+  av_slow       Slack:=    4642
+  av_typ        Slack:=    7103
+  av_jtag_slow  Slack:=    4642
 --- scan chain sc01 (length = +SCAN_LENGTH for the gate-level scan test)
   Chain 1: sc01
     scan_in:      tdi_i (hookup: core/as_jtag/sc01_tdi_o)
@@ -374,7 +374,7 @@ PASS  synthesis of cc_chip_top
     \item The I-Mem macro is the largest single block: the area report shows
       how much the CPU itself needs
     \item Last run (2026-11-30): cell area 3.04\,mm\textsuperscript{2},
-      17\,008 cells, 4\,062 flip-flops
+      17\,011 cells, 4\,062 flip-flops
     \item \cmd{\_dft\_rules*.rpt}: \emph{one} violation (ASYNC-04, TAP
       controller in \cmd{jtag.sv}) is expected: the TAP is not in the scan chain
   \end{itemize}
@@ -609,7 +609,7 @@ hold views    av_fast av_jtag_fast
 \begin{block}{\assubtitle}
 \begin{lstlisting}[style=sh]
 create_clock -name clk_i -period 10.000 [get_ports clk_i]
-create_clock -name tck_i -period 40.000 [get_ports tck_i]
+create_clock -name tck_i -period 100.000 [get_ports tck_i]
 create_generated_clock -name clk_core -source [get_ports clk_i] \
   -divide_by 80 [get_pins core/cgu/CGUCore/clk_core_o]
 set_case_analysis 0 [get_pins core/as_jtag/bs_mode_o]   ;# no EXTEST
@@ -647,6 +647,7 @@ set_db [get_db hinsts core/scan_ckgate] .preserve true ;# clock cells untouched
 syn_generic
 syn_map
 syn_opt
+uniquify cc_chip_top                 ;# one module per instance (Innovus CTS)
 report_timing -views av_slow -max_paths 20 > cc_chip_top_timing_av_slow.rpt
 write_hdl                    > cc_chip_top_syn.v
 write_sdc -view av_slow      > cc_chip_top_syn.sdc
@@ -657,6 +658,8 @@ write_db -common -all_root_attributes innovus/cc_chip_top.db
     \item \cmd{ungroup\_ok false}: Genus may dissolve a hierarchy for better
       optimization. Then \cmd{core/cgu/CGUCore/clk\_core\_o} is gone and the SDC
       no longer finds its pin
+    \item \cmd{uniquify}: \cmd{cc\_clk\_mux2} is used twice; Innovus
+      \cmd{ccopt\_design} stops on a module with several instances
   \end{itemize}
 \end{block}
 \end{frame}
@@ -667,7 +670,7 @@ write_db -common -all_root_attributes innovus/cc_chip_top.db
 \begin{block}{\assubtitle}
 \begin{lstlisting}[style=sh,basicstyle=\ttfamily\tiny]
 set_db dft_scan_style muxed_scan
-define_test_clock   -name tck_scan -period 40000 tck_i
+define_test_clock   -name tck_scan -period 100000 tck_i
 define_test_mode    -name scan_mode  -active high core/as_jtag/sc01_mode_o
 define_test_mode    -name scan_clken -active high core/as_jtag/sc01_clock_o
 define_test_mode    -name rst_off    -active low  rst_i

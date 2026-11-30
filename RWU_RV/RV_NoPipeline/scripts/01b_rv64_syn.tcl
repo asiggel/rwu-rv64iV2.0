@@ -46,7 +46,7 @@ set_db [get_db hinsts {core/scan_ckgate core/core_ckmux core/imem/mem_ckmux}] .p
 # cc_clk_mux2. Shift and capture therefore both use tck_i.
 set_db dft_scan_style muxed_scan
 set_db dft_prefix     DFT_
-define_test_clock -name tck_scan -period 40000 tck_i
+define_test_clock -name tck_scan -period 100000 tck_i   ;# 10 MHz, as in as_top_mem.sdc
 
 # The test signals are TAP outputs, not pads. For the DFT rule check they are
 # held at the values they have during a scan operation.
@@ -84,6 +84,12 @@ define_scan_chain -name sc01 -sdi tdi_i -sdo tdo_o -shared_output \
 connect_scan_chains -chains sc01
 
 syn_opt
+
+# Innovus CTS (ccopt_design) and scan reordering refuse a netlist in which
+# one module has several instances (here cc_clk_mux2: core_ckmux and
+# imem/mem_ckmux). Uniquify before any netlist or DB is written, so that
+# Innovus, LEC and the gate-level simulation see the same netlist.
+uniquify $DESIGN_TOP
 
 # ------------------------------------------------------------------------
 # 5. Reports (setup views: slow, typ, jtag_slow; hold views: fast, jtag_fast)

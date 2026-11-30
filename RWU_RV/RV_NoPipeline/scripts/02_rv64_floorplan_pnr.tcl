@@ -28,7 +28,7 @@
 #                the site, pad, corner and IO filler cell names from it
 #                (template: scripts/xh018_paths_template.tcl)
 #
-# Usage (same run directory as the Genus scripts, e.g. RV_NoPipeline/syn/genus):
+# Usage (run directory with a link innovus -> build_genus/innovus):
 #   innovus -batch -files <asgithub>/RWU_RV/RV_NoPipeline/scripts/02_rv64_floorplan_pnr.tcl
 # or with GUI / step by step / DRC + antenna summary:
 #   scripts/innovus/innovus_pnr.sh  (see its --help)
@@ -58,6 +58,13 @@ proc as_stop_here {stage} {
 # ------------------------------------------------------------------------
 read_db innovus/${DESIGN_TOP}.db
 
+# Placement, CTS and the router use several threads. One Innovus_Impl_System
+# license allows 8 (Innovus 26.10); without this line the flow runs on one.
+# PNR_CPUS (environment) lowers it on a shared machine.
+set PNR_CPUS 8
+if {[info exists ::env(PNR_CPUS)]} { set PNR_CPUS $::env(PNR_CPUS) }
+setMultiCpuUsage -localCpu $PNR_CPUS
+
 # ------------------------------------------------------------------------
 # 2. Floorplan: die 2600x2600um, IO ring depth 257um on all sides
 # ------------------------------------------------------------------------
@@ -71,17 +78,25 @@ set CORE_SIZE   [expr {$DIE_W - 2*$IO_RING - 2*$CORE_MARGIN}]
 set PAD_W       60.0
 set CORNER_CELL $PAD_CORNER
 
-# floorPlan on this site/tech already reserves an implicit ~257um margin
-# on every side on top of whatever margin is given here -- verified
-# empirically (margin 0 -> core_bbox {257 257 2343 2343}, i.e. exactly the
-# intended core-to-die gap). Core size is given directly (-s) to avoid
-# relying on that implicit margin for the die-size (-d) form as well.
-# VERIFY-LAB: the implicit margin is added to CORE_MARGIN, so the die stays
-# 2600 um -- compare the two boxes printed below.
-floorPlan -site $CORE_SITE -s $CORE_SIZE $CORE_SIZE \
-          $CORE_MARGIN $CORE_MARGIN $CORE_MARGIN $CORE_MARGIN
+# Die, IO and core box are given explicitly (-b) with -noSnapToGrid. Without
+# it Innovus snaps the core margin to the site grid and the die becomes
+# 2599.44 um: the IO ring between the corners is then 2085.44 um long, and
+# the 0.44 um cannot be closed with the 1 um IO fillers (broken pad ring
+# supply rails). Instead the die and the IO ring stay on whole um, and the
+# core origin is rounded down to the site grid, which is also the pitch of
+# the routing tracks (start 0.28 um): cell pins stay on the tracks.
+# Result (Innovus 26.10): die 0..2600, IO box 257..2343,
+# core 291.76..2307.76 = 3600 sites x 450 rows.
+set SITE_W   [lindex [get_db [get_db sites $CORE_SITE] .size] 0 0]
+set CORE_LL  [expr {floor(($IO_RING + $CORE_MARGIN) / $SITE_W + 1e-6) * $SITE_W}]
+set CORE_LL  [expr {round($CORE_LL * 1000) / 1000.0}]
+set CORE_UR  [expr {$CORE_LL + $CORE_SIZE}]
+floorPlan -site $CORE_SITE -noSnapToGrid -b [list \
+  0 0 $DIE_W $DIE_H \
+  $IO_RING $IO_RING [expr {$DIE_W-$IO_RING}] [expr {$DIE_H-$IO_RING}] \
+  $CORE_LL $CORE_LL $CORE_UR $CORE_UR]
 puts "AS-pnr: die  bbox [get_db current_design .bbox] (expected 0 0 $DIE_W $DIE_H)"
-puts "AS-pnr: core bbox [get_db current_design .core_bbox]"
+puts "AS-pnr: core bbox [get_db current_design .core_bbox], [llength [get_db rows]] rows"
 
 # ------------------------------------------------------------------------
 # 3. Pad-ring placement (TECH-06, spec section "Pad Ring")
@@ -230,12 +245,17 @@ if {[as_stop_here cts]} { return }
 # thin gate oxide it ends on. The router first changes layers near the gate
 # (the wire is cut into short pieces), and where that is not enough it puts
 # an antenna diode (ANTENNA_CELL) next to the gate to drain the charge.
-# VERIFY-LAB: attribute names in Innovus 26.1 (legacy: setNanoRouteMode
-# -drouteFixAntenna -routeInsertAntennaDiode -routeAntennaCellName).
+# These Common UI attributes also exist in the legacy UI of Innovus 26.10.
 set_db route_design_detail_fix_antenna      true
 set_db route_design_antenna_diode_insertion true
 set_db route_design_antenna_cell_name       $ANTENNA_CELL
 routeDesign
+# A second repair pass on the remaining DRC violations only (Innovus 26.10,
+# 2026-11-30: 64 -> 43). What stays are mostly MET2 spacing violations at the
+# SRAM pins: the router puts the via into the 0.28 um high MET1 pin, and the
+# MET2 wire end (LEF WIREEXTENSION 0.19) then comes 0.255 um close to the
+# macro obstruction above the pins (rule 0.28 um).
+ecoRoute -fix_drc
 
 # ------------------------------------------------------------------------
 # 10. Reports + checkpoint (input of 02d_rv64_postroute.tcl)

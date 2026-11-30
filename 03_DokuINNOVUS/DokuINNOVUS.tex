@@ -146,13 +146,13 @@
   \footnotesize
   \begin{tabularx}{\linewidth}{@{}lY@{}}
     die              & 2600\,$\times$\,2600\,\textmu m\\[2pt]
-    core             & 2016\,$\times$\,2016\,\textmu m (rows), 35\,\textmu m
+    core             & 2016\,$\times$\,2016\,\textmu m = 450 rows, 34.76\,\textmu m
                        to the IO ring for the power ring\\[2pt]
     IO ring          & 257\,\textmu m deep (= height of a pad cell), all four sides\\[2pt]
     pads             & 26: inputs, outputs, bidirectional (GPIO), supply\\[2pt]
     corners          & 4 corner cells, gaps closed with IO filler cells\\[2pt]
     cell area (Genus)& about 3.04\,mm\textsuperscript{2} incl.\ SPRAM macros\\[2pt]
-    metal layers     & 4 (XH018, MET1 \dots\ top metal)\\[2pt]
+    metal layers     & 4 routing layers (MET1, MET2, MET3, top metal)\\[2pt]
   \end{tabularx}
   \vspace{4pt}
   \begin{itemize}
@@ -182,10 +182,10 @@
     \item Work on the Cadence lab PC; the Cadence tools (release 2026/27)
       are already in the \cmd{PATH}
   \end{itemize}
-% VERIFY-LAB: install path and version string of Innovus 2026/27
 \begin{lstlisting}[style=sh]
 which innovus
-innovus -version
+# /eda/cadence/2026-27/RHELx86/DDI_26.10.000/bin/innovus
+# version in run.log: v26.10-p003_1
 \end{lstlisting}
   \begin{itemize}
     \item Synthesis must have run before:
@@ -211,9 +211,10 @@ innovus -version
       (\cmd{.gitignore} blocks the directory)
     \item Innovus needs a license as long as it runs, also an idle GUI:
       close it when you are done (\cmd{exit})
-% VERIFY-LAB: feature name and number of Innovus licenses
+    \item Only \textbf{one} Innovus license (\cmd{Innovus\_Impl\_System})
+      for the whole lab: check before you start
 \begin{lstlisting}[style=sh]
-lmstat -c $CDS_LIC_FILE -a | grep -i innovus
+lmstat -c $CDS_LIC_FILE -a | grep "Users of Innovus_Impl_System"
 \end{lstlisting}
     \item Run the flow once in batch mode and then \emph{look} at the
       checkpoints in the GUI (\cmd{-{}-open}): the flow does not have to
@@ -268,26 +269,34 @@ lmstat -c $CDS_LIC_FILE -a | grep -i innovus
 cd RWU_RV/RV_NoPipeline
 ./scripts/innovus/innovus_pnr.sh -b
 \end{lstlisting}
-% VERIFY-LAB: replace with the output of a real run
 \begin{lstlisting}[style=out]
-=== [innovus] 1/3 run 02_rv64_floorplan_pnr.tcl up to 'route' (batch) ...
+=== [innovus] 1/3 run 02_rv64_floorplan_pnr.tcl up to 'route' (batch) in .../build_innovus
 === [innovus] 2/3 checkpoints
   fp: cc_chip_top_fp.db
   place: cc_chip_top_placed.db
   cts: cc_chip_top_cts.db
   route: cc_chip_top_routed.db
 === [innovus] 3/3 result
-  worst setup slack: ...
-  drc:              ...
-  antenna:          ...
-  connectivity:     ...
-  pg_connectivity:  ...
+  AS-pnr: die  bbox {0.0 0.0 2600.0 2600.0} (expected 0 0 2600.0 2600.0)
+  AS-pnr: core bbox {291.76 291.76 2307.76 2307.76}, 450 rows
+  AS-pnr: 26 pad instances placed by PAD_ORDER.
+  AS-pnr: placed 7 pad(s) on side 'bottom', gap 208 um.
+  ...
+  AS-pnr: I-Mem 1201.155x1347.96 at (316.76,316.76) MX, D-Mem ... at (978.805,1893.705) R0
+  worst setup slack: Slack:=    2.124
+  drc:              Total Violations : 3 Viols.
+  antenna:          Total number of process antenna violations: 1
+  connectivity:     89 total info(s) created.
+  pg_connectivity:  88 total info(s) created.
 --- next: ./scripts/innovus/innovus_post.sh -b
 PASS  place & route of cc_chip_top up to 'route'
 \end{lstlisting}
+  \scriptsize
   \begin{itemize}
-    \item PASS = all stages ran (exit code 0). DRC and antenna violations
-      are reported, not judged: read the numbers!
+    \item Run time about 4\,min (8 threads). Progress: \cmd{tail -f build\_innovus/run.log}
+    \item PASS = all stages ran (exit code 0). Timing, DRC, antenna and
+      connectivity are reported, not judged: read the numbers!
+      Innovus gives the slack in \textbf{ns} (Genus: ps)
   \end{itemize}
 \end{block}
 \end{frame}
@@ -314,7 +323,7 @@ PASS  place & route of cc_chip_top up to 'route'
     \item A run deletes the old checkpoints and reports first, also those
       of the post-route step: what is in \cmd{build\_innovus/} always
       belongs to the last run
-    \item \cmd{-b -s fp}: try a floorplan change in a few seconds
+    \item \cmd{-b -s fp}: try a floorplan change in about 15\,s
   \end{itemize}
 \end{block}
 \end{frame}
@@ -329,6 +338,7 @@ PASS  place & route of cc_chip_top up to 'route'
     \cmd{run.tcl}                              & generated: \cmd{STOP\_AFTER}, \cmd{source} the flow,
                                                  checks, \cmd{exit} (batch)\\[1pt]
     \cmd{run.log}, \cmd{run.logv}, \cmd{run.cmd} & log, verbose log, commands\\[1pt]
+    \cmd{run.out}                              & stdout: the \cmd{AS-pnr:} lines of the flow\\[1pt]
     \cmd{cc\_chip\_top\_fp.db}                 & checkpoint: floorplan, pad ring,
                                                  macros, power grid\\[1pt]
     \cmd{cc\_chip\_top\_placed.db}             & checkpoint: placed\\[1pt]
@@ -361,14 +371,21 @@ PASS  place & route of cc_chip_top up to 'route'
                    can destroy a gate oxide. Fix: diodes or a layer jump\\
   \end{tabularx}
   \vspace{4pt}
+  \scriptsize
   \begin{itemize}
-    \item State of the first run (November 2026, smoke test):
+    \item State of the last run (2026-11-30, block rings, TCK 10\,MHz):
     \begin{itemize}
-      \item connectivity clean, setup met, routing complete
-      \item about 2630 DRC and 159 antenna violations
+      \item all SRAM supply pins connected. What \cmd{verify\_connectivity}
+        still lists is in the pad ring (GND/VDD pieces of the pads, as
+        before the block rings). \cmd{VDDO: no routing} is expected:
+        VDDO is connected by abutment in the pad ring
+      \item worst setup slack +2.1\,ns (CGU counter, \cmd{clk\_i});
+        \cmd{tdo\_o} +17.1\,ns. At 25\,MHz TCK it was $-$89\,ps: TDO
+        changes on the falling TCK edge, so pad and board share half a
+        period
+      \item 3 DRC markers on one wire at a D-Mem pin, 1 antenna violation.
+        Before the block rings and \cmd{ecoRoute -fix\_drc}: 64 and 2
     \end{itemize}
-    \item That run had no power grid and no core fillers (added since,
-      not yet run), and the pads were still in netlist order
   \end{itemize}
 \end{block}
 \end{frame}
@@ -441,7 +458,8 @@ cd RWU_RV/RV_NoPipeline
   \footnotesize
   \begin{tabularx}{\linewidth}{@{}lY@{}}
     \cmd{fp}    & die outline, core box, pad ring with corners and fillers,
-                  26 pads in netlist order. Rows for the standard cells\\[3pt]
+                  26 pads in \cmd{PAD\_ORDER}, SRAM macros, power ring and
+                  stripes. Rows for the standard cells\\[3pt]
     \cmd{place} & the two SPRAM macros, the standard cells in rows.
                   Amoeba view: is the CPU close to the memories?
                   Where are the pads they talk to?\\[3pt]
@@ -542,19 +560,25 @@ innovus -batch -files run.tcl -log run -overwrite < /dev/null
   \footnotesize
 \begin{lstlisting}[style=sh]
 read_db innovus/${DESIGN_TOP}.db
-set CORE_SIZE [expr {2600 - 2*257 - 2*35}]      ;# 2016 um
-floorPlan -site $CORE_SITE -s $CORE_SIZE $CORE_SIZE 35 35 35 35
+#                     die            IO ring              core
+floorPlan -site $CORE_SITE -noSnapToGrid \
+  -b {0 0 2600 2600  257 257 2343 2343  291.76 291.76 2307.76 2307.76}
 \end{lstlisting}
+  \scriptsize
   \begin{itemize}
     \item \cmd{-site}: the row type of the high-density standard cells
-      (name from \cmd{\$XFAB\_PATHS}, like all X-FAB cell names)
-    \item \cmd{-s}: size of the \emph{core}. On this site Innovus keeps a
-      margin of 257\,\textmu m on every side by itself: exactly the IO ring
-    \item Result: die 2600\,$\times$\,2600\,\textmu m with standard-cell rows
-      in the core
-    \item Found by trying: margin 0 gives a core box from 257 to 2343\,\textmu m.
-      The 35\,\textmu m margin on top holds the core power ring
-      (VERIFY-LAB: the script prints die and core box)
+      (name from \cmd{\$XFAB\_PATHS}, like all X-FAB cell names);
+      site width 0.56\,\textmu m, row height 4.48\,\textmu m
+    \item \cmd{-b}: die, IO and core box given explicitly. Core
+      2016\,\textmu m = 3600 sites $\times$ 450 rows; the 34.76\,\textmu m to the
+      IO ring hold the core power ring
+    \item Core origin $291.76 = 521 \times 0.56$: on the grid of the routing
+      tracks, so the cell pins lie on the tracks
+    \item Why \cmd{-noSnapToGrid}: otherwise Innovus snaps the die to
+      2599.44\,\textmu m. The IO ring would then be 2085.44\,\textmu m long,
+      and the smallest IO filler is 1\,\textmu m: a gap in the supply rails
+      of the pad ring
+    \item The script computes the boxes and prints them (\cmd{AS-pnr: die bbox \dots})
   \end{itemize}
 \end{block}
 \end{frame}
@@ -567,8 +591,8 @@ floorPlan -site $CORE_SITE -s $CORE_SIZE $CORE_SIZE 35 35 35 35
   \begin{itemize}
     \item The script collects all pad instances of the netlist
       (by their pad cell type) and expects exactly 26
-    \item Distribution: blocks of 7/7/7/5 pads, bottom $\rightarrow$ right
-      $\rightarrow$ top $\rightarrow$ left, 60\,\textmu m pitch,
+    \item 7/6/6/7 pads, bottom $\rightarrow$ right $\rightarrow$ top
+      $\rightarrow$ left, counter-clockwise from the lower left corner,
       fixed (\cmd{placeInstance \dots\ -fixed}), rotated to face outwards
     \item Corner cells: not in the netlist, added as physical-only
       instances (\cmd{addInst -physical})
@@ -576,6 +600,8 @@ floorPlan -site $CORE_SITE -s $CORE_SIZE $CORE_SIZE 35 35 35 35
       so that the supply rails in the ring are continuous
     \item Order: fixed list \cmd{PAD\_ORDER} (TECH-06): one supply pair in
       the middle of each side, pads spread evenly on a 1\,\textmu m grid
+      (gap 208\,\textmu m bottom/left, 246\,\textmu m right/top). The
+      positions are the pin plan of the spec
   \end{itemize}
 \end{block}
 \end{frame}
@@ -589,7 +615,8 @@ floorPlan -site $CORE_SITE -s $CORE_SIZE $CORE_SIZE 35 35 35 35
 place_design                     ;  write_db cc_chip_top_placed.db
 create_ccopt_clock_tree_spec
 ccopt_design                     ;  write_db cc_chip_top_cts.db
-routeDesign                      ;  write_db cc_chip_top_routed.db
+routeDesign
+ecoRoute -fix_drc                ;  write_db cc_chip_top_routed.db
 \end{lstlisting}
   \begin{itemize}
     \item \cmd{place\_design}: places the standard cells (the macros are
@@ -598,8 +625,12 @@ routeDesign                      ;  write_db cc_chip_top_routed.db
       the SDC (\cmd{clk\_i}, generated \cmd{clk\_core}, \cmd{tck\_i})
     \item \cmd{ccopt\_design}: builds and balances the trees; after that the
       clocks are \emph{propagated}: real delays instead of ideal clocks
-    \item \cmd{routeDesign}: global and detailed routing of all signal nets
-    \item Before \cmd{routeDesign}: antenna fixing switched on (see g)
+    \item \cmd{routeDesign}: global and detailed routing of all signal nets;
+      before it antenna fixing is switched on (see g)
+    \item \cmd{ecoRoute -fix\_drc}: a second repair pass on the remaining
+      DRC violations only
+    \item All steps run on 8 threads (\cmd{setMultiCpuUsage}, the
+      maximum of one license); \cmd{export PNR\_CPUS=4} lowers it
     \item Then the next Innovus step: post-route optimization
       (\cmd{05\_DokuINNOVUSPost})
   \end{itemize}
@@ -617,9 +648,14 @@ routeDesign                      ;  write_db cc_chip_top_routed.db
     \item I-Mem in the lower left corner of the core, D-Mem in the lower
       right; if both do not fit side by side, the D-Mem goes to the upper
       right. Sizes come from the macro LEF (\cmd{.base\_cell.bbox})
-    \item Halo of 20\,\textmu m around each macro: no standard cells
-      there, room for the supply connections
-    \item The log line \cmd{AS-pnr: I-Mem WxH at (x,y)} shows the result
+    \item All macro pins are on \emph{one} edge (bottom in the LEF). A
+      macro in the lower half is mirrored (\cmd{MX}), so that its pins
+      face the core and not the core ring
+    \item Halo of 25\,\textmu m around each macro: no standard cells
+      there, room for the block ring (f)
+    \item The line \cmd{AS-pnr: I-Mem WxH at (x,y) MX, \dots} (\cmd{run.out},
+      summary of \cmd{innovus\_pnr.sh}) shows the result: both macros do
+      not fit side by side, the D-Mem is in the upper right (\cmd{R0})
   \end{itemize}
 \end{block}
 \end{frame}
@@ -637,11 +673,14 @@ routeDesign                      ;  write_db cc_chip_top_routed.db
     core ring      & \cmd{VDD}/\cmd{GND} around the core, 12\,\textmu m wide;
                      horizontal sides \cmd{PG\_LAYER\_H}, vertical
                      \cmd{PG\_LAYER\_V} (top metal)\\
+    block rings    & \cmd{VDD}/\cmd{GND} around each SRAM macro,
+                     8\,\textmu m wide; \cmd{sroute} connects every
+                     supply pin of the macro to it\\
     stripes        & vertical \cmd{VDD}/\cmd{GND} pairs on the top metal,
-                     every 200\,\textmu m, 8\,\textmu m wide\\
-    rails          & \cmd{route\_special}: the row rails (followpins) on
-                     metal 1, the supply pads to the ring, the macro supply
-                     pins to ring and stripes\\
+                     every 200\,\textmu m, 8\,\textmu m wide; they end
+                     at the macros (no top metal over the SRAM)\\
+    rails          & \cmd{sroute}: the row rails (followpins) on
+                     metal 1, the supply pads to the ring\\
     IO supply      & \cmd{VDDO} only in the pad ring: by abutment of
                      pads, corners and IO fillers\\
   \end{tabularx}
@@ -649,6 +688,9 @@ routeDesign                      ;  write_db cc_chip_top_routed.db
   \begin{itemize}
     \item Widths and pitch are a first estimate (a few mA at 1.25\,MHz);
       an IR-drop analysis (Voltus) is still open
+    \item SRAM datasheet: 20\,\textmu m supply wires at the minimum cycle
+      time (9--11\,ns); here the SRAMs run at 100\,ns or 800\,ns, the RMS
+      current is about 3$\times$ smaller
   \end{itemize}
 \end{block}
 \end{frame}
@@ -657,23 +699,32 @@ routeDesign                      ;  write_db cc_chip_top_routed.db
 \begin{frame}[fragile]
 \frametitle{\astitle}
 \begin{block}{\assubtitle}
-\begin{lstlisting}[style=sh]
+\begin{lstlisting}[style=sh,basicstyle=\ttfamily\tiny]
+addNet VDD -power ; addNet VDDO -power ; addNet GND -ground
 foreach p $PG_PINS_VDD {
-  connect_global_net VDD -type pg_pin -pin_base_name $p -inst_base_name *
+  globalNetConnect VDD -type pgpin -pin $p -instanceBasename * -all
 }                                          ;# same for GND, VDDO
-connect_global_net VDD -type tie_hi -inst_base_name *
-add_rings -nets {VDD GND} -type core_rings -follow core \
+globalNetConnect VDD -type tiehi -instanceBasename * -all
+addRing -nets {VDD GND} -type core_rings -follow core \
   -layer [list top $PG_LAYER_H bottom $PG_LAYER_H \
                left $PG_LAYER_V right $PG_LAYER_V] \
   -width 12 -spacing 3 -offset 3
-add_stripes -nets {VDD GND} -layer $PG_LAYER_V -direction vertical \
+addRing -nets {VDD GND} -type block_rings -around each_block \
+  -layer [list ...as above...] -width 8 -spacing 2 -offset 2
+sroute -nets {VDD GND} -connect {blockPin} \
+  -blockPin useLef -blockPinTarget {blockring}
+addStripe -nets {VDD GND} -layer $PG_LAYER_V -direction vertical \
   -width 8 -spacing 3 -set_to_set_distance 200 -start_offset 100
-route_special -nets {VDD GND} -connect {core_pin pad_pin block_pin}
+sroute -nets {VDD GND} -connect {corePin padPin}
 \end{lstlisting}
   \scriptsize
   \begin{itemize}
-    \item Optional before the ring: \cmd{add\_well\_taps},
-      \cmd{add\_endcaps}, if \cmd{WELLTAP\_CELL}/\cmd{ENDCAP\_CELL} are set
+    \item The netlist has no supply nets: \cmd{addNet} first
+    \item Macro pins \emph{before} the stripes: a stripe that ends at a
+      macro would take the place of the pin connections under it
+    \item Legacy commands, like the whole flow (see Pitfalls)
+    \item Optional before the ring: \cmd{addWellTap},
+      \cmd{addEndCap}, if \cmd{WELLTAP\_CELL}/\cmd{ENDCAP\_CELL} are set
     \item Check: \cmd{cc\_chip\_top\_pg\_connectivity.rpt}, and in the GUI
       the layers of the ring and the stripes
   \end{itemize}
@@ -816,14 +867,35 @@ ERROR: .../build_genus/innovus/cc_chip_top.db not found
 \frametitle{\astitle}
 \begin{block}{\assubtitle}
 \begin{lstlisting}
-AS-pnr: expected 26 pad instances, found 24
+AS-pnr: PAD_ORDER lists 26 pads, the netlist has 24
+AS-pnr: PAD_ORDER entry 'pad_vdd_1' matches 0 pad cells:
 \end{lstlisting}
   \begin{itemize}
     \item A port was added to or removed from \cmd{cc\_chip\_top},
       or Genus ran without \cmd{XFAB\_PADS}
-    \item The pad ring is planned for exactly 26 pads; a new pad changes
-      the ring: update the spec, the expected number and the pad list in
-      \cmd{02\_rv64\_floorplan\_pnr.tcl}
+    \item Every pad instance must appear exactly once in \cmd{PAD\_ORDER};
+      a new pad changes the ring: update the spec (pin plan), the BSDL
+      pin map and \cmd{PAD\_ORDER} in \cmd{02\_rv64\_floorplan\_pnr.tcl}
+  \end{itemize}
+\end{block}
+\end{frame}
+
+\renewcommand{\assubtitle}{Legacy or Stylus Commands}
+\begin{frame}[fragile]
+\frametitle{\astitle}
+\begin{block}{\assubtitle}
+\begin{lstlisting}
+**ERROR: (IMPSYT-6693): Error message: run.tcl: invalid command name "connect_global_net".
+\end{lstlisting}
+  \begin{itemize}
+    \item Innovus 26.10 starts in the \emph{legacy} UI
+      (\cmd{floorPlan}, \cmd{addRing}, \cmd{sroute}, \cmd{routeDesign});
+      the new \emph{Stylus} names (\cmd{create\_floorplan}, \cmd{add\_rings},
+      \cmd{route\_special}, \cmd{route\_design}) do not exist there
+    \item Examples from the web or the manual are often Stylus: check with
+      \cmd{help <command>} in the console first
+    \item \cmd{get\_db}, \cmd{set\_db}, \cmd{read\_db}, \cmd{write\_db},
+      \cmd{place\_design}, \cmd{ccopt\_design} exist in both
   \end{itemize}
 \end{block}
 \end{frame}
