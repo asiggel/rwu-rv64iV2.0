@@ -111,7 +111,17 @@ if [ "$ENGINE" = "quantus" ]; then
   echo "=== [quantus] 2/3 standalone Quantus in $BUILD_ROOT"
   tclsh "$TCL_DIR/03a_rv64_quantus.tcl" "$ROUTED_DEF" || exit 2
   LOG="$BUILD_ROOT/quantus.log"
+  # Quantus asks for an unlimited stack (EXTGRMP-860); the hard limit allows it
+  ulimit -s unlimited 2>/dev/null
   quantus -cmd quantus.ccl < /dev/null > "$LOG" 2>&1
+  # With several corners Quantus 26.10 appends the temperature as well:
+  # cc_chip_top_rc_max_125.spef. Tempus (03b_rv64_sta.tcl) expects
+  # cc_chip_top_<corner>.spef.
+  for c in $CORNERS; do
+    for f in ./"${DESIGN_TOP}_${c}"_*.spef; do
+      [ -e "$f" ] && mv -f "$f" "${DESIGN_TOP}_$c.spef"
+    done
+  done
 else
   echo "=== [quantus] 2/3 Quantus engine inside Innovus in $BUILD_ROOT"
   ln -sfn "$ROUTED_DB" "${DESIGN_TOP}_final.db"
@@ -142,6 +152,13 @@ done
 if [ $RC -ne 0 ]; then
   others="$(ls ./*.spef* 2>/dev/null | tr '\n' ' ')"
   [ -n "$others" ] && echo "  SPEF files written instead: $others (rename to ${DESIGN_TOP}_<corner>.spef)"
+fi
+if [ "$ENGINE" = "quantus" ]; then
+  # Expected: LOCKED*/POLY1 not in the QRC file (EXTGRMP-330/605), no GDS
+  # (EXTGRMP-414/184: cells as LEF obstructions), SPRAM without SITE
+  # (EXTGRMP-766), unrouted = pad nets on the pad pin (EXTGRMP-574).
+  echo "  warnings: $(grep -oE '^WARNING \([A-Z]+-[0-9]+\)' "$LOG" | sed 's/WARNING (//; s/)//' \
+                       | sort | uniq -c | awk '{printf "%s%s x%s", (NR>1?", ":""), $2, $1}')"
 fi
 echo "--- log: $LOG"
 

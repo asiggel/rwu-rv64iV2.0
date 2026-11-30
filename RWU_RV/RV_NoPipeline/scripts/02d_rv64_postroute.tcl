@@ -15,9 +15,10 @@
 # the hand-off files must show the optimized layout.
 #
 # Hold views: Genus/Innovus have no scan mode (xh018_mmmc.tcl). Here the
-# hold view av_scan_fast (as_top_mem_scan.sdc) is added: hold in scan shift
-# is the classic post-CTS problem and must be fixed in the layout. Setup in
-# scan mode stays out (it only limits TCK in SCANTEST, see 06_DokuSTA).
+# hold views of the sign-off STA for SCANTEST shift and capture are added
+# (as_top_mem_scan*.sdc, as in xh018_mmmc_sta.tcl): hold in scan shift is
+# the classic post-CTS problem and must be fixed in the layout. Setup in
+# scan mode has more than 90 ns slack and stays out.
 #
 # Variables (set before sourcing, normally by scripts/innovus/innovus_post.sh):
 #   STOP_AFTER       opt | finish | gds (default gds)
@@ -68,13 +69,18 @@ if {[info exists ::env(PNR_CPUS)]} { set PNR_CPUS $::env(PNR_CPUS) }
 setMultiCpuUsage -localCpu $PNR_CPUS
 
 # ------------------------------------------------------------------------
-# 2. Views: add the scan-shift hold view
+# 2. Views: add the scan hold views
 # ------------------------------------------------------------------------
-create_constraint_mode -name scan \
-  -sdc_files [list $SCRIPT_DIR/as_top_mem.sdc $SCRIPT_DIR/as_top_mem_scan.sdc]
-create_analysis_view -name av_scan_fast -constraint_mode scan -delay_corner dc_fast
+create_constraint_mode -name scan_shift \
+  -sdc_files [list $SCRIPT_DIR/as_top_mem.sdc $SCRIPT_DIR/as_top_mem_scan.sdc \
+                   $SCRIPT_DIR/as_top_mem_scan_shift.sdc]
+create_constraint_mode -name scan_capture \
+  -sdc_files [list $SCRIPT_DIR/as_top_mem.sdc $SCRIPT_DIR/as_top_mem_scan.sdc \
+                   $SCRIPT_DIR/as_top_mem_scan_capture.sdc]
+create_analysis_view -name av_shift_fast -constraint_mode scan_shift   -delay_corner dc_fast
+create_analysis_view -name av_capt_fast  -constraint_mode scan_capture -delay_corner dc_fast
 set_analysis_view -setup {av_slow av_typ av_jtag_slow} \
-                  -hold  {av_fast av_jtag_fast av_scan_fast}
+                  -hold  {av_fast av_jtag_fast av_shift_fast av_capt_fast}
 
 # ------------------------------------------------------------------------
 # 3. Analysis settings: as in the sign-off STA (03b_rv64_sta.tcl)
@@ -99,6 +105,10 @@ report_timing -early -max_paths 20 > ${DESIGN_TOP}_post_hold_pre.rpt
 #    capacitance / fanout). Hold fixing inserts delay cells or buffers in
 #    the data paths; the router makes the ECO routes itself.
 # ------------------------------------------------------------------------
+# Hold target 0.1 ns instead of 0: the built-in extraction here and the
+# Quantus/Tempus sign-off differ by some 10 ps. With target 0 the I-Mem write
+# data in jtag_load came out at +2 ps here and -42 ps in Tempus.
+setOptMode -holdTargetSlack 0.100
 optDesign -postRoute -setup -hold
 optDesign -postRoute -drv
 

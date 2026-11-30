@@ -89,7 +89,9 @@ done
 [ "$CLEAN" -eq 1 ] && rm -rf "$BUILD_ROOT"
 mkdir -p "$BUILD_ROOT"
 cd "$BUILD_ROOT" || exit 2
-rm -f sta_*.rpt sta_summary.txt ./*.sdf
+# -overwrite below: otherwise Tempus writes sta.log1, sta.log2 ... and the
+# evaluation would read the log of an earlier run.
+rm -f sta_*.rpt sta_summary.txt ./*.sdf sta.log* sta.cmd*
 
 # ------------------------------------------------------------------------
 # 2. Tempus
@@ -105,11 +107,11 @@ rm -f sta_*.rpt sta_summary.txt ./*.sdf
 echo "=== [tempus] 1/2 03b_rv64_sta.tcl ($MODE, SI=$SI) in $BUILD_ROOT"
 if [ "$MODE" = "shell" ]; then
   echo "    the Tempus shell stays open after the analysis; leave with 'exit'"
-  tempus -stylus -files run.tcl -log sta
+  tempus -stylus -files run.tcl -log sta -overwrite
   echo "=== [tempus] shell closed, reports in $BUILD_ROOT"
   exit 0
 fi
-tempus -stylus -files run.tcl -log sta < /dev/null > /dev/null 2>&1
+tempus -stylus -files run.tcl -log sta -overwrite < /dev/null > /dev/null 2>&1
 LOG="$(ls -t sta.log* 2>/dev/null | head -1)"
 
 # ------------------------------------------------------------------------
@@ -122,14 +124,14 @@ if [ -n "$LOG" ] && grep -q '^\*\*ERROR' "$LOG"; then
   RC=1
 fi
 if [ -s sta_summary.txt ]; then
-  echo "  check view            worst slack [ns]"
+  echo "  check view                     worst slack [ns]"
   while read -r check view slack; do
     flag=""
     case "$slack" in
-      n/a) flag="  (see sta_${check}_${view}.rpt)" ;;
+      n/a) flag="  (see sta_${check}_${view/:/_}.rpt)" ;;
       -*)  flag="  VIOLATED"; RC=1 ;;
     esac
-    printf '  %-5s %-15s %s%s\n' "$check" "$view" "$slack" "$flag"
+    printf '  %-5s %-24s %s%s\n' "$check" "$view" "$slack" "$flag"
   done < sta_summary.txt
 else
   echo "  sta_summary.txt missing"

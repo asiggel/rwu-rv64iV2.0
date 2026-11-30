@@ -7,6 +7,7 @@
 # directory (build_quantus/, never in git: it holds X-FAB paths):
 #
 #   qrc/rc_{max,typ,min}/qrcTechFile     links to QRC_MAX / QRC_TYP / QRC_MIN
+#   qrc/corner.defs                      corner name -> subdirectory
 #   lib.defs                             Quantus technology library: one
 #                                        technology "xh018", its corners are
 #                                        the subdirectories of qrc/
@@ -23,11 +24,12 @@
 #   tclsh 03a_rv64_quantus.tcl <routed.def>
 #   quantus -cmd quantus.ccl
 #
-# VERIFY-LAB (first run with Quantus 26.1):
-#   - layer names in the technology LEF and in the qrcTechFile differ ->
-#     set QRC_LAYERMAP in $XFAB_PATHS (pairs: LEF layer, QRC layer)
-#   - output names with several corners: <file_name>_<corner>.spef expected;
-#     quantus_rcx.sh lists what was written
+# Verified with Quantus 26.10 (2026-11-30):
+#   - the routing layers of LEF and qrcTechFile have the same names, no
+#     QRC_LAYERMAP needed (only LOCKED*/POLY1 unmapped, never routed). If a
+#     PDK update renames them: QRC_LAYERMAP in $XFAB_PATHS (LEF, QRC pairs)
+#   - with several corners Quantus writes
+#     <file_name>_<corner>_<temperature>.spef; quantus_rcx.sh renames them
 #===============================================================================
 
 set DESIGN_TOP cc_chip_top
@@ -63,6 +65,13 @@ foreach {name qrc temp} $CORNERS {
   lappend names "\"$name\""
   lappend temps $temp
 }
+
+# Several corners in one run: Quantus maps each -technology_corner name to
+# its subdirectory through <technology dir>/corner.defs (EXTQRCXOPT-221
+# without it).
+set fd [open qrc/corner.defs w]
+foreach {name qrc temp} $CORNERS { puts $fd "DEFINE $name $name" }
+close $fd
 
 set fd [open lib.defs w]
 puts $fd "DEFINE xh018 [file normalize qrc]"

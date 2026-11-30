@@ -293,25 +293,29 @@ PASS  post-route step of cc_chip_top up to 'gds'
 \textcolor{red}{\cmd{02d\_rv64\_postroute.tcl} step by step}
 \end{frame}
 
-\renewcommand{\assubtitle}{a) Views: Hold in Scan Shift}
+\renewcommand{\assubtitle}{a) Views: Hold in SCANTEST}
 \begin{frame}[fragile]
 \frametitle{\astitle}
 \begin{block}{\assubtitle}
 \begin{lstlisting}[style=sh]
 read_db cc_chip_top_routed.db
-create_constraint_mode -name scan \
-  -sdc_files [list as_top_mem.sdc as_top_mem_scan.sdc]
-create_analysis_view -name av_scan_fast -constraint_mode scan \
+create_constraint_mode -name scan_shift -sdc_files [list as_top_mem.sdc \
+  as_top_mem_scan.sdc as_top_mem_scan_shift.sdc]
+create_constraint_mode -name scan_capture -sdc_files [list as_top_mem.sdc \
+  as_top_mem_scan.sdc as_top_mem_scan_capture.sdc]
+create_analysis_view -name av_shift_fast -constraint_mode scan_shift \
+  -delay_corner dc_fast
+create_analysis_view -name av_capt_fast -constraint_mode scan_capture \
   -delay_corner dc_fast
 set_analysis_view -setup {av_slow av_typ av_jtag_slow} \
-                  -hold  {av_fast av_jtag_fast av_scan_fast}
+  -hold {av_fast av_jtag_fast av_shift_fast av_capt_fast}
 \end{lstlisting}
   \begin{itemize}
-    \item Genus and P\&R know only \cmd{func} and \cmd{jtag\_load}
+    \item Genus and P\&R know only \cmd{func} and \cmd{jtag\_load}; the
+      scan modes are those of the sign-off STA (06\_DokuSTA)
     \item Scan shift: one flip-flop drives the next directly, no logic in
       between -- the classic hold problem, must be fixed in the layout
-    \item Setup in scan mode stays out: it only limits TCK in SCANTEST
-      (06\_DokuSTA)
+    \item Setup in scan mode stays out: more than 90\,ns slack
   \end{itemize}
 \end{block}
 \end{frame}
@@ -345,6 +349,7 @@ set_db delaycal_enable_si      true
 \begin{lstlisting}[style=sh]
 timeDesign -postRoute        -outDir timing_pre  -prefix pre
 timeDesign -postRoute -hold  -outDir timing_pre  -prefix pre_hold
+setOptMode -holdTargetSlack 0.100
 optDesign  -postRoute -setup -hold
 optDesign  -postRoute -drv
 timeDesign -postRoute        -outDir timing_post -prefix post
@@ -357,6 +362,9 @@ write_db cc_chip_top_postopt.db
       buffer must not create a setup violation)
     \item DRV afterwards: transition and capacitance limits of the
       Liberty cells
+    \item Hold target 0.1\,ns: the built-in extraction and the Quantus
+      sign-off differ by some 10\,ps. With target 0 the I-Mem write data
+      (\cmd{jtag\_load}) was $+2$\,ps here and $-42$\,ps in Tempus
   \end{itemize}
 \end{block}
 \end{frame}

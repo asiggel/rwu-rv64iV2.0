@@ -436,12 +436,13 @@ PASS  instr06addi
   \begin{itemize}
     \item The Innovus netlist has the clock tree, the hold buffers and the
       reordered scan chain (same length)
-    \item 30.11.2026: \cmd{-r -p} 61/61 PASS
     \item \cmd{-p -s} needs the SDF of step 06 (Quantus + Tempus,
-      \cmd{build\_sta/}); \textbf{VERIFY-LAB}: not run yet, the
-      extraction is not up yet
-    \item With the post-route SDF the I-Mem hold violations of the Genus
-      SDF must be gone
+      \cmd{build\_sta/})
+    \item 30.11.2026: \cmd{-r -p}, \cmd{-r -p -s}, \cmd{-r -p -s -m}: each
+      61/61 PASS
+    \item The I-Mem hold violations of the Genus SDF are gone. Left:
+      \cmd{instr99bscan}, BS cell 28 samples the free-running
+      \cmd{clk\_i} asynchronously (expected), see 06\_DokuSTA
   \end{itemize}
 \end{block}
 \end{frame}

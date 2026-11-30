@@ -173,7 +173,7 @@ cd RWU_RV/RV_NoPipeline
 set LEF_FILES [list <tech.lef> <std_cells.lef> ...]
 set QRC_MAX <QRC-Max/qrcTechFile>     ;# also _TYP, _MIN
 set LIBS_SLOW [list ...]              ;# also _TYP, _FAST
-set QRC_LAYERMAP [list]   ;# new, optional: LEF/QRC layer pairs
+set QRC_LAYERMAP [list]   ;# optional, not needed with XH018
 \end{lstlisting}
   \end{itemize}
 \end{block}
@@ -241,13 +241,17 @@ set QRC_LAYERMAP [list]   ;# new, optional: LEF/QRC layer pairs
       \cmd{build\_quantus/}:
     \begin{itemize}
       \item \cmd{qrc/rc\_max/qrcTechFile} etc.: links to the X-FAB files
-      \item \cmd{lib.defs}: one line \cmd{DEFINE xh018 <dir>/qrc}, the
-        corners are the subdirectories
+      \item \cmd{qrc/corner.defs}: \cmd{DEFINE rc\_max rc\_max} \ldots{} --
+        maps each corner name to its subdirectory. Without it:
+        \cmd{EXTQRCXOPT-221} \emph{Unable to map technology corner}
+      \item \cmd{lib.defs}: one line \cmd{DEFINE xh018 <dir>/qrc}
       \item \cmd{quantus.ccl}: the run
     \end{itemize}
-    \item The links rename the X-FAB corners to \cmd{rc\_max}\ldots: the
-      SPEF files come out as \cmd{cc\_chip\_top\_rc\_max.spef}, no X-FAB
-      name in any script
+    \item The links rename the X-FAB corners to \cmd{rc\_max}\ldots: no
+      X-FAB name in any script
+    \item Quantus 26.10 names the output \cmd{cc\_chip\_top\_rc\_max\_125.spef}
+      (corner \emph{and} temperature); \cmd{quantus\_rcx.sh} renames it to
+      \cmd{cc\_chip\_top\_rc\_max.spef} for Tempus
     \item The generated files hold X-FAB paths: build directory only
   \end{itemize}
 \end{block}
@@ -293,15 +297,17 @@ read_db cc_chip_top_final.db
 set_db extract_rc_engine       post_route
 set_db extract_rc_effort_level signoff   ;# = Quantus
 set_db extract_rc_coupled      true
-extract_rc
+extractRC                                ;# legacy UI, see 05
 foreach rc {rc_max rc_typ rc_min} {
-  write_parasitics -rc_corner $rc -spef_file cc_chip_top_${rc}.spef
+  rcOut -rc_corner $rc -spef cc_chip_top_${rc}.spef
 }
 \end{lstlisting}
     \item Takes the QRC files from the MMMC of the Innovus DB: no CCL, no
       \cmd{lib.defs}, no layer map
     \item Same SPEF names: Tempus does not care which way was used
-    \item Use it if the standalone run fails, or to compare both
+    \item Use it if the standalone run fails, or to compare both. Log:
+      \emph{Signoff Quantus tight-integration flow invoked}; about 1\,min,
+      17731 nets (also the pad and unconnected nets)
   \end{itemize}
 \end{block}
 \end{frame}
@@ -319,14 +325,40 @@ foreach rc {rc_max rc_typ rc_min} {
 === [quantus] 1/3 hand-off from .../build_innovus
 === [quantus] 2/3 standalone Quantus in .../build_quantus
 === [quantus] 3/3 result
-  cc_chip_top_rc_max.spef     NNNNN nets
-  cc_chip_top_rc_typ.spef     NNNNN nets
-  cc_chip_top_rc_min.spef     NNNNN nets
+  cc_chip_top_rc_max.spef     17698 nets
+  cc_chip_top_rc_typ.spef     17698 nets
+  cc_chip_top_rc_min.spef     17698 nets
+  warnings: EXTGRMP-184 x1, EXTGRMP-330 x5, EXTGRMP-414 x1, ...
 PASS  RC extraction of cc_chip_top (quantus), next: ./scripts/sta/sta.sh -b
 \end{lstlisting}
   \begin{itemize}
     \item Check: the three net counts are equal, no \cmd{ERROR} in
-      \cmd{quantus.log} (\cmd{rcx.log} with \cmd{-i})
+      \cmd{quantus.log} (\cmd{rcx.log} with \cmd{-i}); about 30\,s
+  \end{itemize}
+\end{block}
+\end{frame}
+
+\renewcommand{\assubtitle}{Quantus Warnings: Expected Ones}
+\begin{frame}
+\frametitle{\astitle}
+\begin{block}{\assubtitle}
+  \footnotesize
+  \begin{tabularx}{\linewidth}{@{}lY@{}}
+    \textbf{warning} & \textbf{meaning}\\\hline
+    EXTGRMP-330/605 & LEF layers \cmd{LOCKED*}, \cmd{POLY1} not in the QRC
+                      file -- never routed, ignored\\
+    EXTGRMP-414/184 & no GDS given: cell interiors from the LEF
+                      obstructions (grey box); fillers have none\\
+    EXTGRMP-766     & SRAM macros without \cmd{SITE} in their LEF\\
+    EXTGRMP-574     & 35 ``unrouted'' nets: the pad nets (port sits on the
+                      pad pin) and \cmd{UNCONNECTED} nets, see
+                      \cmd{cc\_chip\_top.incompletenets}\\
+    EXTGRMP-860     & stack limit: \cmd{quantus\_rcx.sh} sets
+                      \cmd{ulimit -s unlimited}\\
+  \end{tabularx}
+  \vspace{4pt}
+  \begin{itemize}
+    \item Every other warning: read it before going on
   \end{itemize}
 \end{block}
 \end{frame}
@@ -343,19 +375,19 @@ PASS  RC extraction of cc_chip_top (quantus), next: ./scripts/sta/sta.sh -b
 \begin{block}{\assubtitle}
   \footnotesize
   \begin{tabularx}{\linewidth}{@{}llY@{}}
-    \textbf{mode} & \textbf{SDC} & \textbf{situation}\\\hline
-    \cmd{func}      & \cmd{as\_top\_mem\_func.sdc} & CPU runs on \cmd{clk\_core} (1.25\,MHz)\\
-    \cmd{jtag\_load} & \cmd{as\_top\_mem\_jtag.sdc} & JTAG loads the I-Mem, macro on \cmd{tck\_i}\\
-    \cmd{scan}      & \cmd{as\_top\_mem\_scan.sdc} & SCANTEST: core on \cmd{tck\_i} (10\,MHz)\\
+    \textbf{mode} & \textbf{SDC on top of \cmd{as\_top\_mem.sdc}} & \textbf{situation}\\\hline
+    \cmd{func}         & \cmd{\_func.sdc}           & CPU runs on \cmd{clk\_core} (1.25\,MHz)\\
+    \cmd{jtag\_load}    & \cmd{\_jtag.sdc}           & JTAG loads the I-Mem, macro on \cmd{tck\_i}\\
+    \cmd{scan\_shift}   & \cmd{\_scan.sdc} + \cmd{\_scan\_shift.sdc}   & SCANTEST, scan enable 1\\
+    \cmd{scan\_capture} & \cmd{\_scan.sdc} + \cmd{\_scan\_capture.sdc} & SCANTEST, scan enable 0\\
   \end{tabularx}
   \vspace{4pt}
   \begin{itemize}
-    \item All three on top of \cmd{as\_top\_mem.sdc} (clocks, I/O, false
-      paths); each mode file fixes \cmd{sc01\_mode\_o} and
-      \cmd{im\_mode\_o} with \cmd{set\_case\_analysis}
-    \item \cmd{scan} is new and only in the STA
-      (\cmd{xh018\_mmmc\_sta.tcl}): Genus must not upsize the core logic
-      for a 100\,ns capture that is not needed in operation
+    \item Each mode fixes \cmd{sc01\_mode\_o} and \cmd{im\_mode\_o} with
+      \cmd{set\_case\_analysis}; the scan modes also \cmd{sc01\_shift\_o}
+    \item The scan modes are only in the STA (\cmd{xh018\_mmmc\_sta.tcl})
+      and as hold views in the post-route optimization (\cmd{02d}); Genus
+      does not see them
   \end{itemize}
 \end{block}
 \end{frame}
@@ -367,13 +399,15 @@ PASS  RC extraction of cc_chip_top (quantus), next: ./scripts/sta/sta.sh -b
   \footnotesize
   \begin{tabularx}{\linewidth}{@{}lllY@{}}
     \textbf{view} & \textbf{mode} & \textbf{corner} & \textbf{check}\\\hline
-    \cmd{av\_slow}      & func      & slow + rc\_max & setup\\
-    \cmd{av\_typ}       & func      & typ + rc\_typ  & setup (info)\\
-    \cmd{av\_jtag\_slow} & jtag\_load & slow + rc\_max & setup\\
-    \cmd{av\_scan\_slow} & scan      & slow + rc\_max & setup\\
-    \cmd{av\_fast}      & func      & fast + rc\_min & hold\\
-    \cmd{av\_jtag\_fast} & jtag\_load & fast + rc\_min & hold\\
-    \cmd{av\_scan\_fast} & scan      & fast + rc\_min & hold\\
+    \cmd{av\_slow}       & func         & slow + rc\_max & setup\\
+    \cmd{av\_typ}        & func         & typ + rc\_typ  & setup (info)\\
+    \cmd{av\_jtag\_slow}  & jtag\_load    & slow + rc\_max & setup\\
+    \cmd{av\_shift\_slow} & scan\_shift   & slow + rc\_max & setup\\
+    \cmd{av\_capt\_slow}  & scan\_capture & slow + rc\_max & setup\\
+    \cmd{av\_fast}       & func         & fast + rc\_min & hold\\
+    \cmd{av\_jtag\_fast}  & jtag\_load    & fast + rc\_min & hold\\
+    \cmd{av\_shift\_fast} & scan\_shift   & fast + rc\_min & hold\\
+    \cmd{av\_capt\_fast}  & scan\_capture & fast + rc\_min & hold\\
   \end{tabularx}
   \vspace{4pt}
   \begin{itemize}
@@ -384,24 +418,48 @@ PASS  RC extraction of cc_chip_top (quantus), next: ./scripts/sta/sta.sh -b
 \end{block}
 \end{frame}
 
-\renewcommand{\assubtitle}{Why a Scan Mode?}
+\renewcommand{\assubtitle}{SCANTEST: Shift and Capture}
+\begin{frame}
+\frametitle{\astitle}
+\begin{block}{\assubtitle}
+  \small
+  \begin{itemize}
+    \item All scan flip-flops run on the gated TCK (\cmd{scan\_ckgate}):
+      own clock \cmd{tck\_scan} in \cmd{\_scan.sdc}
+    \item \textbf{Shift} (scan enable 1): flip-flop $\rightarrow$
+      flip-flop, no logic in between, every TCK edge. Hold is the critical
+      check -- clock skew alone can break it
+    \item \textbf{Capture} (scan enable 0): the functional logic, captured
+      once. \cmd{scan\_ckgate} passes TCK only in Capture-DR and Shift-DR:
+      from the last shift edge the TAP goes through Exit1-DR, Update-DR,
+      Select-DR-Scan, Capture-DR -- launch and capture are $\geq 4$ TCK
+      periods apart
+    \item So capture gets \cmd{set\_multicycle\_path -setup 4 / -hold 3}.
+      The single-cycle CPU needs about 115\,ns: more than one TCK period,
+      far less than four
+    \item One mode for both (the first version): the capture paths were
+      timed against 100\,ns, 2471 ``violations'' that do not exist
+  \end{itemize}
+\end{block}
+\end{frame}
+
+\renewcommand{\assubtitle}{SCANTEST: the SRAMs in Shift}
 \begin{frame}
 \frametitle{\astitle}
 \begin{block}{\assubtitle}
   \begin{itemize}
-    \item In SCANTEST all scan flip-flops run on \cmd{tck\_i}, through
-      \cmd{scan\_ckgate} and \cmd{core\_ckmux}
-    \item \textbf{Shift}: flip-flop $\rightarrow$ flip-flop with no logic
-      in between. The data path is short, so clock skew alone can break
-      \emph{hold} -- the classic scan problem
-    \item \textbf{Capture}: the functional logic, at 10\,MHz instead of
-      1.25\,MHz
-    \item Rules for \cmd{av\_scan\_*}:
-    \begin{itemize}
-      \item hold violations: must be 0 (the chain would not shift)
-      \item setup violations: only limit the TCK of SCANTEST; the tester
-        may capture with a slower clock
-    \end{itemize}
+    \item The SRAM macros are not in the chain, but get the scan clock on
+      every shift edge -- while the CPU flip-flops around them shift random
+      patterns
+    \item The D-Mem then writes random data; data and write enable miss
+      setup by about 12\,ns (CPU logic in one 100\,ns period)
+    \item Harmless: the memory content is don't-care in SCANTEST
+    \item \cmd{\_scan\_shift.sdc}:
+      \cmd{set\_false\_path -to [get\_cells \{core/imem/spram
+      core/DMem\_dmem\_asDMem/spram\}]} -- instance names, because the
+      macro pin names are X-FAB names
+    \item Better in the long run: block the D-Mem enable in SCANTEST (RTL)
+      -- no random writes, less power while shifting
   \end{itemize}
 \end{block}
 \end{frame}
@@ -411,24 +469,53 @@ PASS  RC extraction of cc_chip_top (quantus), next: ./scripts/sta/sta.sh -b
 \frametitle{\astitle}
 \begin{block}{\assubtitle}
 \begin{lstlisting}[style=sh]
-read_mmmc    $SCRIPT_DIR/xh018_mmmc_sta.tcl
-read_netlist $NETLIST -top cc_chip_top
+read_mmmc     $SCRIPT_DIR/xh018_mmmc_sta.tcl
+read_physical -lefs $LEF_FILES      ;# layers for the RC corners
+read_netlist  $NETLIST -top cc_chip_top
 init_design
 foreach rc {rc_max rc_typ rc_min} {
   read_spef -rc_corner $rc $SPEF_DIR/cc_chip_top_${rc}.spef
 }
+set_interactive_constraint_modes [all_constraint_modes]
+set_propagated_clock [all_clocks]   ;# real clock tree, see next slide
+set_interactive_constraint_modes {}
 set_db timing_analysis_type ocv      ;# on-chip variation
 set_db timing_analysis_cppr both     ;# common path pessimism removal
 set_db delaycal_enable_si   true     ;# crosstalk (--no-si: off)
 check_timing -verbose    > sta_check_timing.rpt
 report_timing -late  -view av_slow -max_paths 20 > sta_setup_av_slow.rpt
-report_timing -early -view av_fast -max_paths 20 > sta_hold_av_fast.rpt
 report_constraint -all_violators > sta_violators.rpt
-write_sdf -min_view av_fast -max_view av_slow cc_chip_top_sta_func.sdf
+write_sdf -recompute_parallel_arcs -min_view av_fast -max_view av_slow \
+          cc_chip_top_sta_func.sdf
 \end{lstlisting}
   \scriptsize
   \begin{itemize}
-    \item \cmd{report\_timing} runs for every setup and hold view
+    \item \cmd{read\_physical}: without the LEF Tempus cannot read the cap
+      tables of the RC corners (\cmd{IMPEXT-3466}); the RC itself comes from
+      the SPEF
+    \item \cmd{-recompute\_parallel\_arcs}: otherwise one delay for all arcs
+      of a pin pair (\cmd{SDF-808}) -- too coarse for the simulation
+  \end{itemize}
+\end{block}
+\end{frame}
+
+\renewcommand{\assubtitle}{Ideal or Propagated Clocks?}
+\begin{frame}
+\frametitle{\astitle}
+\begin{block}{\assubtitle}
+  \begin{itemize}
+    \item The SDC files are shared with Genus and Innovus. Before CTS the
+      clocks are \emph{ideal}: latency 0, no skew -- correct there
+    \item After routing the clock tree exists. Without
+      \cmd{set\_propagated\_clock} Tempus kept it ideal: in the reports
+      \cmd{Net Latency: 0.000 (I)}
+    \item First run (ideal): all hold slacks positive. With propagated
+      clocks: I-Mem write data in \cmd{av\_jtag\_fast} $-42$\,ps
+    \item Check in every report: \cmd{(P)} = propagated, \cmd{(I)} =
+      ideal (only at input ports correct)
+    \item Fix of the $-42$\,ps: hold target 0.1\,ns in the post-route
+      optimization (\cmd{setOptMode -holdTargetSlack 0.100}, \cmd{02d}) --
+      the built-in Innovus extraction and Quantus differ by some 10\,ps
   \end{itemize}
 \end{block}
 \end{frame}
@@ -463,21 +550,30 @@ write_sdf -min_view av_fast -max_view av_slow cc_chip_top_sta_func.sdf
 \end{lstlisting}
 \begin{lstlisting}[style=out]
 === [tempus] 2/2 result
-  check view            worst slack [ns]
-  setup av_slow         ...
-  setup av_typ          ...
-  setup av_jtag_slow    ...
-  setup av_scan_slow    ...
-  hold  av_fast         ...
-  hold  av_jtag_fast    ...
-  hold  av_scan_fast    ...
-  violators (timing + DRV): N line(s) in sta_violators.rpt
-  SDF: cc_chip_top_sta_func.sdf
-  SDF: cc_chip_top_sta_scan.sdf
+  check view                     worst slack [ns]
+  setup av_slow                  1.883
+  setup av_typ                   5.582
+  setup av_jtag_slow             1.883
+  setup av_shift_slow            1.883
+  setup av_capt_slow             1.883
+  hold  av_fast                  0.134
+  hold  av_jtag_fast             0.014
+  hold  av_shift_fast            0.137
+  hold  av_capt_fast             0.137
+  setup av_shift_slow:tck_scan   95.200
+  setup av_capt_slow:tck_scan    283.631
+  hold  av_shift_fast:tck_scan   0.234
+  hold  av_capt_fast:tck_scan    0.319
+  violators (timing + DRV): 0 line(s) in sta_violators.rpt
+PASS  sign-off STA of cc_chip_top, next: ./scripts/gatesim/gatesim.sh -r -p -s
 \end{lstlisting}
   \scriptsize
   \begin{itemize}
-    \item A negative slack is marked \cmd{VIOLATED}, exit code 1
+    \item 30.11.2026, about 45\,s. Negative slack: \cmd{VIOLATED}, exit
+      code 1
+    \item \cmd{:tck\_scan}: only the scan flip-flops; the worst path of a
+      scan view is often a \cmd{clk\_i} path of the CGU. Worst setup
+      1.9\,ns: CGU divider at 100\,MHz
   \end{itemize}
 \end{block}
 \end{frame}
@@ -489,7 +585,9 @@ write_sdf -min_view av_fast -max_view av_slow cc_chip_top_sta_func.sdf
   \begin{itemize}
     \item \cmd{sta\_check\_timing.rpt} first: unconstrained endpoints,
       clocks that do not reach a flip-flop, combinational loops.
-      Expected: reset pins (false path), asynchronous GPIO/UART paths
+      Expected: scan enable pins (static), \cmd{RN/SN} (reset false
+      path), in shift the \cmd{D}, in capture the \cmd{SD} pins (switched
+      off by the case analysis)
     \item \cmd{sta\_coverage.rpt}: which checks are analysed in which
       view -- a mode with almost nothing analysed means a wrong
       \cmd{set\_case\_analysis} or a renamed pin
@@ -513,7 +611,7 @@ write_sdf -min_view av_fast -max_view av_slow cc_chip_top_sta_func.sdf
   \end{itemize}
 \begin{lstlisting}[style=sh]
 report_timing -late  -view av_slow -to   core/cpu/...    ;# one endpoint
-report_timing -early -view av_scan_fast -max_paths 5
+report_timing -early -view av_shift_fast -max_paths 5
 report_timing -late  -view av_slow -path_type full_clock ;# clock path too
 report_clocks
 report_case_analysis                       ;# which pins are fixed
@@ -532,22 +630,23 @@ report_case_analysis                       ;# which pins are fixed
   \footnotesize
   \begin{tabularx}{\linewidth}{@{}lY@{}}
     \textbf{symptom} & \textbf{fix}\\\hline
-    hold, all views   & post-route hold fixing in Innovus
-                        (\cmd{opt\_design -post\_route -hold}), then
-                        export, extract, STA again\\
-    hold, only scan   & same; check the clock gate/mux skew between
-                        \cmd{tck\_i} and the core clock tree\\
+    hold, small ($<$ 0.1\,ns) & post-route optimization in Innovus
+                        (\cmd{02d}, hold target 0.1\,ns), then export,
+                        extract, STA again\\
+    hold, only scan shift & same; check the skew between the clock gate
+                        and the core clock tree\\
     setup, func       & 800\,ns budget -- a violation means a wrong
                         constraint, not a slow path: check the clock\\
-    setup, only scan  & slower TCK for SCANTEST capture, note it\\
+    setup, scan capture & multicycle missing or the TAP sequence changed
+                        (fewer gated cycles)\\
+    setup, SRAM in shift & false path of \cmd{\_scan\_shift.sdc}
+                        missing\\
     no paths in a view & pin names in the SDC changed in the netlist
                         (ungroup) -- \cmd{check\_timing}\\
-    DRV               & \cmd{opt\_design -post\_route -drv} in Innovus\\
+    \cmd{(I)} in a report & clocks ideal: \cmd{set\_propagated\_clock}
+                        missing\\
+    DRV               & \cmd{optDesign -postRoute -drv} in Innovus\\
   \end{tabularx}
-  \vspace{4pt}
-  \begin{itemize}
-    \item The P\&R script has no post-route optimization step yet
-  \end{itemize}
 \end{block}
 \end{frame}
 
@@ -579,28 +678,52 @@ report_case_analysis                       ;# which pins are fixed
 \end{block}
 \end{frame}
 
+\renewcommand{\assubtitle}{Results 30.11.2026}
+\begin{frame}
+\frametitle{\astitle}
+\begin{block}{\assubtitle}
+  \begin{itemize}
+    \item \cmd{-r -p -s}: 61/61 PASS (about 3\,min), \cmd{-r -p -s -m}:
+      61/61 PASS
+    \item Timing check messages in the first 5\,ns: signals leave
+      \cmd{X} during reset -- ignore them
+    \item \cmd{instr99bscan}: setup/hold at boundary-scan cell 28.
+      That is the observe-only cell on the \cmd{clk\_i} pin: in
+      Capture-DR it samples the free-running 100\,MHz clock asynchronously
+      to TCK -- the value is random anyway, expected
+    \item The I-Mem hold violations of the Genus SDF (no clock tree) are
+      gone
+    \item \cmd{SDFNCAP} warnings (151): \cmd{assign} statements in the
+      Innovus netlist between driver and load; the annotation still takes
+      place
+  \end{itemize}
+\end{block}
+\end{frame}
+
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 % Open points
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 \section{Open Points}
 \renewcommand{\astitle}{Open Points}
 
-\renewcommand{\assubtitle}{VERIFY-LAB: Not Yet Run with the Real Tools}
+\renewcommand{\assubtitle}{Verified on 30.11.2026}
 \begin{frame}
 \frametitle{\astitle}
 \begin{block}{\assubtitle}
   \begin{itemize}
-    \item Quantus CCL syntax and the SPEF names with three corners
-      (expected \cmd{<file\_name>\_<corner>.spef})
-    \item Layer names LEF vs. \cmd{qrcTechFile}: \cmd{QRC\_LAYERMAP}
-      needed?
-    \item \cmd{tempus -stylus} with \cmd{-files}/\cmd{-log}, the Stylus
-      names \cmd{read\_netlist -top}, \cmd{delaycal\_enable\_si}
-    \item \cmd{set\_analysis\_view} called twice (\cmd{xh018\_mmmc.tcl},
-      then \cmd{xh018\_mmmc\_sta.tcl}): the second must win
-    \item \cmd{write\_def}/\cmd{write\_netlist} options in Innovus 26.1
-    \item Worst-slack summary via \cmd{report\_timing -collection}: if it
-      prints \cmd{n/a}, read the reports
+    \item Quantus 26.10 standalone: CCL, three corners, layer names fit
+      (no \cmd{QRC\_LAYERMAP})
+    \item Tempus 26.10 Stylus: \cmd{-files/-log}, \cmd{read\_netlist -top},
+      \cmd{delaycal\_enable\_si}, the second \cmd{set\_analysis\_view}
+      wins, worst-slack summary via \cmd{-collection}
+    \item Found and fixed: missing \cmd{corner.defs}, SPEF names, missing
+      LEF in Tempus, ideal clocks, scan mode split, SDF parallel arcs,
+      \cmd{sta.sh} read an old log (\cmd{-overwrite})
+    \item Quantus inside Innovus (\cmd{-i}): \cmd{extract\_rc} /
+      \cmd{write\_parasitics} do not exist in the legacy UI, now
+      \cmd{extractRC} / \cmd{rcOut}
+    \item Still open: no reset recovery/removal check (\cmd{rst\_i},
+      \cmd{trst\_i} are false paths)
   \end{itemize}
 \end{block}
 \end{frame}
@@ -626,13 +749,10 @@ report_case_analysis                       ;# which pins are fixed
 \begin{block}{\assubtitle}
   \begin{itemize}
     \item Formal equivalence with Conformal LEC: RTL $\leftrightarrow$
-      Genus netlist $\leftrightarrow$ Innovus netlist (scan mode
-      constrained off)
-    \item Physical verification: DRC, LVS, ERC with the runsets the
-      X-FAB PDK provides (Pegasus, PVS, Calibre or Assura); GDS merge
-      with standard cells, pads and SRAM macros
-    \item Before tape-out: power ring/stripes, the fixed pad order, and
-      this STA again on the final layout
+      Genus netlist $\leftrightarrow$ Innovus netlist (07)
+    \item Physical verification: DRC, LVS, ERC (08)
+    \item After every change of the layout: post-route, extraction, STA
+      and \cmd{gatesim -r -p -s} / \cmd{-s -m} again
   \end{itemize}
 \end{block}
 \end{frame}

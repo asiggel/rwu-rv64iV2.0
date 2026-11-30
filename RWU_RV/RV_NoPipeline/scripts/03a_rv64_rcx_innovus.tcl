@@ -22,8 +22,10 @@ set_db extract_rc_engine       post_route
 set_db extract_rc_effort_level signoff
 set_db extract_rc_coupled      true
 
-extract_rc
+# Innovus 26.10 starts in the legacy UI (02d_rv64_postroute.tcl): the
+# Stylus commands extract_rc / write_parasitics do not exist there.
+extractRC
 
 foreach rc {rc_max rc_typ rc_min} {
-  write_parasitics -rc_corner $rc -spef_file ${DESIGN_TOP}_${rc}.spef
+  rcOut -rc_corner $rc -spef ${DESIGN_TOP}_${rc}.spef
 }
