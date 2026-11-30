@@ -17,7 +17,8 @@
 
 set DESIGN_TOP cc_chip_top
 
-write_netlist ${DESIGN_TOP}_routed.v
-write_def -floorplan -netlist -routing ${DESIGN_TOP}_routed.def
-# VERIFY-LAB: option names in Innovus 26.1
-write_netlist -include_pg_ports -include_phys_insts ${DESIGN_TOP}_lvs.v
+# Legacy UI (Innovus 26.10): saveNetlist / defOut; write_netlist and
+# write_def do not exist there.
+saveNetlist ${DESIGN_TOP}_routed.v
+defOut -floorplan -netlist -routing ${DESIGN_TOP}_routed.def
+saveNetlist ${DESIGN_TOP}_lvs.v -includePowerGround -includePhysicalInst

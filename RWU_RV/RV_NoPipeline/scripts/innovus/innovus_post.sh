@@ -155,7 +155,10 @@ if [ "$MODE" = "gui" ]; then
   echo "=== [innovus-post] GUI closed, log: $BUILD_ROOT/run_post.log"
   exit 0
 fi
-innovus -batch -files run_post.tcl -log run_post -overwrite < /dev/null > /dev/null 2>&1
+# Innovus keeps reading stdin after -files; /dev/null makes it exit even if
+# the script stopped with an error. Tcl puts output (the "AS-" lines) goes
+# to stdout only, not into run_post.log.
+innovus -batch -files run_post.tcl -log run_post -overwrite < /dev/null > run_post.out 2>&1
 
 # ------------------------------------------------------------------------
 # 4. Evaluate (batch)
@@ -169,6 +172,7 @@ for s in opt finish; do
 done
 
 echo "=== [innovus-post] 3/3 result"
+grep -E '^AS-(pnr|post)' run_post.out 2>/dev/null | sed 's/^/  /'
 if grep -q '^\*\*ERROR' run_post.log 2>/dev/null; then
   grep '^\*\*ERROR' run_post.log | head -10
   RC=1
@@ -204,7 +208,7 @@ if [ "$STAGE" = "gds" ]; then
     RC=1
   fi
 fi
-echo "--- reports: $BUILD_ROOT/${DESIGN_TOP}_*.rpt, timing_pre/, timing_post/, log: run_post.log"
+echo "--- reports: $BUILD_ROOT/${DESIGN_TOP}_*.rpt, timing_pre/, timing_post/, log: run_post.log (stdout: run_post.out)"
 
 if [ $RC -eq 0 ]; then
   echo "PASS  post-route step of $DESIGN_TOP up to '$STAGE'"

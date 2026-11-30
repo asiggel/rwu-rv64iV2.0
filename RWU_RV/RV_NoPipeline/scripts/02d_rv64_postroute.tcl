@@ -32,9 +32,10 @@
 #   cc_chip_top_density.rpt, _final_area.rpt, _connectivity.rpt, ...
 #   cc_chip_top_routed.v/.def, _lvs.v, cc_chip_top.gds  (02b, 02c)
 #
-# VERIFY-LAB (first run): opt_design / time_design options in Innovus 26.1,
-# creating a constraint mode and view on an initialized design, attribute
-# names of the extraction and SI settings.
+# Innovus 26.10 runs in its legacy UI, like 02_rv64_floorplan_pnr.tcl:
+# timeDesign, optDesign, addFiller, addMetalFill, verifyMetalDensity. The
+# Stylus names (time_design, opt_design, add_fillers, ...) do not exist
+# there; the set_db attributes and the MMMC commands do.
 #===============================================================================
 
 set DESIGN_TOP cc_chip_top
@@ -61,6 +62,11 @@ proc as_stop_here {stage} {
 # ------------------------------------------------------------------------
 read_db ${DESIGN_TOP}_routed.db
 
+# As in 02_rv64_floorplan_pnr.tcl: 8 threads per license, PNR_CPUS lowers it
+set PNR_CPUS 8
+if {[info exists ::env(PNR_CPUS)]} { set PNR_CPUS $::env(PNR_CPUS) }
+setMultiCpuUsage -localCpu $PNR_CPUS
+
 # ------------------------------------------------------------------------
 # 2. Views: add the scan-shift hold view
 # ------------------------------------------------------------------------
@@ -83,8 +89,8 @@ set_db delaycal_enable_si      true
 # ------------------------------------------------------------------------
 # 4. Timing before the optimization (reference)
 # ------------------------------------------------------------------------
-time_design -post_route        -report_dir timing_pre -report_prefix pre
-time_design -post_route -hold  -report_dir timing_pre -report_prefix pre_hold
+timeDesign -postRoute        -outDir timing_pre -prefix pre
+timeDesign -postRoute -hold  -outDir timing_pre -prefix pre_hold
 report_timing -late  -max_paths 20 > ${DESIGN_TOP}_post_setup_pre.rpt
 report_timing -early -max_paths 20 > ${DESIGN_TOP}_post_hold_pre.rpt
 
@@ -93,11 +99,11 @@ report_timing -early -max_paths 20 > ${DESIGN_TOP}_post_hold_pre.rpt
 #    capacitance / fanout). Hold fixing inserts delay cells or buffers in
 #    the data paths; the router makes the ECO routes itself.
 # ------------------------------------------------------------------------
-opt_design -post_route -setup -hold
-opt_design -post_route -drv
+optDesign -postRoute -setup -hold
+optDesign -postRoute -drv
 
-time_design -post_route        -report_dir timing_post -report_prefix post
-time_design -post_route -hold  -report_dir timing_post -report_prefix post_hold
+timeDesign -postRoute        -outDir timing_post -prefix post
+timeDesign -postRoute -hold  -outDir timing_post -prefix post_hold
 report_timing -late  -max_paths 20 > ${DESIGN_TOP}_final_timing.rpt
 report_timing -early -max_paths 20 > ${DESIGN_TOP}_final_hold.rpt
 write_db ${DESIGN_TOP}_postopt.db
@@ -108,19 +114,16 @@ if {[as_stop_here opt]} { return }
 # ------------------------------------------------------------------------
 # Fillers close the gaps in the rows, so the wells, implants and supply rails
 # are continuous (DRC). Physical only: not in the STA/GLS netlist.
-add_fillers -base_cells $CORE_FILLERS
+addFiller -cell $CORE_FILLERS -prefix FILLER
 
 # Metal fill: dummy metal in empty areas, so that every layer reaches the
 # minimum density per window that CMP needs (DRC density rules). Before the
 # export: Quantus extracts the fill as well (it adds capacitance), and the
 # GDS carries it. Floating fill, density targets from the technology LEF.
-# VERIFY-LAB: options in Innovus 26.1 (legacy addMetalFill /
-# verifyMetalDensity); whether X-FAB requires its own fill deck
-# (Pegasus/Calibre) instead -- then remove this step.
-add_metal_fill -layers $FILL_LAYERS
-if {[catch {check_metal_density -report ${DESIGN_TOP}_density.rpt}]} {
-  verifyMetalDensity -report ${DESIGN_TOP}_density.rpt
-}
+# VERIFY-LAB: whether X-FAB requires its own fill deck (Pegasus) instead
+# -- then remove this step.
+addMetalFill -layer $FILL_LAYERS
+verifyMetalDensity -report ${DESIGN_TOP}_density.rpt
 
 summaryReport -outfile ${DESIGN_TOP}_final_summary.rpt
 verify_connectivity -type all > ${DESIGN_TOP}_connectivity.rpt
