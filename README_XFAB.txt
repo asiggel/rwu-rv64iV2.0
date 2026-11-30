@@ -71,10 +71,14 @@ Schritt 1: $XFAB_PATHS ergaenzen (Datei liegt NICHT im Repository)
     ANTENNA_CELL                  Antennen-Diode der D_CELLS_HD (LEF:
                                   CLASS CORE ANTENNACELL)
     FILL_LAYERS                   Metalle mit Dichteregeln (alle vier)
-    PG_PINS_VDD/_GND              Supply-Pin-Namen ALLER Zellen am Core-
-                                  Netz: Standardzellen, Kernseite der
-                                  IO-Zellen, SPRAM-Makros
-    PG_PINS_VDDO/_GNDO            Supply-Pins der IO-Seite der IO-Zellen
+    PG_PINS_VDD/_GND              Supply-Pin-Namen ALLER Zellen an VDD
+                                  bzw. GND: Standardzellen, Kernseite der
+                                  IO-Zellen, SPRAM-Makros; GND = eine
+                                  gemeinsame Masse, also auch alle
+                                  Masse-Schienen des Padrings (TECH-06)
+    PG_PINS_VDDO                  3,3-V-Pins der IO-Zellen (Treiber +
+                                  Vortreiber). PAD_GNDO und PG_PINS_GNDO
+                                  gibt es seit TECH-06 nicht mehr.
     PG_LAYER_H, PG_LAYER_V        Metall fuer die waagrechten Ringseiten
                                   (z. B. 3. Metall) und Top-Metall
                                   (senkrechte Ringseiten + Stripes)
@@ -846,8 +850,14 @@ Erledigt:
 Offen:
   TECH-03  I-Mem-Groesse festlegen (32 KiB oder 16 KiB; 16 KiB spart
            ca. 0,8 mm^2)
-  TECH-06  Supply-Pads (Rolle, Anzahl, Platzierung, ESD, SSO) und
-           IO-Zuordnung gegen das IO_CELLS_3V-Databook pruefen
+  TECH-06  erledigt 30.11.2026: Supply-Pads nach IO_CELLS_3V User Guide
+           (Option "minimum supply pads", Netze VDD/VDDO/GND, eine
+           gemeinsame Masse, 2+2+4 Pads), feste Pad-Reihenfolge
+           (PAD_ORDER in 02_rv64_floorplan_pnr.tcl, Spec "Pad order"),
+           BSDL-Pinbelegung mit Die-Pad-Nummern. Kein Gehaeuse: Chip-on-
+           Board auf Mini-Platine; Pinplan mit Bondpad-Koordinaten und
+           Powerkonzept (Strombudget, DC-Abfall, Power-up, Platinenregeln)
+           in der Spec (Abschnitte "Pad Ring", "Power Concept").
   P&R mit Power-Grid und Antenna-Fixing im Labor laufen lassen
   (Abschnitt 1a, Schritt 3), Post-Route-Schritt mit Fillern, Metal-Fill
   und GDS (Schritt 5), Scan-Reorder in Innovus,

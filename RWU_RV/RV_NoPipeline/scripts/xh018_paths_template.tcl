@@ -45,10 +45,10 @@ set PAD_IN    <cmos_input_cell>          ;# pins PAD Y PI PO
 set PAD_IN_ST <schmitt_input_cell>       ;# pins PAD Y PI PO
 set PAD_OUT   <tristate_output_cell>     ;# pins A EN PAD, EN active low
 set PAD_BIDIR <bidirectional_cell>       ;# pins A EN PAD Y PI PO, EN active low
-set PAD_VDD   <core_supply_pad>
-set PAD_GND   <core_ground_pad>
-set PAD_VDDO  <io_supply_pad>
-set PAD_GNDO  <io_ground_pad>
+# Supply pads, X-FAB "minimum supply pads" option (TECH-06): three nets
+set PAD_VDD   <core_supply_pad>          ;# 1.8 V, feeds the VDD rail + core
+set PAD_GND   <common_ground_pad>        ;# joins IO, pre-driver and core ground
+set PAD_VDDO  <io_supply_pad>            ;# 3.3 V, IO driver + pre-driver rails
 
 # D_CELLS_HD clock cells for cc_clk_mux2 / cc_clk_gate (ip_clkcells), with
 # their pin names: the RTL instantiates them by these names
@@ -72,12 +72,12 @@ set CORE_FILLERS [list <core_filler_widest> ... <core_filler_narrowest>] ;# D_CE
 set ANTENNA_CELL <antenna_diode_cell>         ;# D_CELLS_HD antenna diode (router inserts it)
 set FILL_LAYERS  [list <metal1> <metal2> <metal3> <top_metal>] ;# layers with density rules
 
-# Power grid (02a_rv64_power.tcl). Supply pin names of ALL cells per net:
-# standard cells, IO cells (core side and IO side), SPRAM macros
+# Power grid (02a_rv64_power.tcl). Supply pin names of ALL cells per net
+# VDD / GND / VDDO: standard cells, IO cells (all their ground rails go to
+# GND), supply pad bond pins, SPRAM macros
 set PG_PINS_VDD  [list <std_power_pin> <io_core_power_pin> <sram_power_pin>]
-set PG_PINS_GND  [list <std_ground_pin> <io_core_ground_pin> <sram_ground_pin>]
-set PG_PINS_VDDO [list <io_io_power_pin>]
-set PG_PINS_GNDO [list <io_io_ground_pin>]
+set PG_PINS_GND  [list <std_ground_pin> <io_ground_pins...> <sram_ground_pin>]
+set PG_PINS_VDDO [list <io_io_power_pins...>]
 set PG_LAYER_H   <metal_for_horizontal_ring>  ;# e.g. the third metal
 set PG_LAYER_V   <top_metal>                  ;# vertical ring sides + stripes
 # Well taps / end caps: only if the library needs them, otherwise empty

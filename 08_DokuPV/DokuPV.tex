@@ -165,8 +165,8 @@
       and SPRAM macros; \cmd{cc\_chip\_top\_gds.rpt} must show
       \cmd{missing: 0}
     \item Pad labels: one text per pad at its centre on
-      \cmd{LABEL\_LAYER}: the port name, or \cmd{VDD}/\cmd{GND}/\cmd{VDDO}/
-      \cmd{GNDO} on supply pads (list: \cmd{cc\_chip\_top\_labels.txt}).
+      \cmd{LABEL\_LAYER}: the port name, or \cmd{VDD}/\cmd{GND}/\cmd{VDDO}
+      on supply pads (list: \cmd{cc\_chip\_top\_labels.txt}).
       LVS uses them to match ports and supply nets
     \item \cmd{cc\_chip\_top\_lvs.v} (\cmd{02b}): netlist \emph{with} supply
       ports and physical-only cells (fillers, corners) -- LVS compares
@@ -239,7 +239,7 @@ report_lvs "lvs.report" -replace;
 results_db -erc "erc.results" -ascii;
 report_summary -erc "erc.summary" -replace;
 lvs_power_name "VDD" "VDDO";
-lvs_ground_name "GND" "GNDO";
+lvs_ground_name "GND";
 #DEFINE <switch>
 include "<lvs_deck>";
 \end{lstlisting}
@@ -263,7 +263,7 @@ SOURCE SYSTEM SPICE
 LVS REPORT "lvs.report"
 ERC RESULTS DATABASE "erc.results" ASCII
 LVS POWER NAME "VDD" "VDDO"
-LVS GROUND NAME "GND" "GNDO"
+LVS GROUND NAME "GND"
 #DEFINE <switch>
 INCLUDE "<lvs_deck>"
 \end{lstlisting}
@@ -340,7 +340,7 @@ PASS  physical verification of cc_chip_top (all, pegasus)
                        (\cmd{CORE\_FILLERS}, \cmd{WELLTAP\_CELL})\\
     at the macros    & stripes over the SPRAM: blocked layers, or halo
                        too small\\
-    at the pads      & IO fillers/corners, pad spacing (TECH-06)\\
+    at the pads      & IO fillers/corners, pad spacing (\cmd{PAD\_ORDER})\\
     empty cells      & \cmd{cc\_chip\_top\_gds.rpt}: a GDS file missing in
                        the merge\\
   \end{tabularx}
@@ -443,7 +443,7 @@ PASS  physical verification of cc_chip_top (all, pegasus)
   \begin{itemize}
     \item DRC 0, LVS CORRECT, ERC 0 -- on the final GDS
     \item STA, LEC and the post-route GLS on the same layout
-    \item Pad order and supply pads checked (TECH-06), seal ring and
+    \item Bond plan of the carrier board matches the pin plan, seal ring and
       logo as X-FAB requires
     \item X-FAB's own tape-out checks (their DRC run on the submitted GDS)
   \end{itemize}

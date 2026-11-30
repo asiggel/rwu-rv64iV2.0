@@ -6,8 +6,10 @@
 -- Spec: Section "Boundary Scan -- Variant A" (DFT-02)
 --
 -- Open (VERIFY):
---   * PIN_MAP: pad numbers in cc_chip_top port order, a placeholder until the
---     pad-ring order and the package are fixed (TECH-06)
+--   * PIN_MAP DIE26: die pad numbers 1..26, counter-clockwise from the lower
+--     left corner (spec: pin plan; scripts/02_rv64_floorplan_pnr.tcl,
+--     PAD_ORDER). No package: the die is bonded chip-on-board, so these are
+--     the final pin numbers.
 --   * IDCODE 0xDEADBEEF is a placeholder: no JEDEC manufacturer code
 --   * not yet run through a BSDL syntax/semantics checker
 --------------------------------------------------------------------------------
@@ -29,9 +31,8 @@ entity cc_chip_top is
     uart0_tx_o : out     bit;
     uart0_rx_i : in      bit;
     VDD        : linkage bit_vector(1 to 2);   -- core supply 1.8 V
-    GND        : linkage bit_vector(1 to 2);   -- core ground
     VDDO       : linkage bit_vector(1 to 2);   -- IO supply 3.3 V
-    GNDO       : linkage bit_vector(1 to 2)    -- IO ground
+    GND        : linkage bit_vector(1 to 4)    -- common ground (core + IO)
   );
 
   use STD_1149_1_2001.all;
@@ -41,10 +42,10 @@ entity cc_chip_top is
   attribute PIN_MAP of cc_chip_top : entity is PHYSICAL_PIN_MAP;
 
   constant DIE26 : PIN_MAP_STRING :=
-    "clk_i:1, rst_i:2, tck_i:3, trst_i:4, tms_i:5, tdi_i:6, tdo_o:7, " &
-    "gpio_io:(8,9,10,11,12,13,14,15), " &
-    "cs_o:16, uart0_tx_o:17, uart0_rx_i:18, " &
-    "VDD:(19,20), GND:(21,22), VDDO:(23,24), GNDO:(25,26)";
+    "clk_i:19, rst_i:16, tck_i:20, trst_i:21, tms_i:22, tdi_i:25, " &
+    "tdo_o:26, gpio_io:(1,2,3,6,7,8,9,12), " &
+    "cs_o:13, uart0_tx_o:14, uart0_rx_i:15, " &
+    "VDD:(17,23), VDDO:(4,10), GND:(5,11,18,24)";
 
   attribute TAP_SCAN_IN    of tdi_i  : signal is true;
   attribute TAP_SCAN_MODE  of tms_i  : signal is true;

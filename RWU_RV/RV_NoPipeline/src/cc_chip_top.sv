@@ -55,18 +55,19 @@ module cc_chip_top (input  logic                clk_i,
   endgenerate
 
   // ---- Supply pads (X-FAB only) -------------------------------------------
-  // Two pads per supply role; the cells per role come from $XFAB_PATHS.
-  // Count and roles are a first estimate (spec, Pad Ring, TECH-06).
+  // X-FAB "minimum supply pads" option (TECH-06): one common ground, because
+  // the IO ground GNDO is the ESD ground and the substrate. One VDD/GND or
+  // VDDO/GND pair per die side; the instance names are referenced by the
+  // pad order in scripts/02_rv64_floorplan_pnr.tcl.
 `ifdef XFAB_PADS
-  generate
-    for (g = 0; g < 2; g++)
-    begin : g_supply
-      `XFAB_PAD_VDD  vdd_core ();
-      `XFAB_PAD_GND  gnd_core ();
-      `XFAB_PAD_VDDO vdd_io ();
-      `XFAB_PAD_GNDO gnd_io ();
-    end
-  endgenerate
+  `XFAB_PAD_VDD  pad_vdd_0 ();
+  `XFAB_PAD_VDD  pad_vdd_1 ();
+  `XFAB_PAD_VDDO pad_vddo_0 ();
+  `XFAB_PAD_VDDO pad_vddo_1 ();
+  `XFAB_PAD_GND  pad_gnd_0 ();
+  `XFAB_PAD_GND  pad_gnd_1 ();
+  `XFAB_PAD_GND  pad_gnd_2 ();
+  `XFAB_PAD_GND  pad_gnd_3 ();
 `endif
 
   // ---- Input pads -------------------------------------------------------

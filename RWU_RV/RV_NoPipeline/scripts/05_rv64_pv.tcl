@@ -12,7 +12,7 @@
 #
 #   drc_<n>.ctl   one DRC run per deck in DRC_RULES (e.g. main + antenna)
 #   lvs.ctl       LVS with ERC: GDS against the LVS netlist from Innovus;
-#                 supply nets VDD/VDDO and GND/GNDO by the pad labels that
+#                 supply nets VDD/VDDO and GND by the pad labels that
 #                 02c_rv64_gds.tcl writes into the GDS
 #
 # Pegasus (PVL) reads the Verilog netlist itself, together with the CDL of
@@ -109,7 +109,7 @@ if {$TOOL eq "calibre"} {
   puts $fd "ERC SUMMARY REPORT \"erc.summary\" REPLACE HIER"
   puts $fd "MASK SVDB DIRECTORY \"svdb\" QUERY"
   puts $fd "LVS POWER NAME \"VDD\" \"VDDO\""
-  puts $fd "LVS GROUND NAME \"GND\" \"GNDO\""
+  puts $fd "LVS GROUND NAME \"GND\""
   switches $fd
   puts $fd "INCLUDE \"[file normalize $LVS_RULES]\""
 } else {
@@ -122,7 +122,7 @@ if {$TOOL eq "calibre"} {
   puts $fd "results_db -erc \"erc.results\" -ascii;"
   puts $fd "report_summary -erc \"erc.summary\" -replace;"
   puts $fd "lvs_power_name \"VDD\" \"VDDO\";"
-  puts $fd "lvs_ground_name \"GND\" \"GNDO\";"
+  puts $fd "lvs_ground_name \"GND\";"
   switches $fd
   puts $fd "include \"[file normalize $LVS_RULES]\";"
 }

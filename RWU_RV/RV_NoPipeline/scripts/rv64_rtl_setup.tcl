@@ -89,5 +89,4 @@ set RTL_DEFINES [list XFAB_SPRAM \
                         XFAB_PAD_BIDIR=$PAD_BIDIR \
                         XFAB_PAD_VDD=$PAD_VDD \
                         XFAB_PAD_GND=$PAD_GND \
-                        XFAB_PAD_VDDO=$PAD_VDDO \
-                        XFAB_PAD_GNDO=$PAD_GNDO]
+                        XFAB_PAD_VDDO=$PAD_VDDO]

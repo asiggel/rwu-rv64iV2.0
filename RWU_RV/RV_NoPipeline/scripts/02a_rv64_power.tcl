@@ -6,11 +6,14 @@
 # place_design: the grid must exist before the standard cells are placed,
 # and the macros before the grid, so that stripes and rails avoid them.
 #
-# Supplies (BSDL: VDD, GND, VDDO, GNDO):
-#   VDD / GND     core 1.8 V: standard cells, SRAM macros, core side of the
-#                 pads; core ring + vertical stripes + row rails
-#   VDDO / GNDO   IO 3.3 V: only inside the pad ring, connected by abutment
-#                 of the IO cells, corners and IO fillers
+# Supplies (BSDL: VDD, VDDO, GND), X-FAB "minimum supply pads" option:
+#   VDD    core 1.8 V: standard cells, SRAM macros, core side of the pads;
+#          core ring + vertical stripes + row rails
+#   VDDO   IO 3.3 V (IO driver + pre-driver rails): only inside the pad
+#          ring, connected by abutment of IO cells, corners and IO fillers
+#   GND    one common ground: core ring/stripes/rails and all ground rails
+#          of the pad ring. The IO ground is the ESD ground and the
+#          substrate, so core and IO ground are one net (TECH-06).
 #
 # All layer, pin and cell names come from $XFAB_PATHS (PG_PINS_*, PG_LAYER_*,
 # WELLTAP_*, ENDCAP_*). Widths and pitch below are a first pass (the core
@@ -74,8 +77,7 @@ puts "AS-pnr: I-Mem ${iw}x${ih} at ($ix,$iy), D-Mem ${dw}x${dh} at ($dx,$dy)"
 # ------------------------------------------------------------------------
 # 2. Global net connections: which cell pins belong to which supply net
 # ------------------------------------------------------------------------
-foreach {net pins} [list VDD $PG_PINS_VDD GND $PG_PINS_GND \
-                         VDDO $PG_PINS_VDDO GNDO $PG_PINS_GNDO] {
+foreach {net pins} [list VDD $PG_PINS_VDD GND $PG_PINS_GND VDDO $PG_PINS_VDDO] {
   foreach p $pins {
     connect_global_net $net -type pg_pin -pin_base_name $p -inst_base_name *
   }

@@ -30,16 +30,16 @@ foreach f [concat [list $STREAM_MAP] $GDS_FILES] {
 # ------------------------------------------------------------------------
 # Pad labels: LVS matches the chip ports and supplies by text labels in the
 # layout. One label per pad, at the pad centre on LABEL_LAYER: the port name
-# for signal pads (net on the PAD pin), VDD/GND/VDDO/GNDO for supply pads.
+# for signal pads (net on the PAD pin), VDD/GND/VDDO for supply pads.
 # Also written to cc_chip_top_labels.txt.
 # VERIFY-LAB: add_text options (legacy: addCustomText), label layer in the
 # stream map (TEXT entry), whether the X-FAB LVS deck wants labels on
 # another layer (pin/text purpose).
 # ------------------------------------------------------------------------
 if {![info exists PAD_PIN]} { set PAD_PIN PAD }
-array set supplyOf [list $PAD_VDD VDD $PAD_GND GND $PAD_VDDO VDDO $PAD_GNDO GNDO]
+array set supplyOf [list $PAD_VDD VDD $PAD_GND GND $PAD_VDDO VDDO]
 set fl [open ${DESIGN_TOP}_labels.txt w]
-foreach pc [list $PAD_IN $PAD_IN_ST $PAD_OUT $PAD_BIDIR $PAD_VDD $PAD_GND $PAD_VDDO $PAD_GNDO] {
+foreach pc [list $PAD_IN $PAD_IN_ST $PAD_OUT $PAD_BIDIR $PAD_VDD $PAD_GND $PAD_VDDO] {
   foreach inst [get_db insts -if ".base_cell.name==$pc"] {
     if {[info exists supplyOf($pc)]} {
       set label $supplyOf($pc)

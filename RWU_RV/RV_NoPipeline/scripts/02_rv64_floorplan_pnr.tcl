@@ -11,11 +11,9 @@
 #   fp     floorplan, pad ring, macros, power grid  (02a_rv64_power.tcl)
 #   route  ... routing + antenna fixing
 #
-# FIRST-PASS SMOKE TEST (spec section 4.1.3 / TECH-06 still open):
-#   - The 26 pad-ring cells are placed in plain netlist order around the
-#     four sides, not checked against the IO_CELLS_3V databook.
-#   - Power grid (ring, stripes, rails) is a first pass: widths and pitch
-#     are estimates, no IR-drop analysis yet.
+# Pad ring (TECH-06, closed 2026-11-30): fixed pad order PAD_ORDER below,
+# pads spread evenly over each side. Power grid (ring, stripes, rails) is
+# still a first pass: widths and pitch are estimates, no IR-drop analysis.
 #
 # Die size and IO-ring depth come from spec section 4.1.3:
 #   - core ~3.5-4.5 mm^2 / ~2 mm side  (measured synth. area: 3.04 mm^2)
@@ -86,51 +84,86 @@ puts "AS-pnr: die  bbox [get_db current_design .bbox] (expected 0 0 $DIE_W $DIE_
 puts "AS-pnr: core bbox [get_db current_design .core_bbox]"
 
 # ------------------------------------------------------------------------
-# 3. Pad-ring placement (first-pass, netlist order -- TECH-06 open)
+# 3. Pad-ring placement (TECH-06, spec section "Pad Ring")
 # ------------------------------------------------------------------------
+# Pad numbers 1..26 run counter-clockwise from the lower left corner:
+# bottom left->right, right bottom->top, top right->left, left top->bottom.
+# Each side has one supply pair in its middle, never next to a corner
+# (bond-wire inductance). The two VDDO/GND pairs sit among the outputs
+# (GPIO, CS), the two VDD/GND pairs next to the asynchronous inputs
+# clk_i, rst_i and the JTAG pins. Entries are the top-level instance
+# names in cc_chip_top; the BSDL PIN_MAP uses the same numbers.
+set PAD_ORDER {
+  bottom {g_gpio[0].pad g_gpio[1].pad g_gpio[2].pad pad_vddo_0 pad_gnd_0
+          g_gpio[3].pad g_gpio[4].pad}
+  right  {g_gpio[5].pad g_gpio[6].pad pad_vddo_1 pad_gnd_1 g_gpio[7].pad
+          pad_cs}
+  top    {pad_uart_tx pad_uart_rx pad_rst pad_vdd_0 pad_gnd_2 pad_clk}
+  left   {pad_tck pad_trst pad_tms pad_vdd_1 pad_gnd_3 pad_tdi pad_tdo}
+}
+
 set padCellNames [list $PAD_IN $PAD_IN_ST $PAD_OUT $PAD_BIDIR \
-                        $PAD_VDD $PAD_GND $PAD_VDDO $PAD_GNDO]
+                        $PAD_VDD $PAD_GND $PAD_VDDO]
 set padInsts {}
 foreach pc $padCellNames {
   foreach i [get_db insts -if ".base_cell.name==$pc"] {
     lappend padInsts [get_db $i .name]
   }
 }
-set nPads [llength $padInsts]
-puts "AS-pnr: found $nPads pad instances for the ring (expected 26)."
-if {$nPads != 26} {
-  error "AS-pnr: expected 26 pad instances, found $nPads -- check padCellNames against \$XFAB_PATHS"
-}
 
-# Distribute in 4 contiguous blocks: bottom, right, top, left.
-set perSide [expr {int(ceil(double($nPads)/4.0))}]
-array set sideInsts {bottom {} right {} top {} left {}}
-set sides {bottom right top left}
-set idx 0
-foreach inst $padInsts {
-  set side [lindex $sides [expr {$idx/$perSide}]]
-  lappend sideInsts($side) $inst
-  incr idx
-}
-
-proc as_place_side {side insts dieW dieH ioRing padW} {
-  if {[llength $insts] == 0} { return }
-  switch $side {
-    bottom { set y 0.0;                    set ori R0 }
-    top    { set y [expr {$dieH-$ioRing}]; set ori R180 }
-    left   { set x 0.0;                    set ori R270 }
-    right  { set x [expr {$dieW-$ioRing}]; set ori R90 }
+# Signal pad cells sit one level down in the cc_pad_* wrapper
+# ("pad_clk/g_cmos.pad"), supply pads are top-level instances.
+proc as_find_pad {tok padInsts} {
+  set hits {}
+  foreach n $padInsts {
+    if {$n eq $tok || [string first "$tok/" $n] == 0} { lappend hits $n }
   }
-  set pos $ioRing
+  if {[llength $hits] != 1} {
+    error "AS-pnr: PAD_ORDER entry '$tok' matches [llength $hits] pad cells: $hits"
+  }
+  return [lindex $hits 0]
+}
+
+array set sideInsts {}
+set used {}
+foreach {side toks} $PAD_ORDER {
+  set sideInsts($side) {}
+  foreach t $toks {
+    set n [as_find_pad $t $padInsts]
+    lappend sideInsts($side) $n
+    lappend used $n
+  }
+}
+if {[llength $used] != [llength $padInsts] || [llength [lsort -unique $used]] != [llength $used]} {
+  error "AS-pnr: PAD_ORDER lists [llength $used] pads, the netlist has [llength $padInsts]"
+}
+puts "AS-pnr: [llength $used] pad instances placed by PAD_ORDER."
+
+# Even spread along the side on a 1 um grid (IO_CELLS_3V placement grid;
+# the IO fillers close the gaps). Top and left are listed in ring order,
+# i.e. against the coordinate direction.
+proc as_place_side {side insts dieW dieH ioRing padW} {
+  set n [llength $insts]
+  if {$n == 0} { return }
+  if {$side in {top left}} { set insts [lreverse $insts] }
+  switch $side {
+    bottom { set y 0.0;                    set ori R0;   set len $dieW }
+    top    { set y [expr {$dieH-$ioRing}]; set ori R180; set len $dieW }
+    left   { set x 0.0;                    set ori R270; set len $dieH }
+    right  { set x [expr {$dieW-$ioRing}]; set ori R90;  set len $dieH }
+  }
+  set free [expr {int($len - 2*$ioRing - $n*$padW)}]
+  set gap  [expr {$free / ($n + 1)}]
+  set pos  [expr {$ioRing + $gap + ($free - ($n + 1)*$gap) / 2}]
   foreach inst $insts {
     if {$side in {bottom top}} {
       placeInstance $inst [list $pos $y] $ori -fixed
     } else {
       placeInstance $inst [list $x $pos] $ori -fixed
     }
-    set pos [expr {$pos + $padW}]
+    set pos [expr {$pos + $padW + $gap}]
   }
-  puts "AS-pnr: placed [llength $insts] pad(s) on side '$side'."
+  puts "AS-pnr: placed $n pad(s) on side '$side', gap $gap um."
 }
 
 as_place_side bottom $sideInsts(bottom) $DIE_W $DIE_H $IO_RING $PAD_W

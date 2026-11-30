@@ -150,13 +150,124 @@ net. The testbenches resolve the GPIO tri-state themselves.
 \end{table}
 
 \paragraph{Supply pads.}
-Four supply roles with two pads each: core supply and core ground
-(1.8\,V), IO supply and IO ground (3.3\,V) -- 8 pads. Together with the
-18 signal pads this gives 26 pads plus 4 corner cells. Role, count and
-placement are a first estimate from the library data and must be checked
-against the IO\_CELLS\_3V databook (TECH-06). The supply pads are
-instantiated in \texttt{cc\_chip\_top} only with \texttt{`define XFAB\_PADS};
-corner and filler cells are added in place and route.
+The pad ring uses the X-FAB option ``minimum supply pads'' of the
+IO\_CELLS\_3V library (XH018 User Guide IO Library, section 9.4) with three
+supply nets:
+\begin{itemize}
+  \item \texttt{VDD} (1.8\,V): core supply cell, feeds the VDD rail of the
+    ring and the core -- 2 pads.
+  \item \texttt{VDDO} (3.3\,V): supply cell that joins the output driver rail
+    VDDO and the pre-driver rail VDDR -- 2 pads.
+  \item \texttt{GND}: ground cell that joins the IO ground GNDO, the
+    pre-driver ground GNDR and the core ground -- 4 pads.
+\end{itemize}
+There is only one ground net. The IO ground GNDO is the common ESD ground
+and is tied to the p-substrate, which also carries the standard cells and
+the SRAM macros; the library guide advises against splitting it. Separate
+core and IO grounds would only be joined through the substrate, which LVS
+reports and which needs extra anti-parallel ESD diodes.
+The cells for the reduced-noise option (separate VDDR/GNDR pads) and the
+isolated core supply cells are not needed: the chip has eleven 4\,mA
+outputs and a core clock in the MHz range.
+
+Count: the synthesis power estimate is about 5\,mW, i.e.\ a few mA on
+\texttt{VDD}, against 37\,mA per core supply pad. The eleven outputs draw
+at most 44\,mA DC (4\,mA each) against 43\,mA per IO supply pad and 85\,mA
+per ground pad. The peripheral rails of the 4-metal process carry 160\,mA
+(VDDO/GNDO) and 20\,mA (VDD). Two pads per supply and four ground pads
+leave a margin of more than two, give every side one supply pair for the
+outputs or inputs next to it, and keep the ESD path (4\,kV HBM per supply
+cell) short on every side. Eight supply pads and 18 signal pads give 26
+pads plus 4 corner cells. The supply pads are instantiated in
+\texttt{cc\_chip\_top} only with \texttt{`define XFAB\_PADS}; corner and
+filler cells are added in place and route.
+
+\paragraph{Pin plan.}
+There is no package: the die is glued onto a small carrier board
+(chip-on-board) and wire-bonded directly to it. The die pad numbers of
+Table~\ref{tab:asPinPlanA} are therefore the final pin numbers; the BSDL
+pin map and the bond plan of the board use them. The pads are numbered
+counter-clockwise from the lower left corner.
+\texttt{scripts/02\_rv64\_floorplan\_pnr.tcl} (\texttt{PAD\_ORDER}) places
+them in this order, evenly spread over each side on a 1\,\textmu m grid.
+Rules from the library guide: each side has its supply pair in the middle,
+away from the corners (highest bond-wire inductance); the VDDO/GND pairs
+sit among the outputs (GPIO, CS); the VDD/GND pairs sit next to the
+asynchronous inputs \texttt{clk\_i}, \texttt{rst\_i} and the JTAG pins,
+which are kept away from the GPIO outputs.
+
+The coordinates are the centres of the bond pad openings
+(53\,\textmu m $\times$ 66\,\textmu m, 35\,\textmu m from the die edge) in
+the layout coordinate system: origin in the lower left die corner, die
+2600\,\textmu m $\times$ 2600\,\textmu m, without the seal ring that X-FAB
+adds. Pad pitch 268\,\textmu m on the bottom and left side,
+306\,\textmu m on the right and top side.
+VERIFY-LAB: compare with the placed pads after the first Innovus run
+(pad orientation on the right and left side).
+
+\begin{table}[H]
+\caption{Variant A -- Pin Plan (die pads, chip-on-board)}
+\label{tab:asPinPlanA}
+\centering
+\begin{tabularx}{\textwidth}{|r |l |l |X |r |r|}
+  \hline
+  Pad & Side & Pin & Type & x [\textmu m] & y [\textmu m] \\
+  \hline
+  \hline
+  1 & bottom & \texttt{gpio\_io[0]} & bidir 4\,mA & 496 & 35 \\
+  \hline
+  2 & bottom & \texttt{gpio\_io[1]} & bidir 4\,mA & 764 & 35 \\
+  \hline
+  3 & bottom & \texttt{gpio\_io[2]} & bidir 4\,mA & 1032 & 35 \\
+  \hline
+  4 & bottom & \textbf{VDDO} & IO supply 3.3\,V & 1300 & 35 \\
+  \hline
+  5 & bottom & \textbf{GND} & ground & 1568 & 35 \\
+  \hline
+  6 & bottom & \texttt{gpio\_io[3]} & bidir 4\,mA & 1836 & 35 \\
+  \hline
+  7 & bottom & \texttt{gpio\_io[4]} & bidir 4\,mA & 2104 & 35 \\
+  \hline
+  8 & right & \texttt{gpio\_io[5]} & bidir 4\,mA & 2565 & 535 \\
+  \hline
+  9 & right & \texttt{gpio\_io[6]} & bidir 4\,mA & 2565 & 841 \\
+  \hline
+  10 & right & \textbf{VDDO} & IO supply 3.3\,V & 2565 & 1147 \\
+  \hline
+  11 & right & \textbf{GND} & ground & 2565 & 1453 \\
+  \hline
+  12 & right & \texttt{gpio\_io[7]} & bidir 4\,mA & 2565 & 1759 \\
+  \hline
+  13 & right & \texttt{cs\_o} & out 4\,mA & 2565 & 2065 \\
+  \hline
+  14 & top & \texttt{uart0\_tx\_o} & out 4\,mA & 2065 & 2565 \\
+  \hline
+  15 & top & \texttt{uart0\_rx\_i} & in CMOS & 1759 & 2565 \\
+  \hline
+  16 & top & \texttt{rst\_i} & in Schmitt & 1453 & 2565 \\
+  \hline
+  17 & top & \textbf{VDD} & core supply 1.8\,V & 1147 & 2565 \\
+  \hline
+  18 & top & \textbf{GND} & ground & 841 & 2565 \\
+  \hline
+  19 & top & \texttt{clk\_i} & in CMOS & 535 & 2565 \\
+  \hline
+  20 & left & \texttt{tck\_i} & in Schmitt & 35 & 2104 \\
+  \hline
+  21 & left & \texttt{trst\_i} & in Schmitt & 35 & 1836 \\
+  \hline
+  22 & left & \texttt{tms\_i} & in CMOS & 35 & 1568 \\
+  \hline
+  23 & left & \textbf{VDD} & core supply 1.8\,V & 35 & 1300 \\
+  \hline
+  24 & left & \textbf{GND} & ground & 35 & 1032 \\
+  \hline
+  25 & left & \texttt{tdi\_i} & in CMOS & 35 & 764 \\
+  \hline
+  26 & left & \texttt{tdo\_o} & out 4\,mA, tri-state & 35 & 496 \\
+  \hline
+\end{tabularx}
+\end{table}
 
 \paragraph{Pad-limited or core-limited?}
 The core needs about 3.5--4.5\,mm\textsuperscript{2}
@@ -167,6 +278,81 @@ A die that is just large enough for 26 pads would have a side below 1\,mm.
 \textbf{Variant~A is core-limited}: the SRAM and the logic set the die size,
 the pad ring is mostly filled with filler cells. Additional supply pads
 cost no area.
+
+\subsection{Power Concept -- Variant A}
+\label{subsec:powerA}
+
+\paragraph{Supply nets.}
+Table~\ref{tab:asPowerNetsA} summarises the three supply nets
+(Section~\ref{subsec:padRingA}, ``Supply pads''). On the die, \texttt{VDD}
+and \texttt{GND} form the core power ring, the vertical stripes on the top
+metal and the row rails of the standard cells
+(\texttt{scripts/02a\_rv64\_power.tcl}); the supply pads are routed to the
+core ring. \texttt{VDDO} only exists in the pad ring, which is closed by
+abutment of pads, corner cells and IO fillers. The SRAM macros hang on
+\texttt{VDD}/\texttt{GND}.
+
+\begin{table}[H]
+\caption{Variant A -- Supply Nets}
+\label{tab:asPowerNetsA}
+\centering
+\begin{tabularx}{\textwidth}{|l |l |l |l |X|}
+  \hline
+  Net & Voltage & Pads & Limit per pad & Supplies \\
+  \hline
+  \hline
+  \texttt{VDD}  & 1.8\,V (1.62--1.98\,V) & 17, 23 & 37\,mA &
+    standard cells, SRAM macros, core side of all pads \\
+  \hline
+  \texttt{VDDO} & 3.3\,V (3.0--3.6\,V)   & 4, 10  & 43\,mA &
+    output drivers, pre-drivers and input buffers of all pads \\
+  \hline
+  \texttt{GND}  & 0\,V                   & 5, 11, 18, 24 & 37\,mA core, 85\,mA ring &
+    common ground: core, pad ring, ESD, p-substrate \\
+  \hline
+\end{tabularx}
+\end{table}
+
+\paragraph{Current budget and DC drop.}
+Core: the synthesis estimate (Genus, default switching activity,
+\texttt{clk\_core} = \texttt{clk\_i}/80 = 1.25\,MHz) is about 5\,mW, i.e.\
+below 5\,mA on \texttt{VDD}. The core part grows with the core clock; even
+at \texttt{clk\_i}/8 it stays below about 20\,mA, against
+$2 \times 37$\,mA. IO: eleven outputs with 4\,mA drive, at most 44\,mA DC
+when all of them drive a resistive load; capacitive loads draw only
+switching current. The library allows a DC drop of 200\,mV between the
+board and an IO cell. Per supply pad the path is about 0.2\,$\Omega$
+supply cell metal plus at most 0.2\,$\Omega$ bond wire; there is no
+lead frame. Worst case, all 54\,mA through one ground pad, gives
+about 22\,mV; with the current shared by four ground pads it is below
+10\,mV. The ring itself adds about 0.03\,$\Omega$ per pad cell on
+\texttt{VDDO}/\texttt{GND}. The DC budget is met with a wide margin.
+Simultaneous switching: at most eleven 4\,mA outputs share two VDDO/GND
+pairs; outputs that switch more than 10\,ns apart do not add up.
+
+\paragraph{Power-up.}
+The lower supply must never exceed the higher one by more than 0.5\,V:
+\texttt{VDDO} (3.3\,V) ramps up before or together with \texttt{VDD}
+(1.8\,V), and goes down after or together with it. On the board this
+follows naturally if the 1.8\,V regulator is fed from the 3.3\,V rail.
+\texttt{rst\_i} is held active until both supplies are stable.
+
+\paragraph{Carrier board (chip-on-board).}
+\begin{itemize}
+  \item Bond all eight supply pads; every pad gets its own bond wire.
+    Keep the supply bond wires as short as possible.
+  \item Die attach area on the board connected to \texttt{GND}: the back
+    side of the die is the p-substrate, i.e.\ \texttt{GND}.
+  \item One ground plane; \texttt{VDD} and \texttt{VDDO} as planes or wide
+    tracks.
+  \item Decoupling right next to the die: per supply pad one 100\,nF
+    ceramic capacitor to the neighbouring ground pad, plus one 10\,\textmu F
+    capacitor per net.
+  \item Signal tracks short (well below 15\,cm); the GPIO and output pads
+    drive mainly capacitive loads.
+  \item ESD: the bare die has no package protection; handle and bond it
+    under ESD-safe conditions. The pad cells are rated 4\,kV HBM.
+\end{itemize}
 
 \subsection{Boundary Scan -- Variant A}
 \label{subsec:bscanA}
@@ -238,8 +424,9 @@ the transparent path. The register is excluded from scan insertion
 \texttt{instr99bscan} checks SAMPLE/PRELOAD, EXTEST, INTEST and the return to
 functional mode.
 The IDCODE \texttt{0xDEADBEEF} is a placeholder without a JEDEC
-manufacturer code, and the BSDL pin map follows the port order until the
-pad ring order is fixed (TECH-06).
+manufacturer code. The BSDL pin map gives the die pad numbers of
+Table~\ref{tab:asPinPlanA}; with chip-on-board assembly they are the final
+pin numbers.
 
 \subsection{Open Items -- Technology}
 \label{subsec:techOpenA}
@@ -285,8 +472,13 @@ pad ring order is fixed (TECH-06).
             (Section~\ref{subsec:padRingA}): 18 signal pads, 8 supply pads,
             4 corners; core-limited. \\
   \hline
-  TECH-06 & Check the supply pads (roles, count, placement, ESD and
-            simultaneous switching) against the IO\_CELLS\_3V databook. \\
+  TECH-06 & \emph{Closed 2026-11-30:} supply pads after the IO\_CELLS\_3V
+            user guide: option ``minimum supply pads'', nets
+            \texttt{VDD}/\texttt{VDDO}/\texttt{GND} (one common ground),
+            2+2+4 pads, one supply pair per side; pin plan with bond pad
+            coordinates (Table~\ref{tab:asPinPlanA}) in the floorplan
+            script and the BSDL pin map; power concept
+            (Section~\ref{subsec:powerA}). No package: chip-on-board. \\
   \hline
   DFT-01 & Scan insertion through JTAG \texttt{SCANTEST}
             (Section~\ref{subsubsec:scanClock}): RTL and Genus script done

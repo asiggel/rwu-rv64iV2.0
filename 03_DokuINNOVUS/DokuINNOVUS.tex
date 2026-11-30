@@ -368,7 +368,7 @@ PASS  place & route of cc_chip_top up to 'route'
       \item about 2630 DRC and 159 antenna violations
     \end{itemize}
     \item That run had no power grid and no core fillers (added since,
-      not yet run); the pad order is still unchecked (TECH-06)
+      not yet run), and the pads were still in netlist order
   \end{itemize}
 \end{block}
 \end{frame}
@@ -574,9 +574,8 @@ floorPlan -site $CORE_SITE -s $CORE_SIZE $CORE_SIZE 35 35 35 35
       instances (\cmd{addInst -physical})
     \item IO fillers (\cmd{addIoFiller}): close the gaps between the pads,
       so that the supply rails in the ring are continuous
-    \item \textbf{First pass}: the order is the netlist order. The real
-      assignment (which pad where, supply pads, ESD, simultaneous switching)
-      comes from the IO databook (TECH-06)
+    \item Order: fixed list \cmd{PAD\_ORDER} (TECH-06): one supply pair in
+      the middle of each side, pads spread evenly on a 1\,\textmu m grid
   \end{itemize}
 \end{block}
 \end{frame}
@@ -633,8 +632,8 @@ routeDesign                      ;  write_db cc_chip_top_routed.db
   \begin{tabularx}{\linewidth}{@{}lY@{}}
     \textbf{part} & \textbf{what}\\\hline
     global connect & every supply pin of every cell to its net:
-                     \cmd{VDD}/\cmd{GND} (core 1.8\,V), \cmd{VDDO}/\cmd{GNDO}
-                     (IO 3.3\,V)\\
+                     \cmd{VDD} (core 1.8\,V), \cmd{VDDO} (IO 3.3\,V),
+                     \cmd{GND} (one common ground, TECH-06)\\
     core ring      & \cmd{VDD}/\cmd{GND} around the core, 12\,\textmu m wide;
                      horizontal sides \cmd{PG\_LAYER\_H}, vertical
                      \cmd{PG\_LAYER\_V} (top metal)\\
@@ -643,7 +642,7 @@ routeDesign                      ;  write_db cc_chip_top_routed.db
     rails          & \cmd{route\_special}: the row rails (followpins) on
                      metal 1, the supply pads to the ring, the macro supply
                      pins to ring and stripes\\
-    IO supplies    & \cmd{VDDO}/\cmd{GNDO} only in the pad ring: by abutment of
+    IO supply      & \cmd{VDDO} only in the pad ring: by abutment of
                      pads, corners and IO fillers\\
   \end{tabularx}
   \vspace{4pt}
@@ -661,7 +660,7 @@ routeDesign                      ;  write_db cc_chip_top_routed.db
 \begin{lstlisting}[style=sh]
 foreach p $PG_PINS_VDD {
   connect_global_net VDD -type pg_pin -pin_base_name $p -inst_base_name *
-}                                          ;# same for GND, VDDO, GNDO
+}                                          ;# same for GND, VDDO
 connect_global_net VDD -type tie_hi -inst_base_name *
 add_rings -nets {VDD GND} -type core_rings -follow core \
   -layer [list top $PG_LAYER_H bottom $PG_LAYER_H \

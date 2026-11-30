@@ -48,6 +48,10 @@
   \hline
   & 2026-11-27 & JTAG-03: TDO pad enable registered only once (\texttt{tap\_fsm}, Shift-IR/Shift-DR); before, the first bit of every scan was lost at the pin. Gate-level simulation prepared (\texttt{scripts/gatesim}, chip-level testbench \texttt{tb/gls/tb\_gls\_chip.sv}) (CC) \\
   \hline
+  & 2026-11-30 & TECH-06 closed: supply pads after the IO\_CELLS\_3V user guide (three nets \texttt{VDD}/\texttt{VDDO}/\texttt{GND}, one common ground, 2+2+4 pads), fixed pad order, BSDL pin map with die pad numbers (CC) \\
+  \hline
+  & 2026-11-30 & No package, chip-on-board on a carrier board: pin plan with bond pad coordinates, power concept (supply nets, current budget, DC drop, power-up, board rules) (CC) \\
+  \hline
   & 2026-11-27 & STA-01: sign-off timing prepared: Quantus RC extraction (\texttt{scripts/quantus}), Tempus STA (\texttt{scripts/sta}) with the new constraint mode \texttt{scan}; \texttt{sc01\_mode\_o} case analysis moved into the mode files (CC) \\
   \hline
   & 2026-11-27 & LEC-01: formal equivalence check prepared: Conformal LEC RTL $\rightarrow$ Genus netlist and Genus $\rightarrow$ Innovus netlist (\texttt{scripts/lec}), scan enable held at 0; RTL file list and defines shared by Genus and LEC (\texttt{rv64\_rtl\_setup.tcl}) (CC) \\
