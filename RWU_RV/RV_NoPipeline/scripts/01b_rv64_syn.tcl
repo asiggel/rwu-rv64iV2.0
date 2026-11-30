@@ -92,7 +92,10 @@ check_design -unresolved          > ${DESIGN_TOP}_check.rpt
 check_timing_intent               > ${DESIGN_TOP}_timing_intent.rpt
 report_area                       > ${DESIGN_TOP}_area.rpt
 report_gates                      > ${DESIGN_TOP}_gates.rpt
+# Without -generated Genus lists only the master clocks; clk_core (the CGU
+# output) would be missing from the report.
 report_clocks                     > ${DESIGN_TOP}_clocks.rpt
+report_clocks -generated         >> ${DESIGN_TOP}_clocks.rpt
 report_qor                        > ${DESIGN_TOP}_qor.rpt
 report_power                      > ${DESIGN_TOP}_power.rpt
 report_scan_chains                > ${DESIGN_TOP}_scan_chains.rpt

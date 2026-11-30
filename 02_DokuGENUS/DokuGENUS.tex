@@ -177,11 +177,12 @@
     \item Work on the Cadence lab PC; the Cadence tools (release 2026/27)
       are already in the \cmd{PATH}
   \end{itemize}
-% VERIFY-LAB: install path and version string of Genus 26.1
 \begin{lstlisting}[style=sh]
 which genus
-# /eda/cadence/2026-27/RHELx86/GENUS_26.1.../bin/genus
+# /eda/cadence/2026-27/RHELx86/DDI_26.10.000/bin/genus
 genus -version
+# Program Name: Genus(TM) Synthesis Solution, Version: 26.10-p002_1
+echo $XFAB_PATHS               # must not be empty (next slide)
 \end{lstlisting}
   \begin{itemize}
     \item GUI from home: \cmd{ssh -X} (or a VNC session), otherwise only batch mode
@@ -276,21 +277,29 @@ setenv XFAB_PATHS /path/to/X-FAB/xh018_paths.tcl     # csh
 cd RWU_RV/RV_NoPipeline
 ./scripts/genus/genus_syn.sh -b
 \end{lstlisting}
-% VERIFY-LAB: replace with the output of a real run (slack lines)
-\begin{lstlisting}
+\begin{lstlisting}[style=out]
 === [genus] 1/3 elaborate cc_chip_top in .../build_genus
 === [genus] 2/3 synthesize (batch), log: .../build_genus/syn.log
 === [genus] 3/3 result
 --- worst slack per setup view (negative = timing violated)
-  av_slow       ...
-  av_typ        ...
-  av_jtag_slow  ...
---- reports: .../build_genus/cc_chip_top_{area,qor,timing_*}.rpt
+  av_slow       Slack:=    4470
+  av_typ        Slack:=    6604
+  av_jtag_slow  Slack:=    4470
+--- scan chain sc01 (length = +SCAN_LENGTH for the gate-level scan test)
+  Chain 1: sc01
+    scan_in:      tdi_i (hookup: core/as_jtag/sc01_tdi_o)
+    scan_out:     tdo_o (shared output) (hookup: core/as_jtag/sc01_tdo_i)
+    shift_enable: core/as_jtag/sc01_shift_o (active high)
+    length: 3838
+--- reports: .../build_genus/cc_chip_top_{area,qor,timing_*,scan_chains,dft_rules*}.rpt
 PASS  synthesis of cc_chip_top
 \end{lstlisting}
+  \scriptsize
   \begin{itemize}
-    \item Exit code: \cmd{0} = PASS, \cmd{1} = Genus error or missing output,
-      \cmd{2} = wrong call / environment
+    \item Run time: about 12\,min (elaboration 25\,s). Nothing is printed
+      meanwhile; \cmd{tail -f build\_genus/syn.log} shows the progress
+    \item Slack in \textbf{ps}. Exit code: \cmd{0} = PASS, \cmd{1} = Genus
+      error or missing output, \cmd{2} = wrong call / environment
     \item PASS means: synthesis ran through. Whether the timing is met,
       the slack lines tell you
   \end{itemize}
@@ -312,7 +321,7 @@ PASS  synthesis of cc_chip_top
   \vspace{6pt}
   \begin{itemize}
     \item \cmd{-b -e} after an RTL change: does Genus still accept the RTL?
-      Much faster than a full synthesis
+      About 25\,s instead of 12\,min
     \item Elaboration always runs in batch mode, also with GUI
   \end{itemize}
 \end{block}
@@ -333,8 +342,10 @@ PASS  synthesis of cc_chip_top
     \cmd{cc\_chip\_top\_syn\_jtag.sdc}  & constraints mode \emph{jtag\_load}\\[1pt]
     \cmd{cc\_chip\_top\_syn.sdf}        & delays, slow corner\\[1pt]
     \cmd{cc\_chip\_top\_*.rpt}          & check, timing\_intent, area, gates, clocks,
-                                          qor, power, timing\_<view>\\[1pt]
+                                          qor, power, timing\_<view>, scan\_chains,
+                                          dft\_rules(\_final)\\[1pt]
     \cmd{cc\_chip\_top\_syn.scandef}    & scan chain description for Innovus (reordering)\\[1pt]
+    \cmd{cc\_chip\_top\_rtl2syn\_genus.do} & Conformal LEC script RTL vs.\ netlist\\[1pt]
     \cmd{innovus/cc\_chip\_top.db}      & hand-off to Innovus (\cmd{write\_db -common})\\
   \end{tabularx}
 \end{block}
@@ -352,6 +363,8 @@ PASS  synthesis of cc_chip_top
                                  holes in the SDC\\[2pt]
     \cmd{\_area.rpt}           & cell area per hierarchy (CPU, I-Mem, D-Mem, \dots)\\[2pt]
     \cmd{\_gates.rpt}          & which cells, how many\\[2pt]
+    \cmd{\_clocks.rpt}         & \cmd{clk\_i}, \cmd{tck\_i}; then the generated
+                                 clock \cmd{clk\_core} (second part)\\[2pt]
     \cmd{\_qor.rpt}            & summary: area, worst slack, cell count\\[2pt]
     \cmd{\_timing\_<view>.rpt} & the 20 worst paths of a view\\[2pt]
     \cmd{\_power.rpt}          & first power estimate (no switching activity)\\
@@ -360,7 +373,10 @@ PASS  synthesis of cc_chip_top
   \begin{itemize}
     \item The I-Mem macro is the largest single block: the area report shows
       how much the CPU itself needs
-    \item Last measured cell area of \cmd{cc\_chip\_top}: about 3.04\,mm\textsuperscript{2}
+    \item Last run (2026-11-30): cell area 3.04\,mm\textsuperscript{2},
+      17\,008 cells, 4\,062 flip-flops
+    \item \cmd{\_dft\_rules*.rpt}: \emph{one} violation (ASYNC-04, TAP
+      controller in \cmd{jtag.sv}) is expected: the TAP is not in the scan chain
   \end{itemize}
 \end{block}
 \end{frame}
@@ -428,7 +444,7 @@ cd RWU_RV/RV_NoPipeline
 \end{block}
 \end{frame}
 
-% VERIFY-LAB: console prompt, report_timing -lint in Genus 26.1
+% VERIFY-LAB: console prompt in Genus 26.1 GUI (commands verified in batch 2026-11-30)
 \renewcommand{\assubtitle}{Step by Step (\texttt{-e})}
 \begin{frame}[fragile]
 \frametitle{\astitle}
@@ -485,7 +501,8 @@ report_qor
 \begin{lstlisting}[style=sh]
 report_timing -views av_slow -max_paths 5       # 5 worst paths
 report_timing -views av_jtag_slow                # JTAG load mode
-report_clocks                                    # clk_i, clk_core, tck_i?
+report_clocks                                    # clk_i, tck_i
+report_clocks -generated                         # clk_core
 report_area                                      # area per hierarchy
 report_gates                                     # cell usage
 get_db hinsts core/*                             # sub-blocks of the core
@@ -595,12 +612,18 @@ create_clock -name clk_i -period 10.000 [get_ports clk_i]
 create_clock -name tck_i -period 40.000 [get_ports tck_i]
 create_generated_clock -name clk_core -source [get_ports clk_i] \
   -divide_by 80 [get_pins core/cgu/CGUCore/clk_core_o]
-set_case_analysis 0 [get_pins core/as_jtag/sc01_mode_o] # no scan clock
-set_case_analysis 0 [get_pins core/as_jtag/bs_mode_o]   # no EXTEST
+set_case_analysis 0 [get_pins core/as_jtag/bs_mode_o]   ;# no EXTEST
+set_case_analysis 0 [get_pins core/as_jtag/bs_intest_o] ;# no INTEST
 set_clock_groups -asynchronous -group {clk_i clk_core} -group {tck_i}
 set_false_path -from [get_ports {rst_i trst_i}]
+# as_top_mem_func.sdc (mode func only):
+set_case_analysis 0 [get_pins core/as_jtag/sc01_mode_o] ;# no scan clock
+set_case_analysis 0 [get_pins core/as_jtag/im_mode_o]   ;# I-Mem on clk_core
 \end{lstlisting}
+  \scriptsize
   \begin{itemize}
+    \item A comment after a Tcl command needs \cmd{;\#}, a plain \cmd{\#} there
+      is an error
     \item \cmd{clk\_core}: the CGU divides by a counter, Genus must be told
     \item \cmd{set\_case\_analysis}: functional mode only -- clock mux on
       \cmd{clk\_core}, boundary scan transparent
@@ -617,8 +640,10 @@ set_false_path -from [get_ports {rst_i trst_i}]
   \footnotesize
 \begin{lstlisting}[style=sh]
 read_db cc_chip_top_elab.db
-set_db syn_generic_effort medium      # also syn_map_/syn_opt_, high = slower
-set_db [get_db hinsts core/cgu] .ungroup_ok false     # keep SDC pin names
+set_db syn_generic_effort medium      ;# also syn_map_/syn_opt_, high = slower
+set_db [get_db hinsts core/cgu] .ungroup_ok false     ;# keep SDC pin names
+set_db [get_db hinsts core/scan_ckgate] .preserve true ;# clock cells untouched
+# ... DFT setup (next slide) ...
 syn_generic
 syn_map
 syn_opt
@@ -636,7 +661,6 @@ write_db -common -all_root_attributes innovus/cc_chip_top.db
 \end{block}
 \end{frame}
 
-% VERIFY-LAB: DFT commands on internal pins, hookup pins, dft_dont_scan
 \renewcommand{\assubtitle}{f) Scan Insertion (DFT)}
 \begin{frame}[fragile]
 \frametitle{\astitle}
@@ -645,11 +669,13 @@ write_db -common -all_root_attributes innovus/cc_chip_top.db
 set_db dft_scan_style muxed_scan
 define_test_clock   -name tck_scan -period 40000 tck_i
 define_test_mode    -name scan_mode  -active high core/as_jtag/sc01_mode_o
+define_test_mode    -name scan_clken -active high core/as_jtag/sc01_clock_o
+define_test_mode    -name rst_off    -active low  rst_i
 define_shift_enable -name scan_shift -active high core/as_jtag/sc01_shift_o
-set_db [get_db hinsts core/as_jtag] .dft_dont_scan true
-set_db [get_db hinsts core/bscan]   .dft_dont_scan true
+set_db [get_db hinsts core/as_jtag] .dft_dont_scan true  ;# also bscan,
+set_db [get_db hinsts core/bscan]   .dft_dont_scan true  ;# imem_load, CGUCore
 check_dft_rules
-syn_generic ; syn_map                     # flip-flops -> scan flip-flops
+syn_generic ; syn_map                     ;# flip-flops -> scan flip-flops
 define_scan_chain -name sc01 -sdi tdi_i -sdo tdo_o -shared_output \
   -hookup_pin_sdi core/as_jtag/sc01_tdi_o -hookup_pin_sdo core/as_jtag/sc01_tdo_i
 connect_scan_chains -chains sc01
@@ -661,7 +687,7 @@ connect_scan_chains -chains sc01
       register, CGU
     \item Core clock: TCK through a clock gate (one pulse per Capture-DR /
       Shift-DR) and a clock mux, both library cells
-    \item Chain length (\cmd{\_scan\_chains.rpt}) $\rightarrow$
+    \item Chain length (\cmd{\_scan\_chains.rpt}, last run: 3838) $\rightarrow$
       \cmd{+SCAN\_LENGTH} of the gate-level scan test
   \end{itemize}
 \end{block}
@@ -807,7 +833,8 @@ X-FAB file not found: /.../xyz.lib
       \cmd{as\_top\_mem*.sdc} as well
     \item Genus warns about an object that does not exist, and \emph{continues}:
       the clock or case analysis is then simply missing
-    \item Symptoms: \cmd{clk\_core} missing in \cmd{\_clocks.rpt}, paths timed at
+    \item Symptoms: \cmd{clk\_core} missing in the second (generated clocks)
+      part of \cmd{\_clocks.rpt}, paths timed at
       100\,MHz, many unclocked registers in \cmd{\_timing\_intent.rpt}
     \item Therefore: read \cmd{\_clocks.rpt} and \cmd{\_timing\_intent.rpt}
       after every RTL change in the clock or JTAG path
@@ -822,9 +849,10 @@ X-FAB file not found: /.../xyz.lib
   \begin{itemize}
     \item Genus needs a license as long as it runs, also an idle GUI:
       close it when you are done (\cmd{exit})
-% VERIFY-LAB: feature name and number of Genus licenses
+    \item There is only \textbf{one} Genus license (\cmd{Genus\_Synthesis}) for
+      the whole lab: check before you start, \cmd{1 license in use} means wait
 \begin{lstlisting}[style=sh]
-lmstat -c $CDS_LIC_FILE -a | grep -i genus
+lmstat -c $CDS_LIC_FILE -a | grep "Users of Genus_Synthesis"
 \end{lstlisting}
     \item The GUI needs an X display (\cmd{ssh -X}, VNC);
       \cmd{genus\_syn.sh} stops with an error if \cmd{\$DISPLAY} is empty
