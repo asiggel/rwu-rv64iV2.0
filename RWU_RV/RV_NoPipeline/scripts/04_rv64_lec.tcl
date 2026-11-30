@@ -19,8 +19,8 @@
 # mode the scan multiplexers are transparent, so the comparison holds the
 # scan test signals at their functional value:
 #   core/as_jtag/sc01_shift_o   shift enable of all scan flip-flops -> 0
-#   core/as_jtag/sc01_tdo_i     end of the chain (RTL: constant 0 with
-#                               XFAB_DFT) -> cut in both designs, a free
+#   core/as_jtag/sc01_tdo_i     end of the chain (RTL: short from
+#                               sc01_tdi_o) -> cut in both designs, a free
 #                               input, so TDO compares the TAP logic only
 # The scan path itself is covered by the gate-level simulation ('scan') and
 # later by ATPG, not by LEC.

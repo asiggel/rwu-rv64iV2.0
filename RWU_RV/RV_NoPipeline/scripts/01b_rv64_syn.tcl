@@ -34,6 +34,13 @@ set_db [get_db hinsts core/cgu]         .ungroup_ok false
 set_db [get_db hinsts core/cgu/CGUCore]  .ungroup_ok false
 set_db [get_db hinsts core/as_jtag]      .ungroup_ok false
 
+# The scan chain hookup as_jtag/sc01_tdi_o -> (RTL short in as_top_mem) ->
+# as_jtag/sc01_tdo_i must survive until connect_scan_chains. Boundary
+# optimization saw the feedthrough, rewired it inside the TAP and dropped
+# both pins' logic: the chain was connected to pins that led nowhere and TDO
+# stayed 0 in SCANTEST (found by the gate-level scan test).
+set_db [get_db [get_db hinsts core/as_jtag] .module] .boundary_opto false
+
 # The clock mux and clock gate library cells (cc_clk_mux2 / cc_clk_gate,
 # XFAB_CLKCELLS) must stay exactly as instantiated.
 set_db [get_db hinsts {core/scan_ckgate core/core_ckmux core/imem/mem_ckmux}] .preserve true
@@ -75,9 +82,10 @@ check_dft_rules > ${DESIGN_TOP}_dft_rules.rpt
 syn_generic
 syn_map
 
-# The chain replaces the RTL short sc01_tdi -> sc01_tdo (as_top_mem,
-# XFAB_DFT): scan in at the TAP output sc01_tdi_o (= TDI in SCANTEST), scan
-# out at the TAP input sc01_tdo_i (-> TDO).
+# The chain replaces the RTL short sc01_tdi -> sc01_tdo (as_top_mem): the
+# shared-output mux selects the chain in Shift-DR. Scan in at the TAP output
+# sc01_tdi_o (= TDI in SCANTEST), scan out at the TAP input sc01_tdo_i
+# (-> TDO).
 define_scan_chain -name sc01 -sdi tdi_i -sdo tdo_o -shared_output \
                   -hookup_pin_sdi core/as_jtag/sc01_tdi_o \
                   -hookup_pin_sdo core/as_jtag/sc01_tdo_i

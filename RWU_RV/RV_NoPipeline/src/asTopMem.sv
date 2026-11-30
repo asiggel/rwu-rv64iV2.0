@@ -455,14 +455,12 @@ module as_top_mem (input logic                       clk_i,
                   .core_uart0_tx_i(uart0_tx_s)
                  );
 
-  // Scan chain hookup. RTL: chain of length 0. Synthesis (XFAB_DFT): left
-  // open, connect_scan_chains puts the inserted chain between
-  // as_jtag/sc01_tdi_o and as_jtag/sc01_tdo_i (01b_rv64_syn.tcl).
-`ifdef XFAB_DFT
-  assign sc01_tdo_s = 1'b0;
-`else
+  // Scan chain hookup: a chain of length 0 in the RTL; connect_scan_chains
+  // puts the inserted chain between as_jtag/sc01_tdi_o and as_jtag/sc01_tdo_i
+  // (01b_rv64_syn.tcl). Also kept for synthesis: tied to 0 instead, Genus
+  // removed the sc01_tdi_o mux (no load) and the sc01_tdo_i input of the TDO
+  // mux (constant) before the chain was connected -- TDO stayed 0 in SCANTEST.
   assign sc01_tdo_s = sc01_tdi_s;
-`endif
 
   //--------------------------------------------
   // Scan chain for I-Mem

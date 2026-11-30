@@ -154,6 +154,9 @@ set VLOG_MODELS  [list <D_CELLS_HD.v> <IO_CELLS_3V.v> \
                        <imem_macro.v> <dmem_macro.v>]
 set VLOG_DEFINES [list]     ;# defines the models need
 \end{lstlisting}
+    \item The pad cell names (\cmd{PAD\_*}) and the supply pin names
+      (\cmd{PG\_PINS\_*}) in the same file are already there for synthesis;
+      \cmd{gatesim.sh} uses them too (\emph{Pad Supply Pins})
     \item Template: \cmd{scripts/xh018\_paths\_template.tcl}
   \end{itemize}
 \end{block}
@@ -173,7 +176,12 @@ set VLOG_DEFINES [list]     ;# defines the models need
       the RTL too, the problem is the test, not the netlist
     \item The RTL reference needs no X-FAB file, so it also runs at home
     \item Results: \cmd{build\_gatesim/<test>/}
-      (\cmd{xrun.log}, \cmd{error.txt}, \cmd{waves.shm})
+      (\cmd{xrun.log}, \cmd{error.txt}, \cmd{waves.shm});
+      \cmd{-{}-rtl} in \cmd{build\_gatesim/rtl/<test>/}, \cmd{-p} in
+      \cmd{build\_gatesim/postroute/<test>/}
+    \item Separate directories on purpose: \cmd{xcelium.d} keeps the
+      compiled modules of earlier runs, a netlist run once picked up the RTL
+      I-Mem of the reference run -- a false PASS
   \end{itemize}
 \end{block}
 \end{frame}
@@ -240,7 +248,7 @@ DR = {byte address[14:0], instruction[31:0], write enable}   48 bit
       into TDI; it must come out at TDO delayed by the chain length
     \begin{itemize}
       \item length from \cmd{build\_genus/cc\_chip\_top\_scan\_chains.rpt}
-        or \cmd{-L <n>}; RTL reference: 0
+        (line \cmd{length: 3838}) or \cmd{-L <n>}; RTL reference: 0
       \item a wrong length makes the test fail -- that is the check
     \end{itemize}
     \item \cmd{instr99bscan}: the program sets GPIO 3..0 = \cmd{0101}
@@ -273,18 +281,19 @@ cd RWU_RV/RV_NoPipeline
 ./scripts/gatesim/gatesim.sh -b instr06addi        # netlist
 ./scripts/gatesim/gatesim.sh -b scan               # scan chain
 ./scripts/gatesim/gatesim.sh -b instr99bscan       # boundary scan
-./scripts/gatesim/gatesim.sh -r                    # all 62 tests
+./scripts/gatesim/gatesim.sh -r                    # all 61 tests
 ./scripts/gatesim/gatesim.sh -r -s                 # all, with SDF
 \end{lstlisting}
 \begin{lstlisting}[style=out]
 === [instr06addi] 1/3 assemble rv64Sim/instr06addi.asm
-=== [instr06addi] 2/3 xrun (batch, netlist .../build_gatesim/../build_genus/cc_chip_top_syn.v)
+=== [instr06addi] 2/3 xrun (batch, netlist .../build_genus/cc_chip_top_syn.v)
 === [instr06addi] 3/3 result
 PASS  instr06addi
 \end{lstlisting}
   \scriptsize
   Summary of \cmd{-r}: \cmd{build\_gatesim/regression.txt};
-  exit code 0 = all tests ok
+  exit code 0 = all tests ok. 30.11.2026: 61/61 PASS on the netlist in
+  about 2\,min (2\,s per test), 61/61 on the RTL reference
 \end{block}
 \end{frame}
 
@@ -298,12 +307,15 @@ PASS  instr06addi
     \cmd{-r}               & all tests one after another (batch)\\
     \cmd{-s}               & annotate the Genus SDF, timing checks on\\
     \cmd{-u}               & unit delay (races without SDF)\\
+    \cmd{-p}               & post-route netlist from Innovus (\cmd{\_routed.v})\\
+    \cmd{-m}               & with \cmd{-p -s}: min delays (fast corner, hold)\\
     \cmd{-{}-rtl}          & reference run on the RTL\\
     \cmd{-L <n>}           & scan chain length\\
     \cmd{-n <dir>}         & Genus result directory (default \cmd{build\_genus})\\
     \cmd{-w}               & batch: record waves into \cmd{waves.shm}\\
     \cmd{-t <s>}           & timeout per test (default 1800\,s)\\
     \cmd{-c}               & delete \cmd{build\_gatesim/} first\\
+    \cmd{-l}               & list the tests\\
   \end{tabularx}
   \vspace{4pt}
   \begin{itemize}
@@ -355,8 +367,8 @@ PASS  instr06addi
         sets the flip-flop to \cmd{X}
       \item the script counts the violations
     \end{itemize}
-    \item The pre-layout SDF has no clock tree: hold violations on the
-      clock nets are expected and are fixed in Innovus (CTS)
+    \item The pre-layout SDF has no clock tree: hold violations are
+      expected and are fixed in Innovus (CTS, hold optimization)
     \item Static timing analysis remains the sign-off -- the simulation
       only covers the paths the test uses
   \end{itemize}
@@ -384,6 +396,56 @@ LOG_FILE    = "sdf.log";
 \end{block}
 \end{frame}
 
+\renewcommand{\assubtitle}{Reading the Timing Violations}
+\begin{frame}[fragile]
+\frametitle{\astitle}
+\begin{block}{\assubtitle}
+\begin{lstlisting}[style=out]
+--- SDF: 0 warning(s) in .../build_gatesim/instr06addi/sdf.log
+--- timing check violations in xrun.log: 41
+       41  $setuphold<hold>  tb_gls.DUT.core.imem.spram
+PASS  instr06addi
+\end{lstlisting}
+  \small
+  \begin{itemize}
+    \item Count and the instances with the most violations; the details
+      (times, limits) under \cmd{Warning! Timing violation} in
+      \cmd{xrun.log}
+    \item Genus SDF, 30.11.2026: only I-Mem hold violations, one per JTAG
+      I-Mem write. In \cmd{I\_MEM} the SPRAM clock is TCK through the
+      clock mux -- without a clock tree it arrives after the address
+    \item The tests pass anyway; after Innovus (\cmd{-p -s}) they must be
+      gone, otherwise it is a real bug
+    \item A recovery violation on the TAP was a testbench error: TRST\#
+      released exactly at the falling TCK edge
+  \end{itemize}
+\end{block}
+\end{frame}
+
+\renewcommand{\assubtitle}{After the Layout: \texttt{-p}}
+\begin{frame}[fragile]
+\frametitle{\astitle}
+\begin{block}{\assubtitle}
+\begin{lstlisting}[style=sh]
+./scripts/innovus/innovus_post.sh -b               # -> _routed.v
+./scripts/gatesim/gatesim.sh -r -p                 # functional
+./scripts/gatesim/gatesim.sh -r -p -s              # + Tempus SDF (max)
+./scripts/gatesim/gatesim.sh -r -p -s -m           # + Tempus SDF (min)
+\end{lstlisting}
+  \small
+  \begin{itemize}
+    \item The Innovus netlist has the clock tree, the hold buffers and the
+      reordered scan chain (same length)
+    \item 30.11.2026: \cmd{-r -p} 61/61 PASS
+    \item \cmd{-p -s} needs the SDF of step 06 (Quantus + Tempus,
+      \cmd{build\_sta/}); \textbf{VERIFY-LAB}: not run yet, the
+      extraction is not up yet
+    \item With the post-route SDF the I-Mem hold violations of the Genus
+      SDF must be gone
+  \end{itemize}
+\end{block}
+\end{frame}
+
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 % Problems
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
@@ -394,8 +456,11 @@ LOG_FILE    = "sdf.log";
 \begin{frame}
 \frametitle{\astitle}
 \begin{block}{\assubtitle}
-  \small
+  \footnotesize
   \begin{itemize}
+    \item \cmd{X} on \emph{every} pad, \cmd{clk\_i}/\cmd{rst\_i} \cmd{X} in
+      the core: supply pins of the pad models open -- \cmd{pad\_supply.sv}
+      missing in \cmd{files.f} (\emph{Pad Supply Pins})
     \item \cmd{X} everywhere after reset: a flip-flop without reset feeds
       the control logic; in the RTL an \cmd{if} chose a branch, the gates
       propagate the \cmd{X}. Trace X back to the first flip-flop
@@ -406,13 +471,16 @@ LOG_FILE    = "sdf.log";
       in \cmd{VLOG\_MODELS} (e.g.\ the SRAM model)
     \item Pin name errors at the SPRAM: the model has other pin names than
       the RTL wrapper (\cmd{asIMem.sv}, \cmd{asDMemCore.sv})
+    \item \cmd{ERROR: ...spram : RAM enabled during initial 250ns}: message
+      of the SPRAM model at time 0, the enable is not yet defined. Harmless
+      -- the I-Mem is loaded by JTAG afterwards
     \item Timeout: program does not reach its check -- look at
       \cmd{cs\_o}/GPIO in the GUI; with SDF also at timing violations
   \end{itemize}
 \end{block}
 \end{frame}
 
-\renewcommand{\assubtitle}{It Already Found a Bug}
+\renewcommand{\assubtitle}{It Already Found Bugs (1): TDO Enable}
 \begin{frame}
 \frametitle{\astitle}
 \begin{block}{\assubtitle}
@@ -425,6 +493,55 @@ LOG_FILE    = "sdf.log";
     \item The RTL testbenches read \cmd{tdo\_o} of \cmd{as\_top\_mem}
       directly, without the tri-state pad -- they could not see it
     \item Lesson: test at the pins, like the tester will
+  \end{itemize}
+\end{block}
+\end{frame}
+
+\renewcommand{\assubtitle}{It Already Found Bugs (2): TAP Reset Glitch}
+\begin{frame}
+\frametitle{\astitle}
+\begin{block}{\assubtitle}
+  \small
+  \begin{itemize}
+    \item Netlist, 30.11.2026: \cmd{instr06addi} timeout, RTL reference
+      PASS. The I-Mem was never written: IR became \cmd{0x80}
+      (\cmd{I\_MEM}) and was \cmd{0x96} (reset value) again one TCK later
+    \item \cmd{jtag\_rst\_o} of \cmd{tap\_fsm} was decoded
+      \emph{combinationally} from the state register:
+      \cmd{state\_s == reset\_st}
+    \item Run-Test/Idle $\rightarrow$ Select-DR-Scan changes two state bits;
+      the gates briefly saw \cmd{reset\_st}: a 0.63\,ns pulse on an
+      \emph{asynchronous} reset (IR, IDCODE, BYPASS)
+    \item The RTL cannot glitch (zero delay, one evaluation per edge)
+    \item Fix: \cmd{jtag\_rst\_o} registered on the falling TCK edge like
+      all other TAP outputs. Rule: never drive an asynchronous reset from
+      decoded logic
+  \end{itemize}
+\end{block}
+\end{frame}
+
+\renewcommand{\assubtitle}{It Already Found Bugs (3): Scan Chain Not at TDO}
+\begin{frame}
+\frametitle{\astitle}
+\begin{block}{\assubtitle}
+  \footnotesize
+  \begin{itemize}
+    \item Test \cmd{scan}: 36 of 64 bits wrong, \emph{independent} of the
+      chain length: TDO was always 0
+    \item The chain was there (3838 flip-flops), but inside the TAP the
+      logic around the hookup pins was gone:
+    \begin{itemize}
+      \item the RTL left \cmd{sc01\_tdi} open and tied \cmd{sc01\_tdo} to 0
+        for synthesis
+      \item \cmd{syn\_generic} deleted the \cmd{sc01\_tdi\_o} mux (no load,
+        GLO-34) and folded the 0 into the TDO mux
+      \item \cmd{connect\_scan\_chains} came later and connected the chain
+        to pins that no longer led anywhere
+    \end{itemize}
+    \item Fix: the RTL short \cmd{sc01\_tdi} $\rightarrow$ \cmd{sc01\_tdo}
+      stays for synthesis; Genus puts the chain in its place
+    \item Neither the DFT rule check nor LEC sees it -- only a scan
+      simulation (or ATPG) does
   \end{itemize}
 \end{block}
 \end{frame}
@@ -445,6 +562,7 @@ src/as_pack.sv                     # package: constants for the TB
 <D_CELLS_HD.v> <IO_CELLS_3V.v>     # VLOG_MODELS from $XFAB_PATHS
 <imem_macro.v> <dmem_macro.v>
 build_genus/cc_chip_top_syn.v      # netlist from Genus
+build_gatesim/<test>/pad_supply.sv # generated: pad supply pins
 tb/gls/tb_gls_chip.sv
 \end{lstlisting}
 \begin{lstlisting}[style=out]
@@ -457,6 +575,31 @@ xrun -sv -timescale 1ns/1ps -cdslib ./cds.lib -f files.f -top tb_gls
     \item \cmd{-{}-rtl}: the RTL file list from \cmd{sim/CMakeLists.txt}
       plus the pads and \cmd{cc\_chip\_top.sv}
     \item The exact call is in \cmd{xrun.cmd}
+  \end{itemize}
+\end{block}
+\end{frame}
+
+\renewcommand{\assubtitle}{Pad Supply Pins}
+\begin{frame}[fragile]
+\frametitle{\astitle}
+\begin{block}{\assubtitle}
+  \small
+  \begin{itemize}
+    \item The functional IO cell models have supply inputs and pass the
+      signal only when they are 1 (VDD) or 0 (GND)
+    \item The netlists have no supply nets: the pins are open (\cmd{Z})
+      $\rightarrow$ every pad output \cmd{X}
+    \item \cmd{gatesim.sh} writes \cmd{pad\_supply.sv}: one \cmd{bind} per
+      pad cell type and supply pin, no instance names -- fits the Genus and
+      the Innovus netlist
+\begin{lstlisting}
+module gls_tie (output wire z_o);
+  parameter logic v = 1'b1;  assign z_o = v;
+endmodule
+bind <pad cell> gls_tie #(.v(1'b1)) tie_<vdd pin> (.z_o(<vdd pin>));
+\end{lstlisting}
+    \item Generated, because cell and pin names are X-FAB NDA
+    \item Expected elaboration warnings: unconnected ports of the pads
   \end{itemize}
 \end{block}
 \end{frame}

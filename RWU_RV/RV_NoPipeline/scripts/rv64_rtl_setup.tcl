@@ -65,10 +65,7 @@ set RTL_FILES [list \
 # XFAB_CLKCELLS the D_CELLS_HD clock mux and clock gate in cc_clk_mux2 /
 # cc_clk_gate, instead of the behavioural models. All cell and pin names come
 # from $XFAB_PATHS, so that no X-FAB name is part of the repository.
-# XFAB_DFT leaves the scan chain hookup in as_top_mem open for
-# connect_scan_chains (01b_rv64_syn.tcl).
 set RTL_DEFINES [list XFAB_SPRAM \
-                        XFAB_DFT \
                         XFAB_CLKCELLS \
                         XFAB_CLKMUX=$CLKMUX \
                         XFAB_CLKMUX_I0=$CLKMUX_I0 \

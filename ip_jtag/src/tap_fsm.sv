@@ -179,8 +179,18 @@ module tap_fsm ( input  logic tck_i,          // Base clock
   end
 
   // TRST
+  // Registered like the other outputs: jtag_rst_o is an asynchronous reset
+  // (IR, IDCODE, BYPASS). Decoded combinationally from state_s it glitched
+  // when several state bits changed on one TCK edge (gate-level simulation:
+  // 0.63 ns pulse in Run-Test/Idle -> Select-DR-Scan) and reset the IR.
   assign jtag_rst_s    = (state_s == reset_st) ? 1 : 0;
-  assign jtag_rst_o    = jtag_rst_s;
+  always_ff @(negedge tck_i, posedge trst_s)
+  begin
+    if (trst_s)
+      jtag_rst_o <= 1;
+    else
+      jtag_rst_o <= jtag_rst_s;
+  end
 
   // TDO path select
   assign irdr_select_s = ((state_s == select_ir_scan_st) | (state_s == select_dr_scan_st) |

@@ -112,9 +112,12 @@ module tb_gls ();
     tb_drive_s = 1'b0;
     tb_gpio_s  = 4'b1001;
     #(20*2*clk_2_t);
+    // TRST# released a quarter period before posedge, away from both TCK
+    // edges: at the negedge it violated the recovery time of the TAP
+    // output registers (negedge TCK) in the SDF simulation.
     @(negedge tck_s);
+    #(tck_2_t/2);
     trst_s = 1'b1;
-    #(tck_2_t/2);                        // drive a quarter period before posedge
     jtag_sw_rst();
 
     if (mode == "scan")
