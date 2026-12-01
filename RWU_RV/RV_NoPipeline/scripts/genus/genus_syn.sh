@@ -40,10 +40,15 @@
 set -u
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+echo "GENUS_SYN-SCRIPT-DIR: $SCRIPT_DIR"
 TCL_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
+echo "GENUS_SYN-TCL-DIR: $TCL_DIR"
 PROJECT_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
+echo "GENUS_SYN-PROJECT-ROOT: $PROJECT_ROOT"
 BUILD_ROOT="${BUILD_ROOT:-$PROJECT_ROOT/build_genus}"
+echo "GENUS_SYN-BUILD-ROOT: $BUILD_ROOT"
 DESIGN_TOP=cc_chip_top
+echo "GENUS_SYN-DESIGN-TOP: $DESIGN_TOP"
 
 MODE="gui"
 ELAB_ONLY=0
