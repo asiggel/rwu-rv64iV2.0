@@ -33,6 +33,8 @@ set_db [get_db hinsts core]             .ungroup_ok false
 set_db [get_db hinsts core/cgu]         .ungroup_ok false
 set_db [get_db hinsts core/cgu/CGUCore]  .ungroup_ok false
 set_db [get_db hinsts core/as_jtag]      .ungroup_ok false
+# keeps the reset synchronizers addressable for dft_dont_scan below
+set_db [get_db hinsts {core/rst_sync_clk core/rst_sync_core}] .ungroup_ok false
 
 # The scan chain hookup as_jtag/sc01_tdi_o -> (RTL short in as_top_mem) ->
 # as_jtag/sc01_tdo_i must survive until connect_scan_chains. Boundary
@@ -70,6 +72,10 @@ set_db [get_db hinsts core/as_jtag]     .dft_dont_scan true
 set_db [get_db hinsts core/bscan]       .dft_dont_scan true
 set_db [get_db hinsts core/imem_load]   .dft_dont_scan true
 set_db [get_db hinsts core/cgu/CGUCore] .dft_dont_scan true
+# Reset synchronizers: rst_sync_clk runs on clk_i like the CGU; the output
+# of rst_sync_core is masked by scan_mode in SCANTEST (as_top_mem), so its
+# flip-flops must not become part of the chain they would reset.
+set_db [get_db hinsts {core/rst_sync_clk core/rst_sync_core}] .dft_dont_scan true
 
 check_dft_rules > ${DESIGN_TOP}_dft_rules.rpt
 

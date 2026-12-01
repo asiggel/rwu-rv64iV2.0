@@ -676,7 +676,8 @@ define_test_mode    -name scan_clken -active high core/as_jtag/sc01_clock_o
 define_test_mode    -name rst_off    -active low  rst_i
 define_shift_enable -name scan_shift -active high core/as_jtag/sc01_shift_o
 set_db [get_db hinsts core/as_jtag] .dft_dont_scan true  ;# also bscan,
-set_db [get_db hinsts core/bscan]   .dft_dont_scan true  ;# imem_load, CGUCore
+set_db [get_db hinsts core/bscan]   .dft_dont_scan true  ;# imem_load, CGUCore,
+                                                        ;# rst_sync_*
 check_dft_rules
 syn_generic ; syn_map                     ;# flip-flops -> scan flip-flops
 define_scan_chain -name sc01 -sdi tdi_i -sdo tdo_o -shared_output \
@@ -687,7 +688,8 @@ connect_scan_chains -chains sc01
   \begin{itemize}
     \item One chain via JTAG \cmd{SCANTEST} (IR 129): TDI $\rightarrow$ core
       flip-flops $\rightarrow$ TDO. Not in it: TAP, boundary scan, I-Mem load
-      register, CGU
+      register, CGU, reset synchronizers. In \cmd{SCANTEST} the core reset
+      is held inactive by \cmd{sc01\_mode}
     \item Core clock: TCK through a clock gate (one pulse per Capture-DR /
       Shift-DR) and a clock mux, both library cells
     \item Chain length (\cmd{\_scan\_chains.rpt}, last run: 3838) $\rightarrow$

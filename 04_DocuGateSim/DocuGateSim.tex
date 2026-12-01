@@ -547,6 +547,33 @@ PASS  instr06addi
 \end{block}
 \end{frame}
 
+\renewcommand{\assubtitle}{It Already Found Bugs (4): Reset Release}
+\begin{frame}
+\frametitle{\astitle}
+\begin{block}{\assubtitle}
+  \footnotesize
+  \begin{itemize}
+    \item Post-route, max SDF (01.12.2026): 60 of 61 tests time out, min
+      SDF all pass. Only \cmd{scan} passes
+    \item In \cmd{xrun.log}: about 400 \cmd{\$recovery} violations at one
+      instant -- the testbench releases \cmd{rst\_i} 0.66\,ns before a
+      \cmd{clk\_core} edge (1.53\,ns required). Part of the core leaves reset
+      a cycle earlier than the rest, the CPU never starts
+    \item \cmd{rst\_i} went to all flip-flops directly; STA had it as a false
+      path from the pad. On the board the release time is arbitrary: a real
+      bug, not a testbench problem
+    \item Fix (RST-01): reset synchronizers \cmd{cc\_rst\_sync}, one per
+      clock domain (\cmd{clk\_i}, \cmd{clk\_div\_s}) -- assert
+      asynchronously, release with the second edge. Now STA checks the
+      release (recovery/removal); a first version with one \cmd{clk\_i}
+      synchronizer for everything failed it (-0.6\,ns, 10\,ns for the
+      whole reset tree)
+    \item Lesson: one timing violation in a GLS log is a hint, hundreds at
+      the same time stamp are a design problem
+  \end{itemize}
+\end{block}
+\end{frame}
+
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 % Under the Hood
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%

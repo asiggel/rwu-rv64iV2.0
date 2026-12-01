@@ -33,6 +33,7 @@ VERILOG_SOURCES = [
     IP_ROOT / "ip_clkcells" / "src" / "cc_clk_mux2.sv",
     IP_ROOT / "ip_clkcells" / "src" / "cc_clk_gate.sv",
     SRC_DIR / "src" / "cc_bscan.sv",
+    IP_ROOT / "ip_clkcells" / "src" / "cc_rst_sync.sv",
     SRC_DIR / "src" / "asAlu.sv",
     SRC_DIR / "src" / "asAluBr.sv",
     SRC_DIR / "src" / "asInstrDecode.sv",

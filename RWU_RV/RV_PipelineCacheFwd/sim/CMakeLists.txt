@@ -67,6 +67,7 @@ set(SOURCES_SV
     # CGU IP
     ${IP_ROOT}/ip_cgu/src/asCguCore.sv
     ${IP_ROOT}/ip_cgu/src/asCguTop.sv
+    ${IP_ROOT}/ip_clkcells/src/cc_rst_sync.sv
 
     # FIFO IP (needed by QSPI and UART)
     ${IP_ROOT}/ip_fifo/src/as_fifo.sv

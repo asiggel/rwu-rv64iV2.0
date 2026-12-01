@@ -1,0 +1,135 @@
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%% 03_arch_sysctrl_concept.tex
+%% Section: System Control Concept
+%% Chapter: Architecture Concepts
+%%
+%% Reset concept of Variant A (RTL top RV_NoPipeline): reset pins, reset
+%% synchronizer, reset release, reset in scan test.
+%%
+%% Integration in 00_rwurv64i_all.tex:
+%%   \section{System Control Concept}
+%%   \input{\TEXTarch 03_arch_history_tab05}
+%%   \input{\TEXTarch 03_arch_sysctrl_concept}
+%%
+%% v0.1  2026-12-01  Claude-AI  Reset concept, reset synchronizers per clock domain (RST-01)
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\subsection{Reset Concept}
+\label{subsec:resetConcept}
+
+The chip has two reset pins, both asynchronous and Schmitt-trigger inputs:
+\begin{table}[H]
+\caption{Reset pins}
+\label{tab:resetPins}
+\centering
+\begin{tabularx}{\textwidth}{|l|l|X|}
+  \hline
+  \textbf{Pin} & \textbf{Active} & \textbf{Resets} \\
+  \hline
+  \texttt{rst\_i}  & high & CPU, memories' bus logic, Wishbone peripherals,
+                          CGU (dividers and register) \\
+  \hline
+  \texttt{trst\_i} & low  & TAP controller, instruction register, IDCODE,
+                          BYPASS, boundary-scan register, I-Mem load
+                          register (IEEE 1149.1) \\
+  \hline
+\end{tabularx}
+\end{table}
+
+\subsubsection{Reset Synchronizer}
+\label{subsubsec:resetSync}
+
+\texttt{rst\_i} is not connected to the flip-flops directly. It goes through
+one reset synchronizer \texttt{cc\_rst\_sync} (\texttt{ip\_clkcells}) per
+clock domain in \texttt{as\_top\_mem}:
+\begin{verbatim}
+cc_rst_sync rst_sync_clk  (.clk_i(clk_i),     .rst_i(rst_i), .rst_o(rst_clk_s));
+cc_rst_sync rst_sync_core (.clk_i(clk_div_s), .rst_i(rst_i), .rst_o(rst_sync_s));
+assign rst_core_s = rst_sync_s & ~sc01_mode_s;
+\end{verbatim}
+\begin{table}[H]
+\caption{Reset domains}
+\label{tab:resetDomains}
+\centering
+\begin{tabularx}{\textwidth}{|l|l|X|}
+  \hline
+  \textbf{Reset} & \textbf{Released with} & \textbf{Flip-flops} \\
+  \hline
+  \texttt{rst\_clk\_s}  & \texttt{clk\_i}     & CGU dividers (\texttt{as\_cgucore}) \\
+  \hline
+  \texttt{rst\_core\_s} & \texttt{clk\_div\_s} & CPU, Wishbone peripherals, D-Mem
+                          bus logic, CGU bus side (port \texttt{rst\_wb\_i}) \\
+  \hline
+\end{tabularx}
+\end{table}
+\begin{itemize}
+  \item \textbf{Assertion} is asynchronous: \texttt{rst\_i} = 1 sets the
+    synchronizer flip-flops at once, without a clock. All flip-flops enter
+    reset immediately.
+  \item \textbf{Release} is synchronous: each reset goes to 0 with the
+    second rising edge of its own clock after \texttt{rst\_i} = 0. A release
+    close to an edge can make the first synchronizer flip-flop metastable;
+    the second one gives it a full period to settle.
+  \item \textbf{Order}: the CGU dividers start first. \texttt{clk\_core} is
+    reset to 1 and rises for the first time 80 \texttt{clk\_i} cycles after
+    the release (\texttt{clk\_core\_div} = 80); the core leaves reset with
+    the second \texttt{clk\_core} edge. A single synchronizer for both
+    domains is not possible: the CGU would wait for its own output clock.
+  \item The static timing analysis checks each release as a timed path
+    within one clock domain (recovery and removal). With one
+    \texttt{clk\_i} synchronizer for the core as well, the reset tree to
+    about 4000 flip-flops had one \texttt{clk\_i} period (10\,ns) and missed
+    it by 0.6\,ns; from \texttt{rst\_sync\_core} it has one \texttt{clk\_core}
+    period (800\,ns).
+  \item \texttt{rst\_i} itself is still observed directly by its
+    boundary-scan cell (observe only, Section~\ref{sec:archtech}).
+\end{itemize}
+
+Up to 2026-11-30 \texttt{rst\_i} went to all flip-flops directly. The
+post-route gate-level simulation with maximum delays (Tempus SDF) then
+released the reset 0.66\,ns before a \texttt{clk\_core} edge: about 400
+flip-flops violated their recovery time (1.53\,ns), part of the core left
+reset one cycle earlier than the rest and the CPU did not start. The STA
+had not reported it because the paths from the pad were declared false.
+On the board the release time of \texttt{rst\_i} is arbitrary, so the
+same failure could happen at every reset (RST-01).
+
+\subsubsection{Reset Requirements}
+
+\begin{itemize}
+  \item \texttt{rst\_i} = 1 until both supplies are stable (power concept,
+    Section~\ref{sec:archtech}).
+  \item \texttt{clk\_i} must run when \texttt{rst\_i} is released: without
+    \texttt{clk\_i} edges the core stays in reset. The minimum width of the
+    \texttt{rst\_i} pulse is not limited by the synchronizer (asynchronous
+    assertion); the reset is complete once \texttt{rst\_i} has been 1 for
+    longer than the reset propagation delay.
+  \item The core leaves reset about 2 \texttt{clk\_core} periods after the
+    release (80 \texttt{clk\_i} cycles until the first \texttt{clk\_core}
+    edge, then two synchronizer edges): about 2.4\,\textmu s at 100\,MHz.
+  \item Loading the I-Mem through JTAG (\texttt{I\_MEM}) is done with
+    \texttt{rst\_i} = 1, so that \texttt{clk\_core} stands still
+    (Section~\ref{subsubsec:scanClock} and the I-Mem load procedure).
+\end{itemize}
+
+\subsubsection{Reset in Scan Test}
+
+In \texttt{SCANTEST} (\texttt{sc01\_mode\_s} = 1) \texttt{rst\_core\_s} is
+held at 0:
+\begin{itemize}
+  \item The scan clock is TCK (Section~\ref{subsubsec:scanClock}) and the
+    tester stops \texttt{clk\_i}. \texttt{rst\_sync\_core} would follow
+    \texttt{rst\_i} only after scan clock pulses and its flip-flops would
+    have to be scanned themselves; masking keeps the reset under direct
+    control of the TAP.
+  \item \texttt{sc01\_mode\_s} is a static TAP register output (instruction
+    register = \texttt{SCANTEST}). Genus and the ATPG tool see an
+    asynchronous reset that is controlled and inactive in test mode
+    (\texttt{define\_test\_mode scan\_mode}).
+  \item Entering \texttt{SCANTEST} with \texttt{rst\_i} = 1 releases the
+    reset with Update-IR, i.e.\ asynchronously. This is safe: the clock
+    multiplexer switches to the gated TCK at the same time, and the gated
+    TCK has no edge before the next Capture-DR.
+  \item The synchronizer flip-flops are not scanned (Genus
+    \texttt{dft\_dont\_scan}), like the CGU dividers.
+\end{itemize}

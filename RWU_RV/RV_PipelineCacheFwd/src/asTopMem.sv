@@ -38,6 +38,8 @@ module as_top_mem (
   logic clk_core_s, clk_qspi_s;
   logic dr_cap_s;
   logic clk_div_s;
+  logic rst_clk_s;    // CGU dividers: rst_i released synchronously to clk_i
+  logic rst_core_s;   // all flip-flops on clk_div_s / clk_qspi_s
 
   // JTAG — signals driven by JTAG module but not yet consumed by iMem/boundary-scan chain
   /* verilator lint_off UNUSEDSIGNAL */
@@ -77,11 +79,21 @@ module as_top_mem (
   // IRQ — single line aggregated by the ICU
   logic icu_irq_s;
 
+  // ── Reset ───────────────────────────────────────────────────────
+  // rst_i is released at any time; fed directly to the flip-flops, a release
+  // close to a clock edge violates recovery on some of them while others
+  // leave reset a cycle earlier (RV_NoPipeline post-route GLS, RST-01).
+  // One synchronizer per clock domain: the CGU dividers start first, their
+  // clock then releases the core two clk_div_s edges later.
+  // No scan chain in this variant, so no test-mode masking of the reset.
+  cc_rst_sync rst_sync_clk  (.clk_i(clk_i),     .rst_i(rst_i), .rst_o(rst_clk_s));
+  cc_rst_sync rst_sync_core (.clk_i(clk_div_s), .rst_i(rst_i), .rst_o(rst_core_s));
+
   // ── Internal interfaces ─────────────────────────────────────────
-  as_icache_if icpu_if_s   (.clk_i(clk_div_s), .rst_i(rst_i));
-  as_dcache_if dcpu_if_s   (.clk_i(clk_div_s), .rst_i(rst_i));
-  as_dcache_if dcpu_mem_if_s(.clk_i(clk_div_s), .rst_i(rst_i));
-  as_axi4_if #(.ADDR_W(32)) qspi_if_s (.clk_i(clk_qspi_s), .rst_i(rst_i));
+  as_icache_if icpu_if_s   (.clk_i(clk_div_s), .rst_i(rst_core_s));
+  as_dcache_if dcpu_if_s   (.clk_i(clk_div_s), .rst_i(rst_core_s));
+  as_dcache_if dcpu_mem_if_s(.clk_i(clk_div_s), .rst_i(rst_core_s));
+  as_axi4_if #(.ADDR_W(32)) qspi_if_s (.clk_i(clk_qspi_s), .rst_i(rst_core_s));
 
   // ── Clock mux (scan test) ───────────────────────────────────────
   assign clk_div_s  = dr_cap_s ? clk_i : clk_core_s;
@@ -112,16 +124,16 @@ module as_top_mem (
   // ── Peripheral bridge ───────────────────────────────────────────
   assign is_periph_req_s = dcpu_if_s.dc_req && dcpu_if_s.dc_addr[32];
 
-  always_ff @(posedge clk_div_s, posedge rst_i) begin
-    if(rst_i) is_periph_r <= 1'b0;
+  always_ff @(posedge clk_div_s, posedge rst_core_s) begin
+    if(rst_core_s) is_periph_r <= 1'b0;
     else if(dcpu_if_s.dc_req) is_periph_r <= dcpu_if_s.dc_addr[32];
   end
 
   assign is_periph_s = dcpu_if_s.dc_req ? dcpu_if_s.dc_addr[32] : is_periph_r;
 
   // dc_rvalid for peripheral = 1 cycle after dc_req pulse
-  always_ff @(posedge clk_div_s, posedge rst_i) begin
-    if(rst_i) periph_rvalid_r <= 1'b0;
+  always_ff @(posedge clk_div_s, posedge rst_core_s) begin
+    if(rst_core_s) periph_rvalid_r <= 1'b0;
     else       periph_rvalid_r <= is_periph_req_s;
   end
 
@@ -154,7 +166,7 @@ module as_top_mem (
 
   // ── CGU ─────────────────────────────────────────────────────────
   as_cgu_top #(cgu_addr_width) cgu (
-    .clk_i(clk_i), .clk_wb_i(clk_div_s), .rst_i(rst_i),
+    .clk_i(clk_i), .clk_wb_i(clk_div_s), .rst_i(rst_clk_s), .rst_wb_i(rst_core_s),
     .wbdAddr_i(dBusAddr_periph_s[cgu_addr_width-1:0]),
     .wbdDat_i(dBusDataWr_periph_s),
     .wbdDat_o(dBusDataRdCgu_s),
@@ -171,7 +183,7 @@ module as_top_mem (
 
   // ── GPIO ─────────────────────────────────────────────────────────
   as_gpio_top #(gpio_addr_width, reg_width) asGpio (
-    .rst_i(rst_i), .clk_i(clk_div_s),
+    .rst_i(rst_core_s), .clk_i(clk_div_s),
     .wbdAddr_i(dBusAddr_periph_s[gpio_addr_width-1:0]),
     .wbdDat_i(dBusDataWr_periph_s),
     .wbdDat_o(dBusDataRdGpio_s),
@@ -194,7 +206,7 @@ module as_top_mem (
     .FIFO_DEPTH(16)
   ) qspi_ctrl (
     .clk_i      (clk_qspi_s),
-    .rst_i      (rst_i),
+    .rst_i      (rst_core_s),
     .wbdAddr_i  (dBusAddr_periph_s[QSPI_AW-1:0]),
     .wbdDat_i   (dBusDataWr_periph_s),
     .wbdDat_o   (dBusDataRdQspi_s),
@@ -219,7 +231,7 @@ module as_top_mem (
     .FIFO_DEPTH(16)
   ) uart0 (
     .clk_i      (clk_div_s),
-    .rst_i      (rst_i),
+    .rst_i      (rst_core_s),
     .wbdAddr_i  (dBusAddr_periph_s[UART0_AW-1:0]),
     .wbdDat_i   (dBusDataWr_periph_s),
     .wbdDat_o   (dBusDataRdUart_s),
@@ -243,7 +255,7 @@ module as_top_mem (
   // implements.
   cc_icu_top #(.ICU_ADDR_WIDTH(ICU0_AW), .ICU_DATA_WIDTH(reg_width))
   icu0 (
-    .rst_i      (rst_i),
+    .rst_i      (rst_core_s),
     .clk_i      (clk_div_s),
     .wbdAddr_i  (dBusAddr_periph_s[ICU0_AW-1:0]),
     .wbdDat_i   (dBusDataWr_periph_s),
@@ -279,7 +291,7 @@ module as_top_mem (
 
   // ── CPU ──────────────────────────────────────────────────────────
   cc_cpupipefwd cpu (
-    .clk_i(clk_div_s), .rst_i(rst_i), .tck_i(tck_i),
+    .clk_i(clk_div_s), .rst_i(rst_core_s), .tck_i(tck_i),
     .ir_o(),
     .dr_cap_i(dr_cap_s),
     .sc01_tdo_o(sc01_tdo_s), .sc01_tdi_i(sc01_tdi_s),
@@ -297,7 +309,7 @@ module as_top_mem (
     .SP_DEPTH (1024)
   ) memtop (
     .clk_i  (clk_div_s),
-    .rst_i  (rst_i),
+    .rst_i  (rst_core_s),
     .icpu_if(icpu_if_s),
     .dcpu_if(dcpu_mem_if_s),
     .qspi_if(qspi_if_s)

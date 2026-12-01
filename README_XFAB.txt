@@ -39,6 +39,12 @@ Vorlage dafuer: RWU_RV/RV_NoPipeline/scripts/xh018_paths_template.tcl
 1a. Labor-Checkliste: am Labor-PC nachzuziehen (Stand 27.11.2026)
 --------------------------------------------------------------------------------
 
+Stand 01.12.2026: Die Schritte 2-10 sind auf chip-design01 mit Cadence
+2026/27 durchgelaufen (Genus, Innovus, Xcelium, Quantus, Tempus, Conformal,
+Pegasus). Was dabei geaendert wurde, steht in den Abschnitten 3a-3g und 10
+und in den HowTos 02-08. Die Checkliste unten bleibt fuer einen neuen
+Labor-PC oder eine neue PDK-Version gueltig.
+
 Zu Hause (ohne X-FAB-Daten) vorbereitet und nur in RTL getestet; im Labor
 fehlen noch die X-FAB-Namen in der lokalen $XFAB_PATHS-Datei und die ersten
 echten Laeufe. Reihenfolge einhalten, jeder Schritt braucht den vorigen.
@@ -115,8 +121,16 @@ Schritt 1: $XFAB_PATHS ergaenzen (Datei liegt NICHT im Repository)
               Assura)? -> PV_TOOL; Deck-Dateien -> DRC_RULES (Haupt-DRC,
               Antenna) und LVS_RULES; Schalter im Kopf der Decks
               (#DEFINE / #IFDEF: Metallstapel, Optionen) -> PV_SWITCHES
-    CDL_FILES CDL-Netzlisten der Zellbibliotheken (.../cdl/, .../lvs/),
-              SPRAM-CDL aus dem Memory-Compiler-Paket
+    CDL_FILES CDL-Netzlisten der Zellbibliotheken (.../cdl/, .../lvs/).
+              Die SPRAMs sind XIP: kein CDL, kein GDS (Black Box im LVS)
+    LVS_BOX_CELLS  Standardzellen, die Pegasus mit dem PVS-LVS-Deck nicht
+              extrahieren kann ("Malformed device ... too many pins" in
+              build_pv/lvs.rep, Gate mit 45-Grad-Knick in der Diffusion);
+              LVS vergleicht sie nur ueber die Pins. pv.sh nennt Zellen
+              mit dieser Meldung, die noch nicht in der Liste stehen. Jedes
+              neue Layout kann neue Zelltypen bringen; einmal verwendete
+              Zellen liest Pegasus flach ein, ihre Meldung steht dann unter
+              cc_chip_top.
     LABEL_LAYER  Layer fuer die Pad-Labels: der Text-Layer des Top-
               Metalls, den das LVS-Deck fuer Ports erwartet
 
@@ -175,7 +189,7 @@ Schritt 5: Post-Route-Optimierung, Filler, Metal-Fill, GDS (Innovus,
                                                     Quantus-Engine)
   Pruefen:
     - Worst Setup/Hold vorher/nachher (Ausgabe des Skripts): Hold in
-      allen Views >= 0, auch av_scan_fast (Scan-Shift); Setup darf durch
+      allen Views >= 0, auch av_shift_fast (Scan-Shift); Setup darf durch
       das Hold-Fixing nicht negativ werden
     - run_post.log: create_constraint_mode/create_analysis_view fuer den
       Scan-Modus ohne Fehler (VERIFY-LAB), opt_design-Zusammenfassung
@@ -209,8 +223,8 @@ Schritt 7: Sign-off-STA (Tempus)
       ./scripts/sta/sta.sh          (Tempus-Shell bleibt offen)
   Pruefen: build_sta/sta_check_timing.rpt (keine unbeschraenkten
   Endpunkte ausser den bekannten: Reset, asynchrone Pins), Hold in allen
-  Views >= 0 (Pflicht, vor allem av_scan_fast = Scan-Shift), Setup in
-  av_slow/av_jtag_slow >= 0. Setup in av_scan_slow < 0 begrenzt nur den
+  Views >= 0 (Pflicht, vor allem av_shift_fast = Scan-Shift), Setup in
+  av_slow/av_jtag_slow >= 0. Setup in av_capt_slow < 0 begrenzt nur den
   TCK im SCANTEST (Capture langsamer takten), kein Fehler am Chip.
   sta_violators.rpt: max_transition/max_capacitance (DRV) ansehen.
 
@@ -239,8 +253,9 @@ Schritt 10: DRC, LVS, ERC (Abschnitt 3f, 08_DokuPV)
       ./scripts/pv/pv.sh -m drc        (erst DRC, Decks aus DRC_RULES)
       ./scripts/pv/pv.sh -m lvs        (LVS mit ERC)
       ./scripts/pv/pv.sh -t calibre    (falls nur Calibre-Decks)
-  Pruefen: build_pv/drc_<n>.summary (Zahl pro Regel), lvs.report
-  (CORRECT), erc.summary. Dichte- und Antenna-Ergebnisse mit den
+  Pruefen: build_pv/drc_<n>.summary (Zahl pro Regel, pv.sh zeigt die
+  20 haeufigsten), lvs.log "Comparison Run Result : MATCH",
+  lvs.rep.cls (Mismatches), lvs.rep (Extraktion), erc.summary. Dichte- und Antenna-Ergebnisse mit den
   Innovus-Reports aus Schritt 5 vergleichen. Beim LVS zuerst
   Ports/Supplies: fehlen die Pad-Labels oder liegen sie auf dem falschen
   Layer (cc_chip_top_labels.txt, LABEL_LAYER)?
@@ -254,7 +269,7 @@ Mit Claude im Labor
   Auszuege hoechstens in ein temporaeres Verzeichnis ausserhalb des
   Repositorys. Vor einem Commit "git status" pruefen: build_genus/,
   build_innovus/, build_quantus/, build_sta/, build_lec/, build_pv/,
-  build_gatesim/ und build_xcelium/ sind gesperrt (.gitignore), Netzliste, SPEF und SDF
+  build_gatesim/, build_xcelium/ und build_atpg/ sind gesperrt (.gitignore), Netzliste, SPEF und SDF
   enthalten X-FAB-Zellnamen.
 
 
@@ -362,6 +377,16 @@ Im selben Run-Verzeichnis wie Genus:
   Checkpoints: cc_chip_top_fp.db, _placed.db, _cts.db, _routed.db
   Weiter mit dem zweiten Innovus-Schritt (Abschnitt 3c).
 
+  Aenderungen nach dem ersten Pegasus-Lauf (30.11.2026):
+  - IO-Filler ohne addIoFiller -fillAnyGap: die Option zwang den
+    breitesten Filler in jede zu kleine Luecke, die Filler ueberlappten
+    (44 000 DRC-Ergebnisse im Padring).
+  - SRAM-Pins (0,28 um tiefe MET1-Pins): MET2-Blockage ueber der Pinreihe
+    und MET1 als Routing-Layer (setDesignMode -bottomRoutingLayer 1,
+    02a_rv64_power.tcl). Vorher lag die Via im Pin, das MET2-Pad kam dem
+    Makro bzw. dem Nachbarpin zu nahe (25-90 DRC-Marker, ein MET2-Kurz-
+    schluss dataRd/wen, der das LVS brach). Jetzt Innovus-DRC 0.
+
   Erster Durchlauf (24.11.2026, reiner Smoke-Test, damals noch mit
   Innovus 23.33 -- mit Release 2026/27 zu wiederholen): 0 Connectivity-
   Violations, Setup erfuellt, Routing ohne Fails; ca. 2630 DRC- und
@@ -412,7 +437,8 @@ Aus RWU_RV/RV_NoPipeline, nach Place & Route (build_innovus/cc_chip_top_routed.d
   Ausfuehrliche Anleitung: 05_DokuINNOVUSPost/DokuINNOVUSPost.pdf
 
   Ablauf (02d_rv64_postroute.tcl): read_db cc_chip_top_routed.db ->
-  Hold-View av_scan_fast dazu (Constraint-Modus scan) -> Extraktion
+  Hold-Views av_shift_fast/av_capt_fast dazu (Modi scan_shift,
+  scan_capture) -> Extraktion
   post_route (effort medium, -x high/signoff) + OCV/CPPR/SI wie in der
   STA -> time_design vorher -> opt_design -post_route -setup -hold, dann
   -drv -> time_design nachher -> Core-Filler -> Metal-Fill (FILL_LAYERS,
@@ -423,8 +449,9 @@ Aus RWU_RV/RV_NoPipeline, nach Place & Route (build_innovus/cc_chip_top_routed.d
   Eigener Schritt, weil die Optimierung Zellen einfuegt und umbaut: sie
   muss vor Fillern und Metal-Fill laufen, und die Uebergabe muss das
   optimierte Layout zeigen.
-  Noch nie gelaufen: VERIFY-LAB in 02d_rv64_postroute.tcl und
-  05_DokuINNOVUSPost.
+  Gelaufen (30.11.2026): Hold vorher negativ, nachher >= 0 in allen
+  Views, Setup positiv, DRC 0, Antenna 0. Hold-Ziel 0,1 ns (I-Mem-
+  Schreibdaten waren in Tempus sonst knapp negativ).
 
 
 --------------------------------------------------------------------------------
@@ -450,14 +477,24 @@ Aus RWU_RV/RV_NoPipeline, nach dem Post-Route-Schritt (build_innovus/):
     xh018_mmmc.tcl. -i: 03a_rv64_rcx_innovus.tcl, Quantus-Engine in
     Innovus (effort signoff), gleiche SPEF-Namen.
   - Tempus: 03b_rv64_sta.tcl mit xh018_mmmc_sta.tcl = xh018_mmmc.tcl plus
-    Constraint-Modus scan (as_top_mem_scan.sdc, nur fuer die STA, Genus
-    optimiert nicht darauf). OCV + CPPR, SI (Crosstalk) an.
-    Setup: av_slow av_typ av_jtag_slow av_scan_slow
-    Hold:  av_fast av_jtag_fast av_scan_fast
+    Constraint-Modi scan_shift/scan_capture (as_top_mem_scan_*.sdc, nur
+    fuer die STA, Genus optimiert nicht darauf). OCV + CPPR, SI (Crosstalk) an.
+    Setup: av_slow av_typ av_jtag_slow av_shift_slow av_capt_slow
+    Hold:  av_fast av_jtag_fast av_shift_fast av_capt_fast
   - SDF fuer die GLS: cc_chip_top_sta_func.sdf und _sta_scan.sdf
     (min = Fast-, max = Slow-Corner).
-  - Noch nie mit echtem Quantus/Tempus gelaufen: VERIFY-LAB-Punkte in den
-    Skripten und in 06_DokuSTA.
+  - Gelaufen (30.11.2026). Wichtige Korrekturen beim ersten Lauf:
+    Quantus braucht qrc/corner.defs (sonst EXTQRCXOPT-221) und haengt die
+    Temperatur an den SPEF-Namen (quantus_rcx.sh benennt um); Tempus
+    braucht read_physical -lefs; die STA lief zuerst mit IDEALEN Takten
+    -> set_propagated_clock; Scan-Modus getrennt in scan_shift und
+    scan_capture (as_top_mem_scan_*.sdc).
+  - Quantus 26.10 beendet sich manchmal nicht, nachdem die SPEF ge-
+    schrieben sind (QRC_UTIL-10 "hanging jobs" alle 5 min, einmal 10 h).
+    quantus_rcx.sh erkennt das und beendet Quantus; die SPEF sind
+    vollstaendig.
+  - Reset (RST-01, 01.12.2026): seit den Reset-Synchronizern prueft die
+    STA die Reset-Freigabe als Recovery/Removal-Pfad (Abschnitt 10).
 
 
 --------------------------------------------------------------------------------
@@ -482,7 +519,11 @@ Post-Route-Schritt):
   - SPRAM-Makros: Black Boxes (Liberty ohne Funktion), Pins verglichen.
   - -g: Dofile, das Genus mit write_do_lec schreibt (01b_rv64_syn.tcl;
     fehlt es, erzeugt lec.sh es aus cc_chip_top_syn.db).
-  - Noch nie mit echtem Conformal gelaufen: VERIFY-LAB in 07_DokuLEC.
+  - Gelaufen (30.11.2026): rtl2syn und syn2pnr je ca. 4070 Vergleichs-
+    punkte aequivalent, 0 non-equivalent. Beim ersten Lauf brach das
+    Dofile nach compare ab (exit -force im Tcl-Modus) und das Genus-
+    Dofile hielt rst_i aktiv (nur 11 Ausgaenge verglichen); beides in
+    lec.sh korrigiert.
 
 
 --------------------------------------------------------------------------------
@@ -504,7 +545,40 @@ Aus RWU_RV/RV_NoPipeline, nach dem Post-Route-Schritt bis zur Stufe gds:
     Decks selbst werden nie veraendert.
   - Pegasus liest die Verilog-Netzliste direkt; fuer Calibre wandelt
     v2lvs sie vorher in SPICE (cc_chip_top_lvs.sp).
-  - Noch nie gelaufen: VERIFY-LAB in 08_DokuPV.
+  - Gelaufen mit Pegasus 26.10 auf den X-FAB-PVS-Decks (30.11.2026; PVS-
+    und Calibre-Lizenz gibt es im Labor nicht). Ergebnisse und Fehler-
+    suche in 08_DokuPV. Was 05_rv64_pv.tcl dafuer zusaetzlich erzeugt:
+      xip_phantom.gds          Pins der SPRAMs aus dem LEF (die SPRAMs
+                               sind XIP: X-FAB setzt das Layout erst in
+                               der Fab ein; ohne Pins melden DRC und LVS
+                               Fehler an jeder Via auf einem SRAM-Pin)
+      cc_chip_top_lvs_src.v    LVS-Netzliste ohne die leeren Zellmodule
+                               von saveNetlist -includePhysicalInst und
+                               ohne Instanzen ohne Bauteile (Filler, Ecken)
+  - pv.sh erkennt abgebrochene Laeufe (Exit-Code, ABNORMAL EXIT) -- ein
+    abgebrochener Pegasus-Lauf schreibt sonst eine Zusammenfassung mit 0
+    Ergebnissen und gab einmal PASS.
+  - Stand: DRC ohne Geometriefehler; uebrig sind Antenna-Ergebnisse an
+    den SRAM-Ausgangsnetzen (XIP-Artefakt: der Treiber sitzt im fehlenden
+    SRAM-Layout) und DFM-Empfehlungen in den Padzellen -> pv.sh meldet
+    deshalb FAIL. LVS MATCH (mit LVS_BOX_CELLS), ERC 0.
+  - Noch nicht gelaufen: X-FABs ChipPeriphery-Deck (Padring, Seal Ring)
+    und die Dichte-/Fill-Regeln.
+
+
+--------------------------------------------------------------------------------
+3g. ATPG (Modus) -- vorbereitet, noch nicht gelaufen
+--------------------------------------------------------------------------------
+
+  Ausfuehrliche Anleitung: 09_DokuATPG/DokuATPG.pdf (Plan, VERIFY-LAB)
+
+  - Stuck-at-Muster fuer den Fertigungstest mit Cadence Modus 26.10
+    (/eda/cadence/2026-27, Lizenz pruefen).
+  - Die Scan-Kette (3838 FFs) ist nur ueber JTAG SCANTEST erreichbar:
+    Modus-1149.1-Testmode mit TAP_TG_STATE ungleich Test-Logic-Reset (der
+    setzt das IR zurueck) und eigenen Scan-Sequenzen.
+  - Geplant: scripts/06_rv64_atpg.tcl, scripts/atpg/atpg.sh, build_atpg/
+    (in .gitignore).
 
 
 --------------------------------------------------------------------------------
@@ -816,7 +890,7 @@ Sonst noch wichtig
 
 
 --------------------------------------------------------------------------------
-10. Stand RV_NoPipeline / Variante A (27.11.2026)
+10. Stand RV_NoPipeline / Variante A (01.12.2026)
 --------------------------------------------------------------------------------
 
 Erledigt:
@@ -846,6 +920,36 @@ Erledigt:
   Post-Route-Optimierung (Setup/Hold/DRV, Hold auch im Scan-Shift),
   Core-Filler, Metal-Fill und GDS als zweiter Innovus-Schritt
   (innovus_post.sh, 05_DokuINNOVUSPost) vorbereitet; im Labor offen
+  Nachtrag 30.11./01.12.2026: P&R mit Power-Grid, Post-Route, Quantus,
+  Tempus, LEC, Post-Route-GLS und DRC/LVS/ERC im Labor gelaufen
+  (Abschnitte 3a-3f); ATPG vorbereitet (3g)
+  JTAG     jtag_rst_o aus tap_fsm kombinatorisch -> Glitch setzte in der
+           Gate-Level-Simulation das IR zurueck; jetzt registriert
+  DFT      Scan-Kette erreichte TDO nicht (Genus entfernte die Hookup-
+           Logik vor connect_scan_chains); RTL-Kurzschluss sc01_tdi ->
+           sc01_tdo + boundary_opto false auf jtag
+  RST-01   Reset-Synchronizer (01.12.2026): rst_i ging direkt an alle
+           Flipflops, die SDC erklaerte den Pfad vom Pad als false path.
+           Die Post-Route-GLS mit Max-SDF zeigte ~400 Recovery-Verlet-
+           zungen beim Loslassen des Resets, die CPU lief nicht an. Jetzt
+           ip_clkcells/src/cc_rst_sync.sv, je einer pro Taktbereich:
+             rst_sync_clk  (clk_i)     -> CGU-Teiler (as_cgucore)
+             rst_sync_core (clk_div_s) -> Core, Peripherie, CGU-Busseite
+                                          (neuer Port rst_wb_i)
+           Setzen asynchron, Loslassen mit der 2. Flanke des eigenen
+           Takts; im SCANTEST haelt sc01_mode den Core-Reset inaktiv (der
+           Tester haelt clk_i an). Ein einziger clk_i-Synchronizer fuer
+           alles liess dem Reset-Baum (~4000 FFs) nur 10 ns: STA -0,6 ns.
+           Beide Varianten (RV_NoPipeline, RV_PipelineCacheFwd) geaendert.
+           Spec: "System Control Concept" -> "Reset Concept".
+           Fuer das Board: clk_i muss beim Loslassen von rst_i laufen; der
+           Core startet ca. 2,4 us danach.
+           Kette 01.12.2026 auf dem neuen Layout: Genus PASS (Kette 3838),
+           GLS Netzliste/Post-Route max/min je 61/61, STA 0 Verletzungen
+           (Recovery/Removal 3791 von 3808 Endpunkten geprueft, Rest:
+           Reset direkt vom Pin), LEC rtl2syn/syn2pnr PASS, LVS MATCH
+           (4 weitere Zellen in LVS_BOX_CELLS), ERC 0, DRC 388 (Antenna
+           an den SRAM-Ausgaengen + DFM, wie vorher).
 
 Offen:
   TECH-03  I-Mem-Groesse festlegen (32 KiB oder 16 KiB; 16 KiB spart
@@ -858,11 +962,10 @@ Offen:
            Board auf Mini-Platine; Pinplan mit Bondpad-Koordinaten und
            Powerkonzept (Strombudget, DC-Abfall, Power-up, Platinenregeln)
            in der Spec (Abschnitte "Pad Ring", "Power Concept").
-  P&R mit Power-Grid und Antenna-Fixing im Labor laufen lassen
-  (Abschnitt 1a, Schritt 3), Post-Route-Schritt mit Fillern, Metal-Fill
-  und GDS (Schritt 5), Scan-Reorder in Innovus,
-  ATPG, SRAM-BIST, STA-Lauf (Abschnitt 1a, Schritte 6-8),
-  LEC-Lauf (Schritt 9), DRC/LVS/ERC-Lauf (Schritt 10)
+  Scan-Reorder in Innovus, ATPG (Abschnitt 3g), SRAM-BIST,
+  ChipPeriphery-Deck und Dichte-/Fill-Regeln (Abschnitt 3f),
+  LVS_BOX_CELLS-Zellen mit PVS oder X-FAB-Support klaeren,
+  Calibre-Pfad (keine Lizenz im Labor)
 
 AS:
 RTL Simulation ist gemacht (xrun), Synthese mit scanpath insertion ist gemacht (genus), place&route ist genacht (innovus), gatelevel simulation ist gemacht (xrun).

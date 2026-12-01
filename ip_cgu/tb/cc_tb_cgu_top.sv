@@ -29,7 +29,7 @@ module cc_tb_cgu_top;
 
   // The CPU runs on clk_core_o in the chip, so the bus does here as well.
   as_cgu_top #(cgu_addr_width) dut (
-    .clk_i(clk_s), .clk_wb_i(clk_core_s), .rst_i(rst_s),
+    .clk_i(clk_s), .clk_wb_i(clk_core_s), .rst_i(rst_s), .rst_wb_i(rst_s),
     .wbdAddr_i(addr_s), .wbdDat_i(wdat_s), .wbdDat_o(rdat_s),
     .wbdWe_i(we_s), .wbdSel_i(sel_s), .wbdStb_i(stb_s),
     .wbdAck_o(ack_s), .wbdCyc_i(cyc_s),

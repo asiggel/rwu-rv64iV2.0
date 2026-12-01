@@ -726,8 +726,12 @@ report_case_analysis                       ;# which pins are fixed
     \item Quantus inside Innovus (\cmd{-i}): \cmd{extract\_rc} /
       \cmd{write\_parasitics} do not exist in the legacy UI, now
       \cmd{extractRC} / \cmd{rcOut}
-    \item Still open: no reset recovery/removal check (\cmd{rst\_i},
-      \cmd{trst\_i} are false paths)
+    \item Reset release (RST-01, 2026-12-01): \cmd{rst\_i} now goes
+      through one synchronizer per clock domain, so recovery/removal is
+      checked like setup/hold. \cmd{sta\_coverage.rpt}: 3791 of 3808
+      recovery/removal endpoints analysed, 0 violations; the other 17 are
+      reset directly from a pin (\cmd{trst\_i}, synchronizer inputs: false
+      paths by design)
   \end{itemize}
 \end{block}
 \end{frame}

@@ -109,8 +109,9 @@ The scan chain is inserted by Genus (\texttt{scripts/01b\_rv64\_syn.tcl}). It
 starts at the TAP output \texttt{sc01\_tdi\_o} (TDI in \texttt{SCANTEST}) and
 ends at the TAP input \texttt{sc01\_tdo\_i} (to TDO). In the RTL the two are
 connected directly (chain of length 0). Not scanned: the TAP and the I-Mem
-load register (they control the scan operation) and the CGU dividers (on
-\texttt{clk\_i}).
+load register (they control the scan operation), the CGU dividers and the
+reset synchronizers. In \texttt{SCANTEST} the core
+reset is held inactive (Section~\ref{subsec:resetConcept}).
 
 Up to 2026-11-26 the multiplexer was \texttt{clk\_div\_s = dr\_cap\_s ? clk\_i
 : clk\_core\_s}, and a four-bit dummy scan chain in \texttt{as\_cpux} shifted

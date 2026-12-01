@@ -40,6 +40,7 @@ VERILOG_SOURCES := \
   $(abspath $(IP_ROOT)/ip_clkcells/src/cc_clk_mux2.sv) \
   $(abspath $(IP_ROOT)/ip_clkcells/src/cc_clk_gate.sv) \
   $(abspath ../src/cc_bscan.sv) \
+  $(abspath $(IP_ROOT)/ip_clkcells/src/cc_rst_sync.sv) \
   $(abspath ../src/asAlu.sv)               \
   $(abspath ../src/asAluBr.sv)             \
   $(abspath ../src/asInstrDecode.sv)       \

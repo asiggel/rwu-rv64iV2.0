@@ -291,21 +291,23 @@ cd RWU_RV/RV_NoPipeline
 \end{lstlisting}
 \begin{lstlisting}[style=out]
 05_rv64_pv: xip_phantom.gds with pins of <imem>, <dmem>
-05_rv64_pv: cc_chip_top_lvs_src.v: 139 leaf-cell stub(s),
-            40345 instance(s) without devices removed
+05_rv64_pv: cc_chip_top_lvs_src.v: 138 leaf-cell stub(s),
+            40236 instance(s) without devices removed
 === [pv] DRC drc_1 (pegasus)
-    <drc_deck>: 423 DRC result(s)
-      <antenna rule>      142
+    <drc_deck>: 388 DRC result(s)
+      <antenna rule>      160
       ...
       <via array rule>     26  (DFM recommendation)
 === [pv] LVS + ERC (pegasus)
     LVS: MATCH
-    extraction: 36 malformed device(s) in lvs.rep -- ...
+    extraction: 37 malformed device(s) in lvs.rep -- ...
     ERC: 0 result(s) (erc.summary)
 FAIL  physical verification of cc_chip_top (all, pegasus)
 \end{lstlisting}
   \begin{itemize}
     \item About 1\,min for both; why FAIL is expected here: next section
+    \item Layout of 2026-12-01 (reset synchronizers, RST-01): counts move
+      a little with every new layout, the kind of results stays the same
   \end{itemize}
 \end{block}
 \end{frame}
@@ -496,8 +498,11 @@ FAIL  physical verification of cc_chip_top (all, pegasus)
       their pins) $\rightarrow$ \textbf{MATCH}, 265\,639 devices and
       153\,491 nets equal
     \item \cmd{LVS\_BOX\_CELLS} in \cmd{\$XFAB\_PATHS} (X-FAB names);
-      \cmd{pv.sh} prints the count of malformed devices, a new cell type
-      with the message belongs into the list
+      \cmd{pv.sh} prints the count of malformed devices and names cell
+      types with the message that are not in the list yet. A new layout
+      can bring new types (2026-12-01: four more, now 22); a cell used
+      only once is flattened by Pegasus, its message appears under
+      \cmd{cc\_chip\_top}
     \item Full LVS of these cells: PVS (no licence here) or X-FAB/Cadence
       support
   \end{itemize}

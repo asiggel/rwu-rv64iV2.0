@@ -52,6 +52,7 @@ VERILOG_SOURCES := \
   $(abspath $(IP_ROOT)/ip_gpio/src/asGpioTop.sv)    \
   $(abspath $(IP_ROOT)/ip_cgu/src/asCguCore.sv)     \
   $(abspath $(IP_ROOT)/ip_cgu/src/asCguTop.sv)      \
+  $(abspath $(IP_ROOT)/ip_clkcells/src/cc_rst_sync.sv) \
   $(abspath $(IP_ROOT)/ip_fifo/src/as_fifo.sv)      \
   $(abspath $(IP_ROOT)/ip_uart_v2/src/as_uart_top.sv) \
   $(abspath $(IP_ROOT)/ip_qspi/src/as_qspi.sv)      \

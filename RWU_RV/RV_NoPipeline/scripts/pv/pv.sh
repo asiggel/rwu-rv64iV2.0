@@ -197,6 +197,16 @@ if [ "$PV_MODE" != "drc" ]; then
   if [ "$TOOL" = "pegasus" ] && [ -f lvs.rep ]; then
     mal="$(grep -c 'Malformed device' lvs.rep)"
     [ "$mal" != "0" ] && echo "    extraction: $mal malformed device(s) in lvs.rep -- cells listed in LVS_BOX_CELLS are compared by pins only"
+    # A new layout can use cell types that were not in the design before.
+    # Malformed devices under the top cell come from single-use cells that
+    # Pegasus flattened: find the instance at the reported location.
+    box=" $(xfab_var LVS_BOX_CELLS | tr '\n' ' ') "
+    new=""
+    for c in $(awk '/^Warnings and errors of extraction for cell/{c=$NF} /Malformed device/{print c}' lvs.rep \
+               | tr -d '"' | sort -u); do
+      case "$box" in *" $c "*) ;; *) new="$new $c" ;; esac
+    done
+    [ -n "$new" ] && echo "    malformed devices in cells not in LVS_BOX_CELLS:$new"
   fi
   erc="$(grep -iE 'TOTAL ERC Results Generated|Total.*ERC.*Result' erc.summary 2>/dev/null \
          | tail -1 | grep -oE '[0-9]+' | head -1)"

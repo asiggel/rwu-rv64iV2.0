@@ -55,6 +55,10 @@ set_clock_uncertainty -hold  0.100 [all_clocks]
 set_clock_transition 0.200 [all_clocks]
 
 # ---- Resets (asynchronous, active high) ----------------------------------
+# rst_i only reaches the reset synchronizers (cc_rst_sync, one on clk_i for
+# the CGU dividers, one on clk_div_s for the core) and the observe-only
+# boundary-scan cell. The release from each synchronizer to its flip-flops
+# is a normal timed path within one clock domain (recovery/removal).
 set_false_path -from [get_ports {rst_i trst_i}]
 
 # ---- I/O ---------------------------------------------------------------------

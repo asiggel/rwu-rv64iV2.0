@@ -9,7 +9,12 @@ module as_cgu_top #(parameter cguaddr_width = 64)
                // Clock of the Wishbone master (the CPU, clk_div_s). The bus side
                // runs on it so that a CPU write does not cross into clk_i.
                input  logic clk_wb_i,
-               input  logic rst_i,
+               input  logic rst_i,      // dividers, released synchronously to clk_i
+               // Bus side (BPI, id_reg_r): released synchronously to clk_wb_i.
+               // One reset for both would either hold the dividers until
+               // clk_wb_i (= the divided clock) runs, or release the bus side
+               // with only one clk_i period of recovery budget.
+               input  logic rst_wb_i,
                // wishbone side
                input  logic [cguaddr_width-1:0] wbdAddr_i, // 4 Bit (=> 16 register)
                input  logic [reg_width-1:0]   wbdDat_i,  // 64 Bit
@@ -37,7 +42,7 @@ module as_cgu_top #(parameter cguaddr_width = 64)
   // Slave BPI for the CGU
   //--------------------------------------------
   as_slave_bpi #(cguaddr_width, reg_width) 
-                            sGpioBpi(.rst_i(rst_i),               // general reset
+                            sGpioBpi(.rst_i(rst_wb_i),            // bus-side reset
                                      .clk_i(clk_wb_i),            // bus clock
                                      .addr_o(addr_s),             // address to CGU kernel
                                      .dat_from_core_i(dataob_s),  // data from CGU kernel
@@ -70,9 +75,9 @@ module as_cgu_top #(parameter cguaddr_width = 64)
   // SFR: all other registers
   //--------------------------------------------
   // Peripheral ID: 64 bit, rw
-  always_ff @(posedge clk_wb_i, posedge rst_i)
+  always_ff @(posedge clk_wb_i, posedge rst_wb_i)
   begin
-    if(rst_i == 1)
+    if(rst_wb_i == 1)
       id_reg_r        <= cgu_id_reg_addr_rst_c;
     else
       if ( (en_s == 1) & (addr_s == cgu_id_reg_addr_offs_c[cguaddr_width-1:0]) )

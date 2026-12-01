@@ -128,9 +128,30 @@ module as_top_mem (input logic                       clk_i,
 
   logic				  clk_div_s;
 
+  logic rst_clk_s;    // CGU dividers: rst_i released synchronously to clk_i
+  logic rst_sync_s;   // rst_i released synchronously to clk_div_s
+  logic rst_core_s;   // all flip-flops on clk_div_s
+
+  //--------------------------------------------
+  // Reset
+  //--------------------------------------------
+  // One synchronizer per clock domain, so that the release reaches every
+  // flip-flop within one period of its own clock (STA: recovery/removal).
+  // The CGU dividers start first; their clock clk_core then releases the
+  // core two clk_core edges later. A single clk_i synchronizer for the core
+  // left the reset tree (~4000 flip-flops) one clk_i period: -0.6 ns.
+  // DFT: in SCANTEST the tester stops clk_i and the core clock is the gated
+  // TCK, so the synchronizer would keep an unknown value; sc01_mode_s
+  // (static TAP register, IR = SCANTEST) holds the core reset inactive
+  // instead, and Genus sees a controlled asynchronous reset.
+  assign rst_core_s = rst_sync_s & ~sc01_mode_s;
+
+  cc_rst_sync rst_sync_clk  (.clk_i(clk_i),     .rst_i(rst_i), .rst_o(rst_clk_s));
+  cc_rst_sync rst_sync_core (.clk_i(clk_div_s), .rst_i(rst_i), .rst_o(rst_sync_s));
+
   // Cache interfaces (disabled – CPU ties all outputs to 0 until asMemTop is wired)
-  as_icache_if icpu_if_s (.clk_i(clk_div_s), .rst_i(rst_i));
-  as_dcache_if dcpu_if_s (.clk_i(clk_div_s), .rst_i(rst_i));
+  as_icache_if icpu_if_s (.clk_i(clk_div_s), .rst_i(rst_core_s));
+  as_dcache_if dcpu_if_s (.clk_i(clk_div_s), .rst_i(rst_core_s));
 
   //--------------------------------------------
   // Memory Map Data Bus:
@@ -165,7 +186,7 @@ module as_top_mem (input logic                       clk_i,
   assign wbdstbGpio_s = wbdstb1_s & wbdcycarb_s & csx_s[1];
 
   as_gpio_top #(gpio_addr_width,reg_width) 
-                            asGpio(.rst_i(rst_i),
+                            asGpio(.rst_i(rst_core_s),
                                    .clk_i(clk_div_s),
                                    .wbdAddr_i(dBusAddr_s[gpio_addr_width-1:0]),
                                    .wbdDat_i(dBusDataWr_s),
@@ -190,7 +211,8 @@ module as_top_mem (input logic                       clk_i,
   as_cgu_top #(cgu_addr_width) 
          cgu (.clk_i(clk_i),
               .clk_wb_i(clk_div_s),
-              .rst_i(rst_i),
+              .rst_i(rst_clk_s),
+              .rst_wb_i(rst_core_s),
               .wbdAddr_i(dBusAddr_s[cgu_addr_width-1:0]),
               .wbdDat_i(dBusDataWr_s),
               .wbdDat_o(dBusDataRdCgu_s),
@@ -227,7 +249,7 @@ module as_top_mem (input logic                       clk_i,
     .FIFO_DEPTH(16)
   ) uart0 (
     .clk_i      (clk_div_s),
-    .rst_i      (rst_i),
+    .rst_i      (rst_core_s),
     .wbdAddr_i  (dBusAddr_s[UART0_AW-1:0]),
     .wbdDat_i   (dBusDataWr_s),
     .wbdDat_o   (dBusDataRdUart_s),
@@ -257,7 +279,7 @@ module as_top_mem (input logic                       clk_i,
 
   cc_icu_top #(.ICU_ADDR_WIDTH(ICU0_AW), .ICU_DATA_WIDTH(reg_width))
   icu0 (
-    .rst_i      (rst_i),
+    .rst_i      (rst_core_s),
     .clk_i      (clk_div_s),
     .wbdAddr_i  (dBusAddr_s[ICU0_AW-1:0]),
     .wbdDat_i   (dBusDataWr_s),
@@ -283,7 +305,7 @@ module as_top_mem (input logic                       clk_i,
                         wdbAckCgu_s  || wdbAckUart_s || wdbAckIcu_s) && gnt0_s;
   
   as_cpux cpu (.clk_i(clk_div_s), // clk_core, or gated TCK in scan test
-              .rst_i(rst_i),
+              .rst_i(rst_core_s),
               .ir_o(ir_s),
                // instruction bus (legacy flat BPI)
               .iBusAddr_o(iBusAddr3_s),
@@ -313,7 +335,7 @@ module as_top_mem (input logic                       clk_i,
   //--------------------------------------------
   // M-BPI
   as_master_bpi #(64, 32) mInstrBpi(
-                                   .rst_i(rst_i),
+                                   .rst_i(rst_core_s),
                                    .clk_i(clk_i),
                                    .addr_i(iBusAddr3_s),          // Address: between BPI and CPU
                                    .dat_from_core_i('b0),         // not connected
@@ -362,7 +384,7 @@ module as_top_mem (input logic                       clk_i,
   //--------------------------------------------
   // M-BPI
   as_master_bpi #(64, 64) mDataBpi(
-                                   .rst_i(rst_i),
+                                   .rst_i(rst_core_s),
                                    .clk_i(clk_i),
                                    .addr_i(dBusAddr3_s),            // X Address to D-Mem (Logic - BPI)
                                    .dat_from_core_i(dBusDataWr3_s), // X Data to D-Mem (Logic - BPI)
@@ -384,7 +406,7 @@ module as_top_mem (input logic                       clk_i,
 
   as_dmem_top #(dmem_addr_width)
               DMem (.clk_i(clk_div_s),
-                    .rst_i(rst_i),
+                    .rst_i(rst_core_s),
                     .wbdAddr_i(dBusAddr_s[dmem_addr_width-1:0]),
                     .wbdDat_i(dBusDataWr_s),
                     .wbdDat_o(dBusDataRdDmem_s),
