@@ -161,16 +161,16 @@
 \begin{block}{\assubtitle}
   \begin{itemize}
     \item \cmd{cc\_chip\_top.gds} (\cmd{02c\_rv64\_gds.tcl}):
-      \cmd{write\_stream -merge} with the GDS of standard cells, IO cells
-      and SPRAM macros; \cmd{cc\_chip\_top\_gds.rpt} must show
-      \cmd{missing: 0}
+      \cmd{streamOut -merge} with the GDS of standard cells and IO cells;
+      \cmd{cc\_chip\_top\_gds.rpt} must show \cmd{missing: 0}. The two SRAMs
+      are XIP: only a reference, no layout (see DRC)
     \item Pad labels: one text per pad at its centre on
       \cmd{LABEL\_LAYER}: the port name, or \cmd{VDD}/\cmd{GND}/\cmd{VDDO}
       on supply pads (list: \cmd{cc\_chip\_top\_labels.txt}).
       LVS uses them to match ports and supply nets
     \item \cmd{cc\_chip\_top\_lvs.v} (\cmd{02b}): netlist \emph{with} supply
-      ports and physical-only cells (fillers, corners) -- LVS compares
-      device by device
+      ports and physical-only cells (decaps, antenna diodes, fillers) --
+      LVS compares device by device
   \end{itemize}
 \end{block}
 \end{frame}
@@ -180,20 +180,21 @@
 \frametitle{\astitle}
 \begin{block}{\assubtitle}
 \begin{lstlisting}[style=sh]
-set PV_TOOL     pegasus                  ;# pegasus | calibre
-set DRC_RULES   [list <drc_deck> <antenna_deck>]   ;# one run each
-set LVS_RULES   <lvs_deck>               ;# incl. ERC checks
-set PV_SWITCHES [list]                   ;# #DEFINE switches of the decks
-set CDL_FILES   [list <D_CELLS_HD.cdl> <IO_CELLS_3V.cdl> \
-                      <imem.cdl> <dmem.cdl>]
-set LABEL_LAYER <top_metal>              ;# pad labels (02c)
+set PV_TOOL       pegasus               ;# pegasus | calibre
+set DRC_RULES     [list <drc_deck>]     ;# antenna is in the main deck
+set LVS_RULES     <lvs_deck>            ;# incl. ERC checks
+set PV_SWITCHES   [list <sw> <sw>]      ;# #DEFINE switches of the decks
+set CDL_FILES     [list <D_CELLS_HD.cdl> <IO_CELLS_3V.cdl>]
+set LVS_BOX_CELLS [list <cell> ...]     ;# see LVS
+# also used: LEF_FILES, STREAM_MAP (SRAM pins), LABEL_LAYER (02c)
 \end{lstlisting}
   \begin{itemize}
-    \item \cmd{PV\_SWITCHES}: the decks cover several process options; the
-      switches select ours (4 metals, LPMOS, top-metal thickness). The
-      names are in the header of each deck
-    \item \cmd{CDL\_FILES}: transistor netlists of the cells; the SPRAM
-      CDL comes with the memory compiler
+    \item The X-FAB decks are \emph{PVS} decks; Pegasus reads them
+      (no PVS licence here)
+    \item \cmd{PV\_SWITCHES}: metal stack (3 metals + top metal, mid
+      metal), as in the deck directory of our process option
+    \item \cmd{CDL\_FILES}: transistor netlists of the cells. The SRAMs
+      have none (XIP): LVS treats them as black boxes
   \end{itemize}
 \end{block}
 \end{frame}
@@ -211,13 +212,14 @@ set LABEL_LAYER <top_metal>              ;# pad labels (02c)
   \begin{itemize}
     \item The X-FAB decks are never changed (NDA, and a changed deck is no
       longer the fab's sign-off)
-    \item \cmd{05\_rv64\_pv.tcl} (tclsh) writes small control files into
-      \cmd{build\_pv/}: inputs, report names, switches, then
-      \cmd{include} of the deck
+    \item \cmd{05\_rv64\_pv.tcl} (tclsh) writes into \cmd{build\_pv/}:
     \begin{itemize}
-      \item \cmd{drc\_1.ctl}, \cmd{drc\_2.ctl}, \dots: one per deck in
-        \cmd{DRC\_RULES}
+      \item \cmd{drc\_1.ctl}, \dots: one per deck in \cmd{DRC\_RULES}
       \item \cmd{lvs.ctl}: LVS with ERC
+      \item \cmd{xip\_phantom.gds}: one cell per SRAM with only its pin
+        rectangles and pin names, from the LEF (see DRC)
+      \item \cmd{cc\_chip\_top\_lvs\_src.v}: the LVS netlist without the
+        leaf-cell stubs (see LVS)
     \end{itemize}
     \item Same idea as \cmd{quantus.ccl}: the build directory holds the
       X-FAB paths, the repository only the generator
@@ -230,21 +232,23 @@ set LABEL_LAYER <top_metal>              ;# pad labels (02c)
 \frametitle{\astitle}
 \begin{block}{\assubtitle}
 \begin{lstlisting}[style=sh]
-layout_path "<...>/cc_chip_top.gds" gdsii;
+layout_path "<...>/cc_chip_top.gds" "<...>/xip_phantom.gds";
 layout_primary "cc_chip_top";
 schematic_path "<D_CELLS_HD.cdl>" cdl;     // one line per CDL file
-schematic_path "<...>/cc_chip_top_lvs.v" verilog;
+schematic_path "<...>/cc_chip_top_lvs_src.v" verilog;
 schematic_primary "cc_chip_top";
-report_lvs "lvs.report" -replace;
 results_db -erc "erc.results" -ascii;
 report_summary -erc "erc.summary" -replace;
-lvs_power_name "VDD" "VDDO";
-lvs_ground_name "GND";
+lvs_black_box <imem> <dmem> -black;        // XIP: pins only
+lvs_black_box <cell> ...;                  // LVS_BOX_CELLS
 #DEFINE <switch>
 include "<lvs_deck>";
 \end{lstlisting}
   \begin{itemize}
     \item Pegasus reads the Verilog netlist directly, the cells as CDL
+    \item Power/ground names and the report name (\cmd{lvs.rep},
+      \cmd{lvs.rep.cls}) come from the deck; \cmd{report\_lvs} does not
+      exist in Pegasus
   \end{itemize}
 \end{block}
 \end{frame}
@@ -286,15 +290,23 @@ cd RWU_RV/RV_NoPipeline
 ./scripts/pv/pv.sh -m lvs -t calibre    # LVS with Calibre
 \end{lstlisting}
 \begin{lstlisting}[style=out]
+05_rv64_pv: xip_phantom.gds with pins of <imem>, <dmem>
+05_rv64_pv: cc_chip_top_lvs_src.v: 139 leaf-cell stub(s),
+            40345 instance(s) without devices removed
 === [pv] DRC drc_1 (pegasus)
-    <drc_deck>: N DRC result(s)
-=== [pv] DRC drc_2 (pegasus)
-    <antenna_deck>: N DRC result(s)
+    <drc_deck>: 423 DRC result(s)
+      <antenna rule>      142
+      ...
+      <via array rule>     26  (DFM recommendation)
 === [pv] LVS + ERC (pegasus)
-    LVS: CORRECT
+    LVS: MATCH
+    extraction: 36 malformed device(s) in lvs.rep -- ...
     ERC: 0 result(s) (erc.summary)
-PASS  physical verification of cc_chip_top (all, pegasus)
+FAIL  physical verification of cc_chip_top (all, pegasus)
 \end{lstlisting}
+  \begin{itemize}
+    \item About 1\,min for both; why FAIL is expected here: next section
+  \end{itemize}
 \end{block}
 \end{frame}
 
@@ -317,10 +329,82 @@ PASS  physical verification of cc_chip_top (all, pegasus)
       \item Calibre: \cmd{calibre -rve drc\_1.results} (with Virtuoso or
         DESIGNrev)
       \item Pegasus: Pegasus DesignReview, or load the results into
-        Innovus as markers (violation browser) -- VERIFY-LAB
+        Innovus as markers (violation browser)
     \end{itemize}
     \item Many results in one rule, all at the macros or the pads? Then
       it is a cell or a merge problem, not the routing
+    \item \cmd{pv.sh} prints the count per rule. Pegasus caps it at 1000
+      per rule: 1000 means ``1000 or more''
+    \item An aborted run (\cmd{ABNORMAL EXIT}) still writes a summary with
+      0 results -- \cmd{pv.sh} checks the exit code first (that once gave a
+      PASS in 1\,s)
+  \end{itemize}
+\end{block}
+\end{frame}
+
+\renewcommand{\assubtitle}{The First Real Run: 44\,269 Results}
+\begin{frame}
+\frametitle{\astitle}
+\begin{block}{\assubtitle}
+  \footnotesize
+  \begin{tabularx}{\linewidth}{@{}rlY@{}}
+    \textbf{results} & \textbf{after} & \textbf{what}\\\hline
+    -- & -- & Pegasus stops: SRAM cell missing (XIP)\\
+    44\,269 & empty SRAM cells & contacts, vias, gates in the pad ring:
+      overlapping IO fillers (\cmd{-fillAnyGap}, 03\_DokuINNOVUS)\\
+    788 & filler fix & via enclosure, MET1 area, via stripes at the SRAM
+      pins; antenna at the SRAMs\\
+    ~730 & SRAM pins from LEF & left: via enclosure, MET2 spacing, a MET2
+      short at the D-Mem pins -- Innovus saw them too (91 markers)\\
+    423 & pin access fix (02a) & only antenna at SRAM outputs + DFM\\
+  \end{tabularx}
+  \vspace{4pt}
+  \begin{itemize}
+    \item Each step: group by rule \emph{and} by location (pad ring, SRAM
+      outline, core) -- the location shows the cause
+  \end{itemize}
+\end{block}
+\end{frame}
+
+\renewcommand{\assubtitle}{SRAMs Without Layout (XIP)}
+\begin{frame}
+\frametitle{\astitle}
+\begin{block}{\assubtitle}
+  \begin{itemize}
+    \item The GDS holds only a reference to the SRAM cells; X-FAB inserts
+      the layout at the fab
+    \item Empty cell: the vias Innovus puts on the SRAM pins have no metal
+      below them $\rightarrow$ enclosure and area errors that do not exist
+    \item \cmd{xip\_phantom.gds}: \cmd{05\_rv64\_pv.tcl} writes one cell
+      per macro (\cmd{CLASS BLOCK} in the LEF) with the pin rectangles and
+      pin names, on the GDS layers of the stream map. A second
+      \cmd{layout\_path} file
+    \item Coordinates: LEF = GDS, without the \cmd{FOREIGN} offset.
+      Found by trying both: only the unshifted pins line up with the
+      routing (shifted: 700 extra results)
+  \end{itemize}
+\end{block}
+\end{frame}
+
+\renewcommand{\assubtitle}{What Is Left: Antenna at SRAM Outputs, DFM}
+\begin{frame}
+\frametitle{\astitle}
+\begin{block}{\assubtitle}
+  \footnotesize
+  \begin{itemize}
+    \item \textbf{Antenna} (63 gates, 63 nets): every one is a gate on one
+      of the 96 SRAM output nets (checked against the DEF). The driver of
+      these nets is a transistor \emph{inside} the SRAM; in the phantom it
+      is missing, so the net looks unprotected. Innovus knows the diode
+      area from the LEF and reports 0 antenna violations
+    \item \textbf{DFM recommendation} (26): one per pad cell, a via array
+      inside the X-FAB pad itself. A recommendation, not counted by
+      \cmd{pv.sh}
+    \item The deck has a black-box antenna mode that reads the LEF antenna
+      data as labels. With Pegasus it flags over 10\,000 gates far away
+      from the SRAMs -- not usable, not used
+    \item So \cmd{pv.sh} says FAIL. The real check is X-FAB's DRC on the
+      GDS with the SRAM layout inserted
   \end{itemize}
 \end{block}
 \end{frame}
@@ -365,8 +449,57 @@ PASS  physical verification of cc_chip_top (all, pegasus)
       devices via the cell CDL
     \item \textbf{Compare}: both graphs are matched, starting from the
       labelled nets (ports, supplies)
-    \item Result \cmd{CORRECT}: same devices, same connections, same
-      ports. Otherwise a list of mismatches in \cmd{lvs.report}
+    \item Result \cmd{MATCH}: same devices, same connections, same
+      ports. Otherwise \cmd{lvs.rep.cls} lists the mismatches,
+      \cmd{lvs.rep} the extraction problems
+  \end{itemize}
+\end{block}
+\end{frame}
+
+\renewcommand{\assubtitle}{The First Real Run: Four Fixes to MATCH}
+\begin{frame}
+\frametitle{\astitle}
+\begin{block}{\assubtitle}
+  \footnotesize
+  \begin{tabularx}{\linewidth}{@{}lY@{}}
+    \textbf{symptom} & \textbf{cause and fix}\\\hline
+    no transistors in the source & \cmd{-includePhysicalInst} writes an
+      empty module per leaf cell; it replaces the CDL subcircuit
+      (\emph{Duplicate module}). \cmd{05} removes them
+      $\rightarrow$ \cmd{\_lvs\_src.v}\\
+    40\,000 unmatched fillers & core/IO fillers and corners have no
+      devices in the CDL; their instances go too\\
+    SRAM undefined & black box \cmd{-black}: pins from the phantom
+      (pin texts), the empty module from Innovus as source\\
+    short \cmd{dataRd} -- \cmd{wen} & MET2 short at the D-Mem pins, the same
+      as in Innovus' DRC: pin access fix (02a)\\
+    1551 PMOS unmatched & \emph{Malformed device, too many pins} in 18
+      library cells: next slide\\
+  \end{tabularx}
+\end{block}
+\end{frame}
+
+\renewcommand{\assubtitle}{Malformed Devices in Library Cells}
+\begin{frame}
+\frametitle{\astitle}
+\begin{block}{\assubtitle}
+  \footnotesize
+  \begin{itemize}
+    \item \cmd{lvs.rep}: \emph{Malformed device \dots\ too many pins} inside
+      some X-FAB standard cells -- in the cell itself, not at our wiring
+    \item The GDS merge is correct (shapes identical to the X-FAB GDS). The
+      gates have a 45° jog inside the diffusion; Pegasus' extraction with
+      the PVS deck sees more source/drain pins than allowed
+    \item Without these devices the matcher loses its way: wrong pairs
+      (VDD matched to an internal net), 1551 PMOS unmatched
+    \item Test: these 18 cell types as regular black boxes (compared by
+      their pins) $\rightarrow$ \textbf{MATCH}, 265\,639 devices and
+      153\,491 nets equal
+    \item \cmd{LVS\_BOX\_CELLS} in \cmd{\$XFAB\_PATHS} (X-FAB names);
+      \cmd{pv.sh} prints the count of malformed devices, a new cell type
+      with the message belongs into the list
+    \item Full LVS of these cells: PVS (no licence here) or X-FAB/Cadence
+      support
   \end{itemize}
 \end{block}
 \end{frame}
@@ -384,7 +517,8 @@ PASS  physical verification of cc_chip_top (all, pegasus)
                            \cmd{cc\_chip\_top\_pg\_connectivity.rpt}\\
     open supply net      & a row, macro or pad not connected to the ring\\
     extra devices        & physical-only cells missing in the LVS netlist
-                           (\cmd{-include\_phys\_insts})\\
+                           (\cmd{-includePhysicalInst})\\
+    no source devices    & leaf-cell stubs in the Verilog override the CDL\\
     unknown cell         & CDL of a cell missing in \cmd{CDL\_FILES}\\
     VDDO vs.\ VDD        & IO cells: core and IO supply pins in the wrong
                            \cmd{PG\_PINS\_*} list\\
@@ -403,20 +537,23 @@ PASS  physical verification of cc_chip_top (all, pegasus)
 \section{Open Points}
 \renewcommand{\astitle}{Open Points}
 
-\renewcommand{\assubtitle}{VERIFY-LAB: Not Yet Run}
+\renewcommand{\assubtitle}{Verified on 30.11.2026 (Pegasus 26.10)}
 \begin{frame}
 \frametitle{\astitle}
 \begin{block}{\assubtitle}
   \begin{itemize}
-    \item Which decks the PDK has, and their switches
-    \item Whether the X-FAB decks already set layout/source paths
-      themselves (then use the deck's variables instead of the control
-      file statements)
-    \item PVL statement names for Pegasus, the \cmd{pegasus}/\cmd{calibre}
-      command lines
-    \item Summary and report wording that \cmd{pv.sh} looks for
-    \item Pad labels: \cmd{add\_text} in Innovus, the text layer in the
-      stream map, the text layer the LVS deck expects
+    \item DRC: no geometry errors; left: antenna on the SRAM output nets
+      (XIP, see DRC) and 26 DFM recommendations in the pad cells
+    \item LVS: MATCH, with SRAMs and \cmd{LVS\_BOX\_CELLS} as black boxes
+    \item ERC: 0 -- but the deck runs no ERC rule checks in this
+      configuration (\emph{Total ERC RuleChecks: 0})
+    \item Still open:
+    \begin{itemize}
+      \item Calibre path (\cmd{-t calibre}) not run: no Calibre here
+      \item X-FAB's ChipPeriphery add-on deck (pad ring, seal ring) and
+        the density/fill rules not run
+      \item The 18 boxed library cells: PVS or X-FAB support
+    \end{itemize}
   \end{itemize}
 \end{block}
 \end{frame}
@@ -441,7 +578,8 @@ PASS  physical verification of cc_chip_top (all, pegasus)
 \frametitle{\astitle}
 \begin{block}{\assubtitle}
   \begin{itemize}
-    \item DRC 0, LVS CORRECT, ERC 0 -- on the final GDS
+    \item DRC 0, LVS MATCH, ERC 0 -- on the final GDS; for the XIP
+      SRAMs and the boxed cells: X-FAB's checks with the full layout
     \item STA, LEC and the post-route GLS on the same layout
     \item Bond plan of the carrier board matches the pin plan, seal ring and
       logo as X-FAB requires

@@ -97,10 +97,15 @@ set PAD_PIN     PAD                           ;# bond pin of the IO cells
 # the PDK for ONE tool, their #DEFINE switches (metal stack, options), the
 # CDL netlists of the cells for LVS
 set PV_TOOL     pegasus                       ;# pegasus | calibre
-set DRC_RULES   [list <drc_rule_deck> <antenna_rule_deck>]  ;# one run each
+set DRC_RULES   [list <drc_rule_deck>]         ;# one run each (antenna in the main deck)
 set LVS_RULES   <lvs_rule_deck>               ;# LVS incl. ERC checks
 set PV_SWITCHES [list]                        ;# e.g. metal-stack switch
-set CDL_FILES   [list <D_CELLS_HD.cdl> <IO_CELLS_3V.cdl> <imem.cdl> <dmem.cdl>]
+# No CDL for the SRAM macros (XIP): LVS treats them as black boxes, their
+# pins come from the LEF (xip_phantom.gds, see 05_rv64_pv.tcl)
+set CDL_FILES   [list <D_CELLS_HD.cdl> <IO_CELLS_3V.cdl>]
+# Library cells Pegasus cannot extract with the PVS LVS deck ("Malformed
+# device ... too many pins" in build_pv/lvs.rep): compared by pins only
+set LVS_BOX_CELLS [list <cell> ...]
 
 # Verilog simulation models for the gate-level simulation (scripts/gatesim):
 # standard cells, I/O cells, I-Mem macro, D-Mem macro. Plain file paths, no

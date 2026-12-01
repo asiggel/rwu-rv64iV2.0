@@ -275,10 +275,9 @@ PASS  post-route step of cc_chip_top up to 'gds'
       a missing output (exit code 1)
     \item The numbers here use Innovus' fast extraction; the sign-off
       numbers come from Quantus + Tempus (06)
-    \item Last run (2026-11-30): hold $-$0.654 $\rightarrow$ +0.009\,ns
-      (0 violating paths), setup +6.4\,ns. The 3 DRC markers are one wire
-      at a D-Mem pin, already there after routing (03); the connectivity
-      messages are in the pad ring (03\_DokuINNOVUS)
+    \item Last run (2026-11-30, after the pin access fix in 03): hold
+      $-$0.735 $\rightarrow$ +0.133\,ns, setup +5.9\,ns, DRC 0, antenna 0;
+      the connectivity messages are in the pad ring (03\_DokuINNOVUS)
   \end{itemize}
 \end{block}
 \end{frame}
@@ -451,7 +450,8 @@ streamOut cc_chip_top.gds -mapFile $STREAM_MAP -merge $GDS_FILES \
       in none of the GDS files -- must be 0, else the GDS has empty boxes
     \item Exception: the two SRAMs (\cmd{XIP}). X-FAB delivers them
       without layout and inserts it at the fab; in our GDS they stay empty
-      (Innovus warning \cmd{IMPOGDS-217}), DRC/LVS treat them as black boxes
+      (Innovus warning \cmd{IMPOGDS-217}). For DRC/LVS \cmd{05\_rv64\_pv.tcl}
+      adds their pins from the LEF (08\_DokuPV)
     \item Before: one text label per pad (port name or VDD/GND/VDDO)
       on \cmd{LABEL\_LAYER}, for LVS: 26 labels,
       \cmd{cc\_chip\_top\_labels.txt}

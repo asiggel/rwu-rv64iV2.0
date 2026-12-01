@@ -383,8 +383,8 @@ PASS  place & route of cc_chip_top up to 'route'
         \cmd{tdo\_o} +17.1\,ns. At 25\,MHz TCK it was $-$89\,ps: TDO
         changes on the falling TCK edge, so pad and board share half a
         period
-      \item 3 DRC markers on one wire at a D-Mem pin, 1 antenna violation.
-        Before the block rings and \cmd{ecoRoute -fix\_drc}: 64 and 2
+      \item After routing: 0 DRC markers, 0 antenna violations (since the
+        pin access fix in 02a; before 25--90 at the SRAM pin rows)
     \end{itemize}
   \end{itemize}
 \end{block}
@@ -597,7 +597,11 @@ floorPlan -site $CORE_SITE -noSnapToGrid \
     \item Corner cells: not in the netlist, added as physical-only
       instances (\cmd{addInst -physical})
     \item IO fillers (\cmd{addIoFiller}): close the gaps between the pads,
-      so that the supply rails in the ring are continuous
+      so that the supply rails in the ring are continuous. Widest first,
+      down to 1\,\textmu m -- \emph{without} \cmd{-fillAnyGap}: that option
+      forces the widest filler into every gap that is too small for it,
+      the fillers overlap. Pegasus found 44\,000 DRC results in the ring
+      (08\_DokuPV)
     \item Order: fixed list \cmd{PAD\_ORDER} (TECH-06): one supply pair in
       the middle of each side, pads spread evenly on a 1\,\textmu m grid
       (gap 208\,\textmu m bottom/left, 246\,\textmu m right/top). The
@@ -653,6 +657,11 @@ ecoRoute -fix_drc                ;  write_db cc_chip_top_routed.db
       face the core and not the core ring
     \item Halo of 25\,\textmu m around each macro: no standard cells
       there, room for the block ring (f)
+    \item Pin access: MET2 blockage over the pin row and MET1 as routing
+      layer (\cmd{setDesignMode -bottomRoutingLayer 1}). The pins are only
+      0.28\,\textmu m deep; with a via inside the pin the MET2 pad came too
+      close to the macro or the neighbour pin (spacing, enclosure, one
+      short that broke LVS). Now the via sits outside the macro
     \item The line \cmd{AS-pnr: I-Mem WxH at (x,y) MX, \dots} (\cmd{run.out},
       summary of \cmd{innovus\_pnr.sh}) shows the result: both macros do
       not fit side by side, the D-Mem is in the upper right (\cmd{R0})

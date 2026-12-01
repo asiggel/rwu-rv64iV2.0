@@ -91,6 +91,35 @@ foreach m [list $imem $dmem] {
 }
 puts "AS-pnr: I-Mem ${iw}x${ih} at ($ix,$iy) MX, D-Mem ${dw}x${dh} at ($dx,$dy) $dori"
 
+# SRAM pin access: the signal pins are MET1 rectangles only 0.28 um deep at
+# the macro edge. Left alone, the router drops VIA1 into the pin; the MET2
+# landing pad sticks out of it and comes too close to the macro obstruction
+# or to the pad of the neighbour pin (Innovus and Pegasus: VIA1/VIA2
+# enclosure, MET2 spacing and a MET2 short dataRd/wen at the D-Mem, which
+# also broke LVS). A MET2 blockage over the pin row forces planar MET1
+# access: the via goes outside the macro, into the halo.
+foreach m [list $imem $dmem] {
+  set xs {}; set ys {}
+  foreach loc [get_db $m .pins.location] {
+    lappend xs [lindex $loc 0]; lappend ys [lindex $loc 1]
+  }
+  set xs [lsort -real $xs]; set ys [lsort -real $ys]
+  set x0 [lindex $xs 0]; set x1 [lindex $xs end]
+  set y0 [lindex $ys 0]; set y1 [lindex $ys end]
+  if {$y1 - $y0 < 1.0} {
+    set box [list [expr {$x0 - 2.0}] [expr {$y0 - 0.3}] [expr {$x1 + 2.0}] [expr {$y1 + 0.3}]]
+  } elseif {$x1 - $x0 < 1.0} {
+    set box [list [expr {$x0 - 0.3}] [expr {$y0 - 2.0}] [expr {$x1 + 0.3}] [expr {$y1 + 2.0}]]
+  } else {
+    error "AS-pnr: pins of [get_db $m .name] are not in one row -- pin-access blockage needs a new rule"
+  }
+  createRouteBlk -box $box -layer MET2 -name pinrow_[string map {/ _} [get_db $m .name]]
+  puts "AS-pnr: MET2 blockage over the pin row of [get_db $m .name]: $box"
+}
+# Innovus derives MET2 as the lowest routing layer; without MET1 the router
+# has no planar access and wires through the blockage anyway.
+setDesignMode -bottomRoutingLayer 1
+
 # ------------------------------------------------------------------------
 # 2. Global net connections: which cell pins belong to which supply net
 # ------------------------------------------------------------------------

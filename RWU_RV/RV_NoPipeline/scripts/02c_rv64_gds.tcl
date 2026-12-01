@@ -20,8 +20,8 @@
 #
 # From $XFAB_PATHS: STREAM_MAP, GDS_FILES, GDS_UNIT, LABEL_LAYER, PAD_PIN.
 # Legacy UI (Innovus 26.10): streamOut; write_stream does not exist there.
-# VERIFY-LAB: GDS_UNIT = database units per um of the X-FAB GDS (usually
-# 1000).
+# GDS_UNIT = database units per um of the X-FAB GDS (1000, checked by the
+# DRC/LVS run in 08).
 #===============================================================================
 
 set DESIGN_TOP cc_chip_top
@@ -35,8 +35,8 @@ foreach f [concat [list $STREAM_MAP] $GDS_FILES] {
 # layout. One label per pad, at the pad centre on LABEL_LAYER: the port name
 # for signal pads (net on the PAD pin), VDD/GND/VDDO for supply pads.
 # Also written to cc_chip_top_labels.txt.
-# VERIFY-LAB: label layer in the stream map (TEXT entry), whether the
-# X-FAB LVS deck wants labels on another layer (pin/text purpose).
+# Checked with Pegasus LVS (08): the deck finds the labels on LABEL_LAYER,
+# all ports and supplies match.
 # ------------------------------------------------------------------------
 if {![info exists PAD_PIN]} { set PAD_PIN PAD }
 array set supplyOf [list $PAD_VDD VDD $PAD_GND GND $PAD_VDDO VDDO]

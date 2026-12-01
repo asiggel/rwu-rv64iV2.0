@@ -201,9 +201,14 @@ addInst -cell $CORNER_CELL -inst IOCORNER_TL -physical -place_status fixed \
 # ------------------------------------------------------------------------
 # 5. IO-ring fillers (close remaining gaps on all 4 sides)
 # ------------------------------------------------------------------------
+# No -fillAnyGap: it forces the first (widest) filler into every gap that
+# is too small for it, overlapping its neighbour -- Pegasus found 44000
+# DRC results in the ring (merged contacts, vias, gates). The pads sit on
+# the 1 um grid and the narrowest filler is 1 um wide, so the list closes
+# every gap exactly.
 set fillerCells $PAD_FILLERS
 foreach s {bottom top left right} {
-  addIoFiller -cell $fillerCells -side $s -fillAnyGap
+  addIoFiller -cell $fillerCells -side $s
 }
 
 # ------------------------------------------------------------------------
@@ -250,11 +255,10 @@ set_db route_design_detail_fix_antenna      true
 set_db route_design_antenna_diode_insertion true
 set_db route_design_antenna_cell_name       $ANTENNA_CELL
 routeDesign
-# A second repair pass on the remaining DRC violations only (Innovus 26.10,
-# 2026-11-30: 64 -> 43). What stays are mostly MET2 spacing violations at the
-# SRAM pins: the router puts the via into the 0.28 um high MET1 pin, and the
-# MET2 wire end (LEF WIREEXTENSION 0.19) then comes 0.255 um close to the
-# macro obstruction above the pins (rule 0.28 um).
+# A second repair pass on the remaining DRC violations only. The SRAM pin
+# row used to leave 25-90 violations here (via inside the 0.28 um MET1 pin,
+# MET2 pad too close to the macro obstruction); since the MET2 blockage over
+# the pin row and MET1 as routing layer (02a) the route is DRC-clean.
 ecoRoute -fix_drc
 
 # ------------------------------------------------------------------------

@@ -116,6 +116,7 @@ build_quantus/
 build_sta/
 build_lec/
 build_pv/
+build_atpg/
 xrun.history
 xrun.key
 xcelium.d/

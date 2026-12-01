@@ -113,7 +113,25 @@ if [ "$ENGINE" = "quantus" ]; then
   LOG="$BUILD_ROOT/quantus.log"
   # Quantus asks for an unlimited stack (EXTGRMP-860); the hard limit allows it
   ulimit -s unlimited 2>/dev/null
-  quantus -cmd quantus.ccl < /dev/null > "$LOG" 2>&1
+  # Quantus 26.10 sometimes never exits after the SPEF are written: a sub-job
+  # waits forever and the log repeats "QRC_UTIL-10 hanging jobs" every 5 min
+  # (2026-11-30: 10 h). Once both messages are in the log the output is
+  # complete, so the run is stopped. Its own session makes the kill reach
+  # all sub-processes; the qrc server detaches, it is found by its cwd.
+  setsid quantus -cmd quantus.ccl < /dev/null > "$LOG" 2>&1 &
+  QPID=$!
+  while kill -0 "$QPID" 2>/dev/null; do
+    if grep -q 'EXTHPY-176' "$LOG" 2>/dev/null && grep -q 'QRC_UTIL-10' "$LOG" 2>/dev/null; then
+      echo "  Quantus hangs after 'output generation completed' (QRC_UTIL-10): stopped"
+      kill -TERM -- "-$QPID" 2>/dev/null
+      for p in $(pgrep -u "$(id -u)" -x qrc); do
+        [ "$(readlink "/proc/$p/cwd" 2>/dev/null)" = "$BUILD_ROOT" ] && kill -TERM "$p" 2>/dev/null
+      done
+      break
+    fi
+    sleep 10
+  done
+  wait "$QPID" 2>/dev/null
   # With several corners Quantus 26.10 appends the temperature as well:
   # cc_chip_top_rc_max_125.spef. Tempus (03b_rv64_sta.tcl) expects
   # cc_chip_top_<corner>.spef.

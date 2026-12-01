@@ -21,7 +21,8 @@
 #      (cc_chip_top_lvs.sp, includes the cell CDL)
 #   3. ../05_rv64_pv.tcl writes the control files (drc_<n>.ctl, lvs.ctl)
 #   4. DRC: one run per deck in DRC_RULES; LVS with ERC: one run
-#   5. evaluate: DRC result count per deck, LVS CORRECT/INCORRECT, ERC
+#   5. evaluate: DRC result count per deck, LVS MATCH/MISMATCH (Pegasus) or
+#      CORRECT/INCORRECT (Calibre), ERC
 #
 # Results in build_pv/ (never in git: X-FAB rule names, paths, cells).
 #
@@ -127,7 +128,7 @@ run_pv() {   # <drc|lvs> <control file> <log>
   if [ "$TOOL" = "calibre" ]; then
     calibre -"$1" -hier -turbo "$CPUS" "$2" < /dev/null > "$3" 2>&1
   else
-    pegasus -"$1" -dp "$CPUS" "$2" < /dev/null > "$3" 2>&1
+    pegasus -"$1" -mt "$CPUS" "$2" < /dev/null > "$3" 2>&1
   fi
 }
 
@@ -139,8 +140,15 @@ if [ "$PV_MODE" != "lvs" ]; then
   for ctl in drc_*.ctl; do
     n="${ctl%.ctl}"
     echo "=== [pv] DRC $n ($TOOL)"
-    run_pv drc "$ctl" "$n.log"
-    # VERIFY-LAB: summary line of Pegasus; Calibre writes
+    run_pv drc "$ctl" "$n.log"; prc=$?
+    # An aborted Pegasus run still writes a summary with "0 results":
+    # check the exit code and the abort message first.
+    if [ $prc -ne 0 ] || grep -qE 'finished abnormally|ABNORMAL EXIT' "$n.log"; then
+      echo "    run aborted (exit $prc):"
+      grep -E '^ERROR' "$n.log" | head -3 | sed 's/^/      /'
+      RC=1; continue
+    fi
+    # Pegasus: "Total DRC Results : <n> (<n>)"; Calibre:
     # "TOTAL DRC Results Generated: <n> (<n>)"
     cnt="$(grep -iE 'TOTAL DRC Results Generated|Total.*DRC.*Result' "$n.summary" 2>/dev/null \
            | tail -1 | grep -oE '[0-9]+' | head -1)"
@@ -150,7 +158,13 @@ if [ "$PV_MODE" != "lvs" ]; then
       RC=1
     else
       echo "    $deck: $cnt DRC result(s)"
-      [ "$cnt" != "0" ] && RC=1
+      # Per rule; Pegasus caps the count per rule at 1000. Rules ending in
+      # .DFM are recommendations (manufacturability), not counted as FAIL.
+      grep -E '^RULECHECK ' "$n.summary" 2>/dev/null \
+        | awk '{c=$(NF-2)} c+0>0 {printf "      %-14s %6d%s\n", $2, c, ($2 ~ /\.DFM$/ ? "  (DFM recommendation)" : "")}' \
+        | sort -k2 -rn | head -20
+      hard="$(grep -E '^RULECHECK ' "$n.summary" 2>/dev/null | awk '$2 !~ /\.DFM$/ {s+=$(NF-2)} END {print s+0}')"
+      [ "$hard" != "0" ] && RC=1
     fi
   done
 fi
@@ -160,16 +174,29 @@ fi
 # ------------------------------------------------------------------------
 if [ "$PV_MODE" != "drc" ]; then
   echo "=== [pv] LVS + ERC ($TOOL)"
-  run_pv lvs lvs.ctl lvs.log
-  # VERIFY-LAB: Pegasus report wording; Calibre: "CORRECT" / "INCORRECT"
-  if grep -qiE 'INCORRECT|MISMATCH|NOT MATCH' lvs.report 2>/dev/null; then
-    echo "    LVS: INCORRECT (see $BUILD_ROOT/lvs.report)"
+  run_pv lvs lvs.ctl lvs.log; prc=$?
+  if [ $prc -ne 0 ] || grep -qE 'finished abnormally|ABNORMAL EXIT' lvs.log; then
+    echo "    LVS run aborted (exit $prc):"
+    grep -E '^ERROR' lvs.log | head -3 | sed 's/^/      /'
     RC=1
-  elif grep -qE 'CORRECT|MATCH' lvs.report 2>/dev/null; then
-    echo "    LVS: CORRECT"
+  fi
+  # Pegasus: "Comparison Run Result : MATCH | MISMATCH" in the log, report
+  # lvs.rep.cls (the X-FAB deck names it); Calibre: CORRECT / INCORRECT
+  if [ "$TOOL" = "pegasus" ]; then
+    res="$(grep -m1 -oE 'Comparison Run Result *: *[A-Z]+' lvs.log | awk '{print $NF}')"
+    rep="lvs.rep.cls"
   else
-    echo "    LVS: no result found (see $BUILD_ROOT/lvs.report, lvs.log)"
-    RC=1
+    res="$(grep -m1 -oE '\b(INCORRECT|CORRECT)\b' lvs.report 2>/dev/null)"
+    rep="lvs.report"
+  fi
+  case "$res" in
+    MATCH|CORRECT) echo "    LVS: $res" ;;
+    "")            echo "    LVS: no result found (see $BUILD_ROOT/$rep, lvs.log)"; RC=1 ;;
+    *)             echo "    LVS: $res (see $BUILD_ROOT/$rep)"; RC=1 ;;
+  esac
+  if [ "$TOOL" = "pegasus" ] && [ -f lvs.rep ]; then
+    mal="$(grep -c 'Malformed device' lvs.rep)"
+    [ "$mal" != "0" ] && echo "    extraction: $mal malformed device(s) in lvs.rep -- cells listed in LVS_BOX_CELLS are compared by pins only"
   fi
   erc="$(grep -iE 'TOTAL ERC Results Generated|Total.*ERC.*Result' erc.summary 2>/dev/null \
          | tail -1 | grep -oE '[0-9]+' | head -1)"
@@ -177,7 +204,7 @@ if [ "$PV_MODE" != "drc" ]; then
   [ -n "$erc" ] && [ "$erc" != "0" ] && RC=1
 fi
 
-echo "--- results: $BUILD_ROOT (*.summary, lvs.report, *.results)"
+echo "--- results: $BUILD_ROOT (*.summary, *.results, antenna.ratio, lvs.rep.cls)"
 if [ $RC -eq 0 ]; then
   echo "PASS  physical verification of $DESIGN_TOP ($PV_MODE, $TOOL)"
 else
