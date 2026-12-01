@@ -88,7 +88,7 @@
   \end{tabularx}
   \vspace{4pt}
 
-  First column = HowTo folder \cmd{xy\_Doku*}. A tool used again later
+  First column = HowTo folder \cmd{xy\_Doku*} (04, 10: \cmd{xy\_Docu*}). A tool used again later
   gets a later number; 04 runs again once the layout SDF exists.
 \end{block}
 \end{frame}
@@ -107,11 +107,13 @@
 ./scripts/innovus/innovus_post.sh -b        # 05
 ./scripts/quantus/quantus_rcx.sh            # 06
 ./scripts/sta/sta.sh -b                     # 06
-./scripts/gatesim/gatesim.sh -r -p -s       # 04, after layout
+./scripts/gatesim/gatesim.sh -r -p -s       # 04, after layout (max)
+./scripts/gatesim/gatesim.sh -r -p -s -m    # 04, after layout (min)
 ./scripts/lec/lec.sh                        # 07
 ./scripts/pv/pv.sh                          # 08
 ./scripts/power/power.sh                    # 10
 \end{lstlisting}
+  09 (ATPG) has no script yet.
   Steps 02--10 need \cmd{\$XFAB\_PATHS} and run only in the lab
   (checklist: \cmd{README\_XFAB.txt}, section 1a).
 \end{block}
