@@ -54,6 +54,8 @@ fi
 
 [ "$CLEAN" -eq 1 ] && rm -rf "$BUILD_ROOT"
 mkdir -p "$BUILD_ROOT"
+source "$SCRIPT_DIR/../common/reports.sh"
+publish_reports_on_exit xcelium "$BUILD_ROOT" regression.txt '*/xrun.log' '*/error.txt'
 
 REPORT="$BUILD_ROOT/regression.txt"
 START=$(date +%s)

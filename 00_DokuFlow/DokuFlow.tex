@@ -83,7 +83,7 @@
     07 & equivalence       & Conformal & \cmd{lec}     & RTL $\equiv$ netlists\\
     08 & DRC, LVS, ERC     & Pegasus   & \cmd{pegasus} & X-FAB rule decks\\
        &                   & (Calibre) & (\cmd{calibre}) & alternative\\
-    09 & ATPG              & Modus     & \cmd{modus}   & test patterns (prepared)\\
+    09 & ATPG              & Modus     & \cmd{modus}   & stuck-at patterns, vectors\\
     10 & power, IR drop    & Voltus    & \cmd{voltus}  & power, static drop\\
   \end{tabularx}
   \vspace{4pt}
@@ -111,9 +111,10 @@
 ./scripts/gatesim/gatesim.sh -r -p -s -m    # 04, after layout (min)
 ./scripts/lec/lec.sh                        # 07
 ./scripts/pv/pv.sh                          # 08
+./scripts/atpg/atpg.sh -s                   # 09
 ./scripts/power/power.sh                    # 10
 \end{lstlisting}
-  09 (ATPG) has no script yet.
+  Reports of every step: \cmd{syn/report\_<step>/}.
   Steps 02--10 need \cmd{\$XFAB\_PATHS} and run only in the lab
   (checklist: \cmd{README\_XFAB.txt}, section 1a).
 \end{block}

@@ -103,6 +103,8 @@ done
 [ "$CLEAN" -eq 1 ] && rm -rf "$BUILD_ROOT"
 mkdir -p "$BUILD_ROOT"
 cd "$BUILD_ROOT" || exit 2
+source "$SCRIPT_DIR/../common/reports.sh"
+publish_reports_on_exit pv "$BUILD_ROOT" '*.summary' '*.log' lvs.rep lvs.rep.cls antenna.ratio
 rm -f ./*.ctl ./*.results ./*.summary ./*.report ./*.log
 
 # ------------------------------------------------------------------------

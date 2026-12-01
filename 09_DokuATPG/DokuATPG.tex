@@ -78,18 +78,22 @@
 \section{Overview}
 \renewcommand{\astitle}{Overview}
 
-\renewcommand{\assubtitle}{Status: Prepared, Not Yet Run}
+
+\renewcommand{\assubtitle}{Status (2026-12-01)}
 \begin{frame}
 \frametitle{\astitle}
 \begin{block}{\assubtitle}
   \begin{itemize}
-    \item This HowTo describes the \emph{planned} ATPG step. Script names,
-      commands and options are taken from the Modus 26.10 documentation,
-      not from a real run
-    \item Everything marked \textbf{VERIFY-LAB} must be checked on the
-      first run in the lab
-    \item After the first run this slide goes away, the results replace
-      the plans (as in 06--08)
+    \item First real run with Modus 26.10 on the final layout
+      (reset synchronizers, RST-01)
+    \item Chain traced TDI $\rightarrow$ TDO: 3838 bits, as Genus and the
+      gate-level test \cmd{scan}
+    \item 822 stuck-at patterns, coverage (ATCov) 90.1\,\% in the
+      testmode, 86.1\,\% of all faults of the chip
+    \item Vectors simulated on the netlist: 0 miscompares
+      (3.16 million compares), zero delay and with the scan SDF (max and min)
+    \item Run: \cmd{./scripts/atpg/atpg.sh -s}, about 2\,min ATPG +
+      10\,min simulation
   \end{itemize}
 \end{block}
 \end{frame}
@@ -158,8 +162,8 @@
   \begin{itemize}
     \item ATPG runs on the \emph{final} netlist
       (\cmd{cc\_chip\_top\_routed.v}): Innovus reordered the chain
-    \item Tool: Cadence \textbf{Modus} (successor of Encounter Test),
-      in \cmd{/eda/cadence/2026-27} -- licence: VERIFY-LAB
+    \item Tool: Cadence \textbf{Modus} 26.10 (successor of Encounter
+      Test), in \cmd{/eda/cadence/2026-27}
   \end{itemize}
 \end{block}
 \end{frame}
@@ -196,15 +200,17 @@
 \begin{lstlisting}[style=sh]
 TRST, TMS=1 x5         -> Test-Logic-Reset   (IR = IDCODE)
 load IR 0x81           -> SCANTEST           (core clock = TCK)
-Select-DR, Capture-DR
-Shift-DR x 3837        -> load pattern n, unload response n-1
-Exit1-DR (last bit)
-Update-DR, Select-DR, Capture-DR
-                       -> one capture clock: response n
-Shift-DR ...           -> next pattern
+Select-DR, Capture-DR  -> test generation state
+-- per pattern --
+TCK in Capture-DR      -> core clock: capture response n-1,
+                          TMS=0: TAP moves to Shift-DR
+Shift-DR x 3837        -> unload response n-1, load pattern n
+TMS=1, TCK (last bit)  -> Exit1-DR
+Update-DR, Select-DR, Capture-DR (no core clock on these edges)
 \end{lstlisting}
   \begin{itemize}
-    \item ATPG must know this protocol: the TAP is the scan interface
+    \item ATPG must know this protocol: the TAP is the scan interface.
+      The capture clock is the TCK edge in Capture-DR
     \item Test-Logic-Reset resets the IR -- the patterns must \emph{not}
       pass through it, or \cmd{SCANTEST} is lost
     \item Exactly the sequence \cmd{run\_scan} in \cmd{tb\_gls\_chip.sv}
@@ -213,161 +219,242 @@ Shift-DR ...           -> next pattern
 \end{block}
 \end{frame}
 
-\renewcommand{\assubtitle}{How Modus Handles a TAP: TAP Scan}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% Modus
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Modus Setup}
+\renewcommand{\astitle}{Modus Setup}
+
+\renewcommand{\assubtitle}{1149.1 Testmode: Scan Only Through the TAP}
+\begin{frame}[fragile]
+\frametitle{\astitle}
+\begin{block}{\assubtitle}
+\begin{lstlisting}[style=sh]
+scan type = 1149.1
+     instruction = 10000001       # SCANTEST
+     tap_tg_state = capture_dr    # state of the capture clock
+     boundary = no  in = pi  out = po ;
+test_types static logic signatures no ;
+faults static ;
+\end{lstlisting}
+  \begin{itemize}
+    \item \cmd{scripts/atpg/FULLSCAN\_TAP} (testmode definition)
+    \item Modus loads the IR itself, traces the chain between TDI and TDO
+      and builds the scan protocol from TMS/TCK only
+    \item \cmd{tap\_tg\_state}: the TAP state in which ATPG applies the
+      capture. Ours is \textbf{Capture-DR}: the core clock is TCK gated
+      in Capture-DR and Shift-DR, and the TCK edge in Capture-DR is
+      the capture (shift enable = 0)
+  \end{itemize}
+\end{block}
+\end{frame}
+
+\renewcommand{\assubtitle}{Pins}
+\begin{frame}[fragile]
+\frametitle{\astitle}
+\begin{block}{\assubtitle}
+\begin{lstlisting}[style=sh]
+assign pin=tck_i  test_function= TCK;
+assign pin=tms_i  test_function= TMS;
+assign pin=tdi_i  test_function= TDI;
+assign pin=tdo_o  test_function= TDO;
+assign pin=trst_i test_function= TRST;
+assign pin=clk_i  test_function= -TI;   # held at 0
+assign pin=rst_i  test_function= +TI;   # held at 1
+\end{lstlisting}
+  \begin{itemize}
+    \item \cmd{scripts/atpg/atpg.assign}, only our own pin names
+    \item \cmd{rst\_i} = 1: in \cmd{SCANTEST} the core reset is masked
+      (RST-01), \cmd{rst\_i} only resets the synchronizers and the CGU
+      dividers -- they stay at a known value instead of X
+    \item All other pins (GPIO, UART): normal inputs/outputs, Modus drives
+      and measures them in the capture cycle
+  \end{itemize}
+\end{block}
+\end{frame}
+
+\renewcommand{\assubtitle}{Pitfall 1: Pad Supplies}
 \begin{frame}
 \frametitle{\astitle}
 \begin{block}{\assubtitle}
   \begin{itemize}
-    \item Modus has an \emph{1149.1 testmode}: pins with the test
-      functions \cmd{TCK}, \cmd{TMS}, \cmd{TDI}, \cmd{TDO}, \cmd{TRST}; scan
-      done ``exclusively through the TAP port''
-    \item \cmd{TAP\_TG\_STATE}: the TAP state in which the capture clock
-      is applied. Default \cmd{TEST\_LOGIC\_RESET} -- for us wrong (IR
-      reset). Candidates: \cmd{CAPTURE\_DR}, \cmd{RUN\_TEST\_IDLE}
-      (VERIFY-LAB)
-    \item Custom scan sequences (\cmd{scanprecond}, \cmd{scansequence},
-      \cmd{scanlastbit}, \cmd{scanexit}): load IR \cmd{0x81}, go to
-      Shift-DR, shift, back. Modus documents exactly this example
-      (Testmodes guide, \emph{Custom Scan Sequence Example 2 -- 1149.1})
-    \item Alternative if the TAP testmode does not work: Genus
-      \cmd{write\_dft\_atpg} writes a template (netlist, pin assignment,
-      \cmd{runmodus.atpg.tcl}, Xcelium run files) -- it does not know our
-      TAP, the sequences must be added by hand
+    \item The routed netlist does not connect the supply pins of the pad
+      cells. Modus ties open inputs to X (\cmd{TLM-119}), the pad models
+      check their supplies and give X -- no pin would work
+    \item Gate-level simulation solved it with a \cmd{bind} file
+      (\cmd{pad\_supply.sv}); Modus reads no \cmd{bind}
+    \item \cmd{atpg.sh} writes a copy \cmd{cc\_chip\_top\_atpg.v} and adds
+      \cmd{.<supply>(1'b1/1'b0)} to every pad instance. Cell and pin
+      names come from \cmd{\$XFAB\_PATHS}, nothing X-FAB in the repository
+  \end{itemize}
+\end{block}
+\end{frame}
+
+\renewcommand{\assubtitle}{Pitfall 2: Capture-DR Needs Own Test Sequences}
+\begin{frame}
+\frametitle{\astitle}
+\begin{block}{\assubtitle}
+  \begin{itemize}
+    \item Automatic sequences: 97.9\,\%, but \cmd{TTC-043 [Severe]}:
+      the tests must not be used on the tester
+    \item They pulse TCK several times between load and unload; after the
+      first pulse the TAP has left Capture-DR and the chip would shift
+    \item \cmd{tap\_capture.seq}: exactly one TCK pulse (load, inputs,
+      measure, TCK, unload), \cmd{-testsequence tap\_capture}
+    \item 90.1\,\% instead of 97.9\,\%: the difference were multi-cycle
+      tests our protocol cannot apply
+  \end{itemize}
+\end{block}
+\end{frame}
+
+\renewcommand{\assubtitle}{Why Not Pause-DR or Run-Test/Idle?}
+\begin{frame}
+\frametitle{\astitle}
+\begin{block}{\assubtitle}
+  \begin{itemize}
+    \item Tried \cmd{tap\_tg\_state = pause\_dr}: Modus' scan
+      preconditioning then reloads the IR before every load and passes
+      Capture-DR $\rightarrow$ Shift-DR -- in our design that edge clocks
+      the core: all 3838 measure points overwritten (\cmd{TTM-362})
+    \item In every state the way into Shift-DR leads through Capture-DR,
+      and that edge is a core clock. The hardware \emph{is} a Capture-DR
+      design (as \cmd{run\_scan} in the GLS test bench)
+    \item For Capture-DR Modus preconditions the scan by forcing the TAP
+      flip-flops to Shift-DR in its own simulation. \cmd{write\_vectors}
+      drops this force; on the chip the capture pulse with TMS = 0 has
+      already moved the TAP to Shift-DR. The vector simulation proves it
   \end{itemize}
 \end{block}
 \end{frame}
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-% Modus flow
+% Running it
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-\section{Modus Flow}
-\renewcommand{\astitle}{Modus Flow}
+\section{Running It}
+\renewcommand{\astitle}{Running It}
 
-\renewcommand{\assubtitle}{Steps}
+\renewcommand{\assubtitle}{Commands}
+\begin{frame}[fragile]
+\frametitle{\astitle}
+\begin{block}{\assubtitle}
+\begin{lstlisting}[style=sh]
+cd RWU_RV/RV_NoPipeline
+./scripts/atpg/atpg.sh            # ATPG + vectors (about 2 min)
+./scripts/atpg/atpg.sh -s         # + simulation, zero delay (10 min)
+./scripts/atpg/atpg.sh -o -s -d   # only simulation, scan SDF max
+./scripts/atpg/atpg.sh -o -s -d -m  #                 scan SDF min
+\end{lstlisting}
+\begin{lstlisting}[style=sh]
+scripts/06_rv64_atpg.tcl     # Modus steps
+scripts/atpg/atpg.sh         # wrapper: netlist, run, evaluation
+scripts/atpg/atpg.assign     # test function pins
+scripts/atpg/FULLSCAN_TAP    # testmode definition
+scripts/atpg/tap_capture.seq # the capture sequence
+build_atpg/                  # gitignored; reports: syn/report_atpg/
+\end{lstlisting}
+\end{block}
+\end{frame}
+
+\renewcommand{\assubtitle}{Modus Steps}
 \begin{frame}
 \frametitle{\astitle}
 \begin{block}{\assubtitle}
   \footnotesize
   \begin{tabularx}{\linewidth}{@{}lY@{}}
     \textbf{command} & \textbf{what}\\\hline
-    \cmd{build\_model}            & read netlist + cell models
-                                    (\cmd{VLOG\_MODELS})\\
-    \cmd{build\_testmode}         & pin assignment, mode definition,
-                                    TAP sequences $\rightarrow$ testmode
-                                    \cmd{FULLSCAN}\\
-    \cmd{verify\_test\_structures}& chain traced? clocks controllable?
-                                    TSV messages\\
-    \cmd{build\_faultmodel}       & list of stuck-at faults\\
-    \cmd{create\_scanchain\_tests}& chain test: does every bit shift?\\
-    \cmd{create\_logic\_tests}    & stuck-at patterns\\
-    \cmd{commit\_tests}           & keep the result\\
-    \cmd{report\_fault\_statistics}& coverage\\
-    \cmd{write\_vectors}          & Verilog test bench / tester format\\
+    \cmd{build\_model}             & netlist + cell models (\cmd{VLOG\_MODELS})\\
+    \cmd{build\_testmode}          & \cmd{FULLSCAN\_TAP}, scan protocol via TAP\\
+    \cmd{verify\_test\_structures} & chain traced (\cmd{TSV-378}), X sources\\
+    \cmd{build\_faultmodel}        & 158\,265 stuck-at faults\\
+    \cmd{create\_logic\_tests}     & patterns with \cmd{tap\_capture} only\\
+    \cmd{commit\_tests}            & keep them\\
+    \cmd{report\_fault\_statistics}& coverage, per block (3 levels)\\
+    \cmd{write\_vectors}           & Verilog test bench, STIL; TCK 10\,MHz\\
   \end{tabularx}
   \vspace{4pt}
   \begin{itemize}
-    \item One Modus session in batch (Tcl), like Genus and Innovus
+    \item No chain test (\cmd{create\_scanchain\_tests}): Modus deselects it
+      for Capture-DR (\cmd{TTC-044}). The chain is checked by
+      \cmd{verify\_test\_structures}, the GLS test \cmd{scan} and every
+      unload of the vector simulation
   \end{itemize}
 \end{block}
 \end{frame}
 
-\renewcommand{\assubtitle}{Planned Scripts}
+\renewcommand{\assubtitle}{Output}
 \begin{frame}[fragile]
 \frametitle{\astitle}
 \begin{block}{\assubtitle}
-\begin{lstlisting}[style=sh]
-scripts/06_rv64_atpg.tcl      # Modus steps above
-scripts/atpg/atpg.sh          # wrapper: inputs, run, summary
-scripts/atpg/tap_scan.seq     # TAP sequences (no X-FAB data)
-build_atpg/                   # gitignored: netlist copy, pin
-                              # assignment, Modus DB, vectors
+\begin{lstlisting}[style=out]
+=== [atpg] 1/3 netlist cc_chip_top_atpg.v (pad supplies tied)
+    pad cell types tied: <in> <in_st> <out> <bidir>
+=== [atpg] 2/3 Modus in .../build_atpg (log: modus.out, mdl/testresults/logs/)
+=== [atpg] 3/3 result
+    scan chain TDI -> TDO: 3838 bit(s)
+    stuck-at tests:        822
+    coverage (ATCov):      testmode 90.08 %, global 86.09 %
+=== [atpg] simulation (zero) in .../build_atpg/sim_zero
+    compares: 3157206, miscompares: 0, timing check violations: 0
+PASS  ATPG of cc_chip_top
+--- 26 report file(s) copied to .../syn/report_atpg
 \end{lstlisting}
-\begin{lstlisting}[style=sh]
-cd RWU_RV/RV_NoPipeline
-./scripts/atpg/atpg.sh            # stuck-at, final netlist
-./scripts/atpg/atpg.sh -s         # + simulate the vectors (Xcelium)
-\end{lstlisting}
-  \begin{itemize}
-    \item Pin assignment and sequences only name our own pins
-      (\cmd{tck\_i}, \cmd{tms\_i}, \cmd{tdi\_i}, \cmd{tdo\_o}, \cmd{trst\_i},
-      \cmd{rst\_i}, \cmd{clk\_i}) -- they can go into the repository
-    \item Cell models from \cmd{\$XFAB\_PATHS} (\cmd{VLOG\_MODELS}), as in 04
-  \end{itemize}
-\end{block}
-\end{frame}
-
-\renewcommand{\assubtitle}{Pin Assignment (Draft)}
-\begin{frame}[fragile]
-\frametitle{\astitle}
-\begin{block}{\assubtitle}
-\begin{lstlisting}[style=sh]
-assign pin=tck_i   test_function= TCK;
-assign pin=tms_i   test_function= TMS;
-assign pin=tdi_i   test_function= TDI;
-assign pin=tdo_o   test_function= TDO;
-assign pin=trst_i  test_function= TRST;
-assign pin=rst_i   test_function= +TI;   # reset inactive (VERIFY-LAB: level)
-assign pin=clk_i   test_function= -TI;   # CGU not scanned
-\end{lstlisting}
-  \begin{itemize}
-    \item \cmd{TI} = test inhibit: held during the whole test
-    \item TRST is active low in our TAP; Modus assumes 1 = inactive -- fits
-    \item \cmd{rst\_i}: Genus held it with \cmd{rst\_off -active low};
-      check the pad polarity in the netlist (VERIFY-LAB)
-    \item All other pins (GPIO, UART, \dots): no test function, Modus
-      drives/measures them as normal PIs/POs
-  \end{itemize}
 \end{block}
 \end{frame}
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-% Expected problems
+% Results
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-\section{Expected Problems}
-\renewcommand{\astitle}{Expected Problems}
+\section{Results}
+\renewcommand{\astitle}{Results}
 
-\renewcommand{\assubtitle}{Coverage Losses We Know Already}
+\renewcommand{\assubtitle}{Coverage}
 \begin{frame}
 \frametitle{\astitle}
 \begin{block}{\assubtitle}
   \footnotesize
-  \begin{tabularx}{\linewidth}{@{}lY@{}}
-    \textbf{where} & \textbf{why}\\\hline
-    SRAM macros   & no ATPG model (XIP, Verilog model only): black box,
-                    outputs X. Logic feeding the SRAM is unobservable,
-                    logic after it uncontrollable (shadow logic)\\
-    TAP, boundary scan & not scanned (\cmd{dft\_dont\_scan}); partly tested
-                    through the protocol itself\\
-    CGU dividers  & on \cmd{clk\_i}, not scanned\\
-    clock mux/gate & held in test mode: their test-mode inputs are
-                    untestable\\
-    regfile x0    & removed by Genus anyway (07)\\
+  \begin{tabularx}{\linewidth}{@{}lrrY@{}}
+    & \textbf{faults} & \textbf{tested} & \\\hline
+    testmode (active logic) & 151\,272 & 136\,080 & ATCov 90.08\,\%\\
+    whole chip              & 158\,265 & 136\,080 & ATCov 86.09\,\%\\
+    possibly tested (X)     &          &     491 & \\
+    redundant               &          &     202 & untestable by design\\
   \end{tabularx}
   \vspace{4pt}
   \begin{itemize}
-    \item The SRAMs themselves need a memory test (MBIST or a functional
-      march test via JTAG I-Mem load) -- outside ATPG
-    \item Coverage is reported as \emph{total} and \emph{ATPG-testable}
-      (without untestable faults): quote both
+    \item ATCov = tested / (faults $-$ redundant)
+    \item ``Global'' includes the logic that is inactive in
+      \cmd{SCANTEST}: 12\,\% of the chip (CGU dividers on \cmd{clk\_i},
+      parts of the TAP)
+    \item Usual target for stuck-at: $\geq$ 95\,\% -- not reached yet,
+      see next slide
   \end{itemize}
 \end{block}
 \end{frame}
 
-\renewcommand{\assubtitle}{Things That Can Stop the Testmode}
+\renewcommand{\assubtitle}{Where the Coverage Is Lost}
 \begin{frame}
 \frametitle{\astitle}
 \begin{block}{\assubtitle}
+  \footnotesize
+  \begin{tabularx}{\linewidth}{@{}lrrY@{}}
+    \textbf{block} & \textbf{ATCov} & \textbf{untested} & \textbf{why}\\\hline
+    CPU            & 92.3\,\% & 8669 & instruction from the I-Mem, load
+                                       data from the D-Mem: SRAM outputs
+                                       are X (shadow logic)\\
+    JTAG (TAP)     & 28\,\%   &  294 & not scanned, held in SCANTEST\\
+    D-Mem/I-Mem logic & 0\,\% & ~400 & feeds only the SRAM inputs:
+                                       unobservable\\
+    CGU            & 88\,\%   &  200 & dividers on \cmd{clk\_i}\\
+    UART, GPIO, ICU & 89--97\,\% & 300 & \\
+  \end{tabularx}
+  \vspace{4pt}
   \begin{itemize}
-    \item TSV messages in \cmd{verify\_test\_structures}: chain not traced
-      from TDI to TDO -- usually the TAP state or IR value during shift is
-      wrong in the sequences
-    \item The clock gate: Modus must see that the core clock is TCK only
-      in Capture-DR/Shift-DR. The enable is registered on the falling TCK
-      edge (\cmd{tap\_fsm.sv})
-    \item X sources: SRAM outputs, undriven inputs. X reaching a scan
-      flip-flop masks the response -- Modus reports it
-    \item \cmd{SCANTEST} has to survive between patterns: no TRST, no
-      Test-Logic-Reset after the init sequence
+    \item The SRAMs are black boxes for Modus (Verilog model only). An
+      ATPG memory model (\cmd{build\_memory\_model}) would let the
+      patterns write and read through the SRAMs: the largest gain
+    \item The SRAMs themselves need a memory test (MBIST or a march test
+      through the JTAG I-Mem load) -- outside ATPG
   \end{itemize}
 \end{block}
 \end{frame}
@@ -377,11 +464,9 @@ assign pin=clk_i   test_function= -TI;   # CGU not scanned
 \frametitle{\astitle}
 \begin{block}{\assubtitle}
   \begin{itemize}
-    \item One pattern $\approx$ 3838 shift + about 6 TAP clocks
-      $\approx$ 3850 TCK cycles
-    \item At 10\,MHz TCK: 0.385\,ms per pattern
-    \item 1000 patterns (a typical stuck-at set for a few thousand
-      flip-flops; VERIFY-LAB) $\approx$ 0.4\,s on the tester
+    \item 3.17 million TCK cycles for 822 patterns (about 3850 per
+      pattern: 3838 shift + TAP navigation)
+    \item At 10\,MHz TCK: \textbf{0.32\,s} on the tester
     \item One long chain through one pin is slow but fine at this size;
       compression or more chains are not needed
   \end{itemize}
@@ -398,16 +483,40 @@ assign pin=clk_i   test_function= -TI;   # CGU not scanned
 \begin{frame}
 \frametitle{\astitle}
 \begin{block}{\assubtitle}
+  \footnotesize
+  \begin{tabularx}{\linewidth}{@{}lrrY@{}}
+    \textbf{run} & \textbf{compares} & \textbf{miscompares} & \textbf{remark}\\\hline
+    zero delay  & 3\,157\,206 & 0 & \cmd{atpg.sh -s}\\
+    SDF max     & 3\,157\,206 & 0 & \cmd{-o -s -d}, 1 timing check at start\\
+    SDF min     & 3\,157\,206 & 0 & \cmd{-o -s -d -m}, 58 at start\\
+  \end{tabularx}
+  \vspace{4pt}
   \begin{itemize}
-    \item \cmd{write\_vectors -language verilog}: a test bench that
-      applies the patterns to the pins and compares TDO
-    \item Simulate it with Xcelium on the final netlist, zero delay and
-      with the Tempus SDF (as \cmd{gatesim.sh -p -s})
-    \item 0 miscompares = patterns and silicon model agree. Miscompares
-      in the SDF run only: timing in the scan path (hold on the chain,
-      capture timing) -- compare with the scan modes in STA (06)
-    \item The tester format (WGL, STIL) is chosen with the test house:
-      VERIFY-LAB
+    \item Modus writes a Verilog test bench (\cmd{VER.*.mainsim.v}) and
+      the pattern data; Xcelium runs them on the ATPG netlist with the
+      cell models
+    \item The test bench applies the pins only: no force, no internal
+      access -- exactly what the tester will do
+    \item With SDF: the Tempus scan SDF (\cmd{cc\_chip\_top\_sta\_scan.sdf}).
+      All timing-check violations lie in the first 110\,ns, before the
+      TAP initialization (inputs still X) -- as in the GLS min run (04)
+  \end{itemize}
+\end{block}
+\end{frame}
+
+\renewcommand{\assubtitle}{Pitfall 3: Vector Timing}
+\begin{frame}
+\frametitle{\astitle}
+\begin{block}{\assubtitle}
+  \begin{itemize}
+    \item Default timing of the dummy tester rule: TCK high for only
+      8\,ns. With SDF the last chain bit (shifted by the gated core clock,
+      several ns of clock tree) reached the TDO flip-flop of the TAP
+      together with the \emph{falling} TCK edge: 183\,000 hold violations
+    \item Now the STA assumption: 10\,MHz, TMS/TDI at 0\,ns, TDO strobe at
+      40\,ns, TCK rises at 50\,ns, falls at 95\,ns
+      (\cmd{write\_vectors -scanperiod -scanpioffsetlist tck\_i=50 \dots})
+    \item The tester must use the same timing (or a slower TCK)
   \end{itemize}
 \end{block}
 \end{frame}
@@ -418,20 +527,19 @@ assign pin=clk_i   test_function= -TI;   # CGU not scanned
 \section{Open Points}
 \renewcommand{\astitle}{Open Points}
 
-\renewcommand{\assubtitle}{VERIFY-LAB}
+\renewcommand{\assubtitle}{Open and Ideas}
 \begin{frame}
 \frametitle{\astitle}
 \begin{block}{\assubtitle}
   \begin{itemize}
-    \item Modus licence; \cmd{modus -h} and batch start
-    \item Can \cmd{build\_model} read the X-FAB Verilog cell models (UDPs,
-      timing checks), or does it need special ATPG models?
-    \item \cmd{TAP\_TG\_STATE} and the custom sequences for our TAP;
-      chain traced in \cmd{verify\_test\_structures}
-    \item SRAMs: black box or a simple ATPG model
-    \item Polarity of \cmd{rst\_i} at the pad, state of \cmd{clk\_i}
-    \item Coverage, pattern count, run time
-    \item Vector simulation 0 miscompares, zero delay and SDF
+    \item Coverage to $\geq$ 95\,\%: ATPG model of the SRAMs, or test
+      points / a bypass around the SRAMs in \cmd{SCANTEST}
+    \item Tester format (STIL is written, WGL possible) and timing with the
+      test house
+    \item Transition (at-speed) faults: our capture runs at TCK speed, not
+      at the core clock -- only slow transitions are tested
+    \item Scan chain reorder in Innovus changes the chain order: rerun ATPG
+      after every new layout
   \end{itemize}
 \end{block}
 \end{frame}
@@ -441,10 +549,10 @@ assign pin=clk_i   test_function= -TI;   # CGU not scanned
 \frametitle{\astitle}
 \begin{block}{\assubtitle}
   \begin{itemize}
-    \item The netlist, the Modus database and the vectors contain X-FAB
-      cell names: \cmd{build\_atpg/} goes into \cmd{.gitignore}
-    \item The repository holds only the scripts, the pin assignment and
-      the TAP sequences (our own pins)
+    \item Netlist, Modus database, vectors and logs contain X-FAB cell
+      names: \cmd{build\_atpg/} and \cmd{syn/} are in \cmd{.gitignore}
+    \item The repository holds only the scripts, the pin assignment, the
+      testmode definition and the capture sequence (our own pins)
   \end{itemize}
 \end{block}
 \end{frame}

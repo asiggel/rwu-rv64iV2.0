@@ -89,6 +89,8 @@ done
 [ "$CLEAN" -eq 1 ] && rm -rf "$BUILD_ROOT"
 mkdir -p "$BUILD_ROOT"
 cd "$BUILD_ROOT" || exit 2
+source "$SCRIPT_DIR/../common/reports.sh"
+publish_reports_on_exit sta "$BUILD_ROOT" 'sta_*.rpt' sta_summary.txt sta.log
 # -overwrite below: otherwise Tempus writes sta.log1, sta.log2 ... and the
 # evaluation would read the log of an earlier run.
 rm -f sta_*.rpt sta_summary.txt ./*.sdf sta.log* sta.cmd*

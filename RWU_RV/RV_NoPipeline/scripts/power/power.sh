@@ -86,6 +86,9 @@ done
 [ "$CLEAN" -eq 1 ] && rm -rf "$BUILD_ROOT"
 mkdir -p "$BUILD_ROOT"
 cd "$BUILD_ROOT" || exit 2
+source "$SCRIPT_DIR/../common/reports.sh"
+publish_reports_on_exit power "$BUILD_ROOT" power.log power/power.rpt 'rail/*/results' \
+  'rail/*/Reports/*.rpt' 'rail/*/Reports/*/*.disconnected_inst.asc' 'pads_*.pp'
 rm -rf power rail pgv_tech
 
 # ------------------------------------------------------------------------

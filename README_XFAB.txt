@@ -260,6 +260,20 @@ Schritt 10: DRC, LVS, ERC (Abschnitt 3f, 08_DokuPV)
   Ports/Supplies: fehlen die Pad-Labels oder liegen sie auf dem falschen
   Layer (cc_chip_top_labels.txt, LABEL_LAYER)?
 
+Schritt 11: ATPG (Abschnitt 3g, 09_DokuATPG)
+  Braucht die geroutete Netzliste (Schritt 5), fuer -d auch das Scan-SDF
+  aus der STA.
+
+      ./scripts/atpg/atpg.sh -s        (ATPG + Vektorsimulation)
+  Pruefen: Kette 3838 Bit, kein TTC-043, ATCov, 0 Miscompares.
+
+Reports
+  Jedes Wrapper-Skript kopiert beim Beenden (auch nach FAIL) seine
+  wichtigen Reports und Logs nach RWU_RV/RV_NoPipeline/syn/report_<step>/
+  (xcelium, genus, innovus_pnr, innovus_post, gatesim_<art>, quantus, sta,
+  lec, pv, power, atpg); der Ordner wird vorher geleert. syn/ ist in
+  .gitignore (X-FAB-Namen). Helfer: scripts/common/reports.sh.
+
 Mit Claude im Labor
   Claude kann die Schritte ausfuehren und die Logs/Reports auswerten. Dazu
   Claude auf diesen Abschnitt hinweisen ("README_XFAB.txt, Abschnitt 1a").
@@ -269,7 +283,7 @@ Mit Claude im Labor
   Auszuege hoechstens in ein temporaeres Verzeichnis ausserhalb des
   Repositorys. Vor einem Commit "git status" pruefen: build_genus/,
   build_innovus/, build_quantus/, build_sta/, build_lec/, build_pv/,
-  build_gatesim/, build_xcelium/, build_atpg/ und build_power/ sind gesperrt
+  build_gatesim/, build_xcelium/, build_atpg/, build_power/ und syn/ sind gesperrt
   (.gitignore), Netzliste, SPEF und SDF
   enthalten X-FAB-Zellnamen.
 
@@ -568,18 +582,33 @@ Aus RWU_RV/RV_NoPipeline, nach dem Post-Route-Schritt bis zur Stufe gds:
 
 
 --------------------------------------------------------------------------------
-3g. ATPG (Modus) -- vorbereitet, noch nicht gelaufen
+3g. ATPG (Modus) -- gelaufen 01.12.2026
 --------------------------------------------------------------------------------
 
-  Ausfuehrliche Anleitung: 09_DokuATPG/DokuATPG.pdf (Plan, VERIFY-LAB)
+  Ausfuehrliche Anleitung: 09_DokuATPG/DokuATPG.pdf
 
-  - Stuck-at-Muster fuer den Fertigungstest mit Cadence Modus 26.10
-    (/eda/cadence/2026-27, Lizenz pruefen).
-  - Die Scan-Kette (3838 FFs) ist nur ueber JTAG SCANTEST erreichbar:
-    Modus-1149.1-Testmode mit TAP_TG_STATE ungleich Test-Logic-Reset (der
-    setzt das IR zurueck) und eigenen Scan-Sequenzen.
-  - Geplant: scripts/06_rv64_atpg.tcl, scripts/atpg/atpg.sh, build_atpg/
-    (in .gitignore).
+    ./scripts/atpg/atpg.sh -s          # ATPG + Vektorsimulation (ca. 12 min)
+    ./scripts/atpg/atpg.sh -o -s -d    # nur Simulation, Scan-SDF max
+    ./scripts/atpg/atpg.sh -o -s -d -m # nur Simulation, Scan-SDF min
+
+  - Stuck-at-Muster mit Cadence Modus 26.10, Testmode FULLSCAN_TAP:
+    1149.1, Instruktion SCANTEST (0x81), TAP_TG_STATE = Capture-DR (der
+    Core-Takt ist TCK, gegated in Capture-DR/Shift-DR).
+  - Eingaben in scripts/atpg/ (nur eigene Pinnamen): atpg.assign,
+    FULLSCAN_TAP, tap_capture.seq (eigene Testsequenz mit genau einem
+    TCK-Puls; die automatischen Sequenzen geben TTC-043 [Severe]).
+  - atpg.sh schreibt eine Netzlisten-Kopie cc_chip_top_atpg.v, in der die
+    Versorgungspins der Pad-Zellen auf 1/0 gelegt sind (Modus liest kein
+    bind; Zell-/Pinnamen aus $XFAB_PATHS).
+  - Ergebnis: Kette TDI -> TDO 3838 Bit, 822 Muster, ATCov 90,08 %
+    (Testmode) / 86,09 % (ganzer Chip). Verluste v. a. an den SRAMs
+    (Black Box fuer Modus), am TAP und an den CGU-Teilern.
+  - Vektoren (Verilog, STIL) mit 10 MHz TCK; Simulation auf der Netzliste:
+    0 Abweichungen bei 3,16 Mio. Vergleichen, ohne Verzoegerung und mit
+    Scan-SDF max/min (Timing-Check-Meldungen nur in den ersten 110 ns, vor
+    der TAP-Initialisierung).
+  - Ergebnisse in build_atpg/, Reports in syn/report_atpg/ (beide nicht
+    in git).
 
 
 --------------------------------------------------------------------------------
@@ -949,7 +978,7 @@ Erledigt:
   (innovus_post.sh, 05_DokuINNOVUSPost) vorbereitet; im Labor offen
   Nachtrag 30.11./01.12.2026: P&R mit Power-Grid, Post-Route, Quantus,
   Tempus, LEC, Post-Route-GLS und DRC/LVS/ERC im Labor gelaufen
-  (Abschnitte 3a-3f); ATPG vorbereitet (3g); Leistung/IR-Drop mit Voltus
+  (Abschnitte 3a-3f); ATPG gelaufen (3g, 90,1 %); Leistung/IR-Drop mit Voltus
   gelaufen (3h, 01.12.2026)
   JTAG     jtag_rst_o aus tap_fsm kombinatorisch -> Glitch setzte in der
            Gate-Level-Simulation das IR zurueck; jetzt registriert
@@ -992,7 +1021,8 @@ Offen:
            in der Spec (Abschnitte "Pad Ring", "Power Concept").
   EM-Grenzen fuer Voltus, IR-Drop dynamisch und mit Simulations-
   aktivitaet (Abschnitt 3h),
-  Scan-Reorder in Innovus, ATPG (Abschnitt 3g), SRAM-BIST,
+  Scan-Reorder in Innovus, ATPG-Abdeckung >= 95 % (SRAM-Modell,
+  Abschnitt 3g), SRAM-BIST,
   ChipPeriphery-Deck und Dichte-/Fill-Regeln (Abschnitt 3f),
   LVS_BOX_CELLS-Zellen mit PVS oder X-FAB-Support klaeren,
   Calibre-Pfad (keine Lizenz im Labor)

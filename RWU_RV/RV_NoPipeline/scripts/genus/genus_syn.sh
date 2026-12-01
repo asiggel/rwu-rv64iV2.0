@@ -79,6 +79,8 @@ fi
 [ "$CLEAN" -eq 1 ] && rm -rf "$BUILD_ROOT"
 mkdir -p "$BUILD_ROOT"
 cd "$BUILD_ROOT" || exit 2
+source "$SCRIPT_DIR/../common/reports.sh"
+publish_reports_on_exit genus "$BUILD_ROOT" '*.rpt' elab.log syn.log
 
 # Genus messages start with "Error   :" in column 0.
 genus_errors() { grep -E '^Error *:' "$1" 2>/dev/null | head -10; }

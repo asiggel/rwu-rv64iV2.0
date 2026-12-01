@@ -137,6 +137,16 @@ fi
 
 [ "$CLEAN" -eq 1 ] && rm -rf "$BUILD_ROOT"
 mkdir -p "$BUILD_ROOT"
+source "$SCRIPT_DIR/../common/reports.sh"
+# One report directory per kind of run: rtl, netlist[_sdf], postroute[_max|_min]
+if [ "$RTL" -eq 1 ]; then GS_KIND=rtl
+elif [ "$POSTROUTE" -eq 1 ]; then
+  GS_KIND=postroute
+  [ "$SDF" -eq 1 ] && { [ "$MTM" = "MINIMUM" ] && GS_KIND=postroute_min || GS_KIND=postroute_max; }
+else
+  GS_KIND=netlist; [ "$SDF" -eq 1 ] && GS_KIND=netlist_sdf
+fi
+publish_reports_on_exit "gatesim_$GS_KIND" "$BUILD_ROOT" regression.txt '*/run.log' '*/error.txt' '*/sdf.log'
 
 # ------------------------------------------------------------------------
 # Regression: this script once per test, batch

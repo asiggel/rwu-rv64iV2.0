@@ -1,0 +1,17 @@
+# atpg.assign -- Modus test function pins of cc_chip_top (only own pin names)
+#
+# The scan chain is reached only through the TAP (JTAG instruction SCANTEST),
+# so the five TAP pins are the only scan pins.
+#   TRST    active low in our TAP; Modus holds it at 1 (inactive) after the
+#           mode initialization
+#   clk_i   -TI: held at 0; the CGU dividers run on clk_i and are not scanned
+#   rst_i   +TI: held at 1. In SCANTEST sc01_mode masks the core reset, so
+#           rst_i only resets the synchronizers and the CGU dividers: they
+#           stay in a known state instead of X
+assign pin=tck_i  test_function= TCK;
+assign pin=tms_i  test_function= TMS;
+assign pin=tdi_i  test_function= TDI;
+assign pin=tdo_o  test_function= TDO;
+assign pin=trst_i test_function= TRST;
+assign pin=clk_i  test_function= -TI;
+assign pin=rst_i  test_function= +TI;

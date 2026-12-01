@@ -136,6 +136,12 @@ fi
 [ "$CLEAN" -eq 1 ] && rm -rf "$BUILD_ROOT"
 mkdir -p "$BUILD_ROOT"
 cd "$BUILD_ROOT" || exit 2
+source "$SCRIPT_DIR/../common/reports.sh"
+publish_reports_on_exit innovus_pnr "$BUILD_ROOT" \
+  "${DESIGN_TOP}_fp_*.rpt" "${DESIGN_TOP}_placed_*.rpt" "${DESIGN_TOP}_cts_*.rpt" \
+  "${DESIGN_TOP}_route_*.rpt" "${DESIGN_TOP}_drc.rpt" "${DESIGN_TOP}_antenna.rpt" \
+  "${DESIGN_TOP}_connectivity.rpt" "${DESIGN_TOP}_pg_connectivity.rpt" \
+  "${DESIGN_TOP}.conn.rpt" run.log
 # 02_rv64_floorplan_pnr.tcl reads innovus/cc_chip_top.db from the run directory
 ln -sfn "$GENUS_ROOT/innovus" innovus
 

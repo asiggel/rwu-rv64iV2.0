@@ -1,0 +1,16 @@
+# FULLSCAN_TAP -- Modus testmode definition: stuck-at ATPG through the TAP
+#
+# instruction  SCANTEST (BSDL: 10000001) connects the chain TDI -> TDO
+# tap_tg_state Capture-DR: our core clock in SCANTEST is TCK gated in
+#              Capture-DR and Shift-DR, so the capture is the TCK edge in
+#              Capture-DR. Modus supports this state only with user test
+#              sequences (tap_capture.seq).
+Tester_Description_Rule = dummy_1149.tdr ;
+scan type = 1149.1
+     instruction = 10000001
+     tap_tg_state = capture_dr
+     boundary = no
+     in = pi
+     out = po ;
+test_types static logic signatures no ;
+faults static ;

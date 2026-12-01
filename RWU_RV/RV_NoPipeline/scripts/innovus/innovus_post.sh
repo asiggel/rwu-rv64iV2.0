@@ -124,6 +124,11 @@ if [ ! -e "$BUILD_ROOT/${DESIGN_TOP}_routed.db" ]; then
   exit 2
 fi
 cd "$BUILD_ROOT" || exit 2
+source "$SCRIPT_DIR/../common/reports.sh"
+publish_reports_on_exit innovus_post "$BUILD_ROOT" \
+  "${DESIGN_TOP}_post_*.rpt" "${DESIGN_TOP}_final_*.rpt" "${DESIGN_TOP}_drc.rpt" \
+  "${DESIGN_TOP}_antenna.rpt" "${DESIGN_TOP}_density.rpt" "${DESIGN_TOP}.metalfill.rpt" \
+  "${DESIGN_TOP}_gds.rpt" "${DESIGN_TOP}_labels.txt" 'timing_pre/*' 'timing_post/*' run_post.log
 
 # Results of this step are stale now; the P&R checkpoints stay
 rm -rf "${DESIGN_TOP}"_{postopt,final}.db timing_pre timing_post \

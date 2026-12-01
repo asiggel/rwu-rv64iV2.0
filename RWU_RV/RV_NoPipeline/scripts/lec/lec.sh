@@ -108,6 +108,8 @@ esac
 
 [ "$CLEAN" -eq 1 ] && rm -rf "$BUILD_ROOT"
 mkdir -p "$BUILD_ROOT"
+source "$SCRIPT_DIR/../common/reports.sh"
+publish_reports_on_exit lec "$BUILD_ROOT" 'lec_*.rpt' 'lec_*.log' 'lec_*_stdout.txt'
 
 # Last main compare table in a log: "<class> <total>" for Equivalent,
 # Non-equivalent, Abort. Conformal 26.10 prints after it a second, small
