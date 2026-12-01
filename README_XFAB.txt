@@ -269,7 +269,8 @@ Mit Claude im Labor
   Auszuege hoechstens in ein temporaeres Verzeichnis ausserhalb des
   Repositorys. Vor einem Commit "git status" pruefen: build_genus/,
   build_innovus/, build_quantus/, build_sta/, build_lec/, build_pv/,
-  build_gatesim/, build_xcelium/ und build_atpg/ sind gesperrt (.gitignore), Netzliste, SPEF und SDF
+  build_gatesim/, build_xcelium/, build_atpg/ und build_power/ sind gesperrt
+  (.gitignore), Netzliste, SPEF und SDF
   enthalten X-FAB-Zellnamen.
 
 
@@ -579,6 +580,32 @@ Aus RWU_RV/RV_NoPipeline, nach dem Post-Route-Schritt bis zur Stufe gds:
     setzt das IR zurueck) und eigenen Scan-Sequenzen.
   - Geplant: scripts/06_rv64_atpg.tcl, scripts/atpg/atpg.sh, build_atpg/
     (in .gitignore).
+
+
+--------------------------------------------------------------------------------
+3h. Leistung und IR-Drop (Voltus)
+--------------------------------------------------------------------------------
+
+Aus RWU_RV/RV_NoPipeline, nach Quantus (Abschnitt 3d):
+
+    ./scripts/power/power.sh [-v av_typ|av_fast|av_slow] [-a 0.2] [-g]
+                                        -> build_power/
+
+  Ausfuehrliche Anleitung: 10_DocuPowerVDrop/DocuPowerVDrop.pdf
+
+  - 07_rv64_power.tcl (Voltus Stylus): Netzliste, DEF mit Power-Grid,
+    SPEF der Corner; Power-Grid-Bibliothek "techonly" (Zellen = ihre
+    LEF-Supply-Pins); statische Leistung mit Default-Aktivitaet 0,2;
+    statische Rail-Analyse von VDD und GND.
+  - Spannungsquellen: Ende der IOWIREs von sroute in den Supply-Pads
+    (PAD_VDD, PAD_GND), aus der DEF gelesen. Mit -format padcell sass die
+    Quelle auf dem Bondpad, das ganze Netz hing in der Luft.
+  - Keine neuen $XFAB_PATHS-Eintraege.
+  - Gelaufen (01.12.2026): typ 2,64 mW (VDD 1,80 mW, VDDO 0,83 mW),
+    Drop VDD 1,3 mV, GND 0,45 mV; fast/Aktivitaet 0,5: 4,78 mW, 2,2 mV.
+    Grenze 90 mV (5 %). Abgehaengt gemeldet werden nur Padring-Zellen
+    (Schienen durch Aneinanderstossen, im Tech-Modell nicht verbunden).
+    EM nicht geprueft: das QRC-File hat keine EM-Regeln (VOLTUS_RAIL-1241).
 
 
 --------------------------------------------------------------------------------
@@ -922,7 +949,8 @@ Erledigt:
   (innovus_post.sh, 05_DokuINNOVUSPost) vorbereitet; im Labor offen
   Nachtrag 30.11./01.12.2026: P&R mit Power-Grid, Post-Route, Quantus,
   Tempus, LEC, Post-Route-GLS und DRC/LVS/ERC im Labor gelaufen
-  (Abschnitte 3a-3f); ATPG vorbereitet (3g)
+  (Abschnitte 3a-3f); ATPG vorbereitet (3g); Leistung/IR-Drop mit Voltus
+  gelaufen (3h, 01.12.2026)
   JTAG     jtag_rst_o aus tap_fsm kombinatorisch -> Glitch setzte in der
            Gate-Level-Simulation das IR zurueck; jetzt registriert
   DFT      Scan-Kette erreichte TDO nicht (Genus entfernte die Hookup-
@@ -962,6 +990,8 @@ Offen:
            Board auf Mini-Platine; Pinplan mit Bondpad-Koordinaten und
            Powerkonzept (Strombudget, DC-Abfall, Power-up, Platinenregeln)
            in der Spec (Abschnitte "Pad Ring", "Power Concept").
+  EM-Grenzen fuer Voltus, IR-Drop dynamisch und mit Simulations-
+  aktivitaet (Abschnitt 3h),
   Scan-Reorder in Innovus, ATPG (Abschnitt 3g), SRAM-BIST,
   ChipPeriphery-Deck und Dichte-/Fill-Regeln (Abschnitt 3f),
   LVS_BOX_CELLS-Zellen mit PVS oder X-FAB-Support klaeren,

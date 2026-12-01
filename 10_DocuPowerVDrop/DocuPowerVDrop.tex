@@ -1,0 +1,424 @@
+\documentclass{beamer}
+
+\mode<presentation>
+\title{SoC1\&2: Power and IR Drop with Voltus}
+\author[AS]{Andreas Siggelkow \newline \texttt{andreas.siggelkow@rwu.de}}
+\date[2026]{\today}
+\subtitle{RWU}
+\institute{Elektrotechnik und Informatik}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% Logo
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\pgfdeclareimage[height=1cm]{hslogo}{./hs}
+\logo{\pgfuseimage{hslogo}}
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% Macros
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{textcomp}
+\definecolor{links}{HTML}{2A1B81}
+\hypersetup{colorlinks,linkcolor=,urlcolor=links}
+\usepackage{graphicx}
+\usepackage{ragged2e, tabularx}
+\newcolumntype{Y}{>{\RaggedRight\arraybackslash}X}
+\usetheme{Singapore}
+\usecolortheme{seahorse}
+\usefonttheme[onlylarge]{structuresmallcapsserif}
+\usefonttheme[onlysmall]{structurebold}
+\setbeamertemplate{footline}[frame number]
+\usepackage{listings}
+\newcommand{\astitle}{nix}
+\newcommand{\assubtitle}{nix}
+\newcommand{\asfolie}[3]{\begin{frame}\frametitle{#1}\begin{block}{#2}{#3}\end{block}\end{frame}}
+
+% Commands and tool output are set with listings: dashes, $, _, \ and quotes
+% appear exactly as they have to be typed.
+\definecolor{lstbg}{HTML}{F2F2F7}
+\definecolor{lstcomment}{HTML}{5A5A8A}
+\lstset{
+  basicstyle=\ttfamily\scriptsize,
+  columns=fullflexible,
+  keepspaces=true,
+  upquote=true,
+  breaklines=true,
+  breakatwhitespace=false,
+  backgroundcolor=\color{lstbg},
+  frame=none,
+  xleftmargin=2pt,
+  xrightmargin=2pt,
+  aboveskip=4pt,
+  belowskip=4pt,
+  showstringspaces=false
+}
+\lstdefinestyle{sh}{
+  morecomment=[l]{\#},
+  commentstyle=\color{lstcomment}\itshape
+}
+\lstdefinestyle{out}{basicstyle=\ttfamily\tiny}
+\newcommand{\cmd}[1]{\texttt{#1}}
+
+
+\begin{document}
+\setcounter{tocdepth}{1}
+
+\begin{frame}
+  \titlepage
+\end{frame}
+
+\begin{frame}
+  \frametitle{Outline}
+  \tableofcontents
+\end{frame}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% Overview
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Overview}
+\renewcommand{\astitle}{Overview}
+
+\renewcommand{\assubtitle}{Why Power and IR Drop?}
+\begin{frame}
+\frametitle{\astitle}
+\begin{block}{\assubtitle}
+  \begin{itemize}
+    \item \textbf{Power}: how much current does the chip draw from the
+      board? Needed for the regulator, the supply pads and the bond wires
+      (spec, \emph{Power Concept})
+    \item \textbf{IR drop}: the current flows from the supply pads through
+      the ring, the stripes and the rails to every cell. Each piece of
+      metal has a resistance: the cells far from the pads see less than
+      1.8\,V on VDD and more than 0\,V on GND
+    \item Too much drop makes cells slower than in the timing libraries
+      (STA, 06, assumes the corner voltage) -- in the worst case a setup
+      violation on silicon that no report showed
+    \item \textbf{EM} (electromigration): too much current density in a
+      narrow wire moves metal atoms; the wire opens after months
+    \item Tool: Cadence \textbf{Voltus} (\cmd{voltus -stylus}), same
+      database commands as Innovus and Tempus
+  \end{itemize}
+\end{block}
+\end{frame}
+
+\renewcommand{\assubtitle}{Where in the Flow?}
+\begin{frame}
+\frametitle{\astitle}
+\begin{block}{\assubtitle}
+  \footnotesize
+  \begin{tabularx}{\linewidth}{@{}lY@{}}
+    \textbf{step} & \textbf{what it gives Voltus}\\\hline
+    03 Innovus   & power grid: core ring, stripes, rails, macro rings
+                   (\cmd{02a\_rv64\_power.tcl})\\
+    05 Innovus   & final layout: \cmd{cc\_chip\_top\_routed.v/.def}\\
+    06 Quantus   & SPEF: signal net capacitances for the switching power\\
+    \textbf{10 Voltus} & power per net, IR drop map, EM\\
+  \end{tabularx}
+  \vspace{4pt}
+  \begin{itemize}
+    \item Runs after 06 on the same layout as STA and PV
+    \item Static analysis: \emph{average} currents. Dynamic analysis
+      (peak currents in one clock edge, vector based) is a later step
+  \end{itemize}
+\end{block}
+\end{frame}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% How to run
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Running It}
+\renewcommand{\astitle}{Running It}
+
+\renewcommand{\assubtitle}{Commands}
+\begin{frame}[fragile]
+\frametitle{\astitle}
+\begin{block}{\assubtitle}
+\begin{lstlisting}[style=sh]
+cd RWU_RV/RV_NoPipeline
+./scripts/quantus/quantus_rcx.sh        # 06, SPEF + routed .v/.def
+./scripts/power/power.sh                # typ corner, activity 0.2
+./scripts/power/power.sh -v av_fast     # highest current (fast, -40 C)
+./scripts/power/power.sh -a 0.5         # more toggling (stress)
+./scripts/power/power.sh -g             # Voltus GUI stays open
+\end{lstlisting}
+\begin{lstlisting}[style=sh]
+scripts/07_rv64_power.tcl     # Voltus steps (Stylus)
+scripts/power/power.sh        # wrapper: inputs, run, evaluation
+build_power/                  # gitignored: reports, maps, DB
+\end{lstlisting}
+  \begin{itemize}
+    \item About 2--3\,min per run
+    \item Inputs from \cmd{\$XFAB\_PATHS}: LEF, Liberty, QRC file,
+      supply pin names (\cmd{PG\_PINS\_*}), supply pad cells
+      (\cmd{PAD\_VDD}, \cmd{PAD\_GND}) -- nothing new to add
+  \end{itemize}
+\end{block}
+\end{frame}
+
+\renewcommand{\assubtitle}{What the Script Does}
+\begin{frame}
+\frametitle{\astitle}
+\begin{block}{\assubtitle}
+  \footnotesize
+  \begin{tabularx}{\linewidth}{@{}lY@{}}
+    \textbf{step} & \textbf{commands}\\\hline
+    design        & \cmd{read\_mmmc}, \cmd{read\_physical}, \cmd{read\_netlist},
+                    \cmd{init\_design}, \cmd{read\_def}, \cmd{read\_spef};
+                    only the power view active (\cmd{set\_analysis\_view})\\
+    supply nets   & \cmd{set\_pg\_nets}: VDD 1.8\,V, GND 0\,V (no CPF/UPF)\\
+    grid library  & \cmd{set\_pg\_library\_mode -cell\_type techonly},
+                    \cmd{write\_pg\_library}: each cell = its LEF power pins\\
+    power         & \cmd{set\_default\_switching\_activity},
+                    \cmd{report\_power}; writes the current files
+                    \cmd{static\_<net>.ptiavg}\\
+    rails         & \cmd{set\_rail\_analysis\_config -method static
+                    -accuracy xd}, \cmd{set\_power\_data},
+                    \cmd{set\_power\_pads}, \cmd{report\_rail -type net}\\
+  \end{tabularx}
+  \vspace{4pt}
+  \begin{itemize}
+    \item \cmd{xd} = LEF-based views (fast); \cmd{hd} needs GDS-based
+      views of every cell -- not needed for a 1\,mA core
+  \end{itemize}
+\end{block}
+\end{frame}
+
+\renewcommand{\assubtitle}{Output}
+\begin{frame}[fragile]
+\frametitle{\astitle}
+\begin{block}{\assubtitle}
+\begin{lstlisting}[style=out]
+=== [power] Voltus: view av_typ (rc_typ), activity 0.2, in .../build_power
+=== [power] result
+  total power: 2.63654933 mW (power/power.rpt)
+    Total Internal Power:        1.83573300    69.6264%
+    Total Switching Power:       0.79851718    30.2864%
+    Total Leakage Power:         0.00229915     0.0872%
+  VDD: worst static drop 1.29 mV (limit 90 mV)
+  VDD: 228 disconnected instance(s), 0 outside the pad ring
+  GND: worst static drop 0.45 mV (limit 90 mV)
+  GND: 226 disconnected instance(s), 0 outside the pad ring
+  EM: not checked -- no EM rules in the QRC tech file (VOLTUS_RAIL-1241)
+PASS  power / IR drop of cc_chip_top (av_typ)
+\end{lstlisting}
+  \begin{itemize}
+    \item PASS = drop below 5\,\% of VDD (90\,mV) on both nets and no
+      open in the core grid
+  \end{itemize}
+\end{block}
+\end{frame}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% Power
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Power}
+\renewcommand{\astitle}{Power}
+
+\renewcommand{\assubtitle}{Static Power: Activity Instead of Simulation}
+\begin{frame}
+\frametitle{\astitle}
+\begin{block}{\assubtitle}
+  \begin{itemize}
+    \item Power of a cell = internal (Liberty tables, per toggle) +
+      switching (charging the net capacitance from the SPEF) + leakage
+    \item Without simulation data Voltus needs a toggle rate: default
+      0.2 on inputs and flip-flop outputs, propagated through the logic;
+      clocks toggle at their SDC frequency
+    \item This overestimates parts of the chip: \cmd{tck\_i} toggles at
+      10\,MHz in the report, on the board it stands still while the CPU
+      runs
+    \item Better later: a VCD/TCF from a gate-level simulation (04) of a
+      real program -- \cmd{read\_activity\_file}
+  \end{itemize}
+\end{block}
+\end{frame}
+
+\renewcommand{\assubtitle}{Result (2026-12-01)}
+\begin{frame}
+\frametitle{\astitle}
+\begin{block}{\assubtitle}
+  \footnotesize
+  \begin{tabularx}{\linewidth}{@{}lrrY@{}}
+    \textbf{group} & \textbf{mW} & \textbf{\%} & \textbf{remark}\\\hline
+    IO (pads)        & 0.98 & 37 & mostly VDDO 3.3\,V\\
+    sequential       & 0.75 & 29 & 3800 flip-flops\\
+    clock network    & 0.34 & 13 & clock tree buffers\\
+    SRAM macros      & 0.37 & 14 & \\
+    combinational    & 0.21 &  8 & \\\hline
+    \textbf{total}   & \textbf{2.64} & & VDD 1.80\,mW, VDDO 0.83\,mW\\
+  \end{tabularx}
+  \vspace{4pt}
+  \begin{tabularx}{\linewidth}{@{}lrrrY@{}}
+    \textbf{run} & \textbf{mW} & \textbf{VDD drop} & \textbf{GND} & \\\hline
+    av\_typ, 0.2      & 2.64 & 1.29\,mV & 0.45\,mV & typical\\
+    av\_fast, 0.2     & 3.33 & 1.59\,mV & 0.54\,mV & fast cells, -40\,°C\\
+    av\_fast, 0.5     & 4.78 & 2.20\,mV & 0.67\,mV & stress\\
+  \end{tabularx}
+  \begin{itemize}
+    \item Fits the spec's estimate (Genus: about 5\,mW): VDD current
+      about 1\,mA against $2 \times 37$\,mA for the two VDD pads
+    \item \cmd{clk\_i} (100\,MHz into the CGU dividers) is the largest
+      single clock: 0.58\,mW
+  \end{itemize}
+\end{block}
+\end{frame}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% IR drop
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{IR Drop}
+\renewcommand{\astitle}{IR Drop}
+
+\renewcommand{\assubtitle}{Voltage Sources: Where the Pads Feed the Grid}
+\begin{frame}
+\frametitle{\astitle}
+\begin{block}{\assubtitle}
+  \begin{itemize}
+    \item The rail analysis needs ideal voltage sources: one per point
+      where the supply enters the grid
+    \item First try: \cmd{set\_power\_pads -format padcell} with the
+      supply pad cell. Voltus put the source on the \emph{bond pad}; in
+      the tech view it is not connected to the pad's core-side pin
+      $\rightarrow$ the whole grid floating (68\,861 nodes), drop
+      ``1.8\,V''
+    \item Now: \cmd{sroute} connects each supply pad to the core ring with
+      an \cmd{IOWIRE} (DEF \cmd{SPECIALNETS}). The script reads the DEF,
+      takes the wire end inside a VDD (GND) supply pad and writes
+      \cmd{pads\_VDD.pp} (\cmd{-format xy}): 2 sources on VDD, 4 on GND
+    \item No X-FAB name in the script: the pad cell comes from
+      \cmd{PAD\_VDD}/\cmd{PAD\_GND}, the layer from the DEF
+  \end{itemize}
+\end{block}
+\end{frame}
+
+\renewcommand{\assubtitle}{Reading the Rail Results}
+\begin{frame}
+\frametitle{\astitle}
+\begin{block}{\assubtitle}
+  \begin{itemize}
+    \item \cmd{rail/<net>\_25C\_avg\_1/results}: node voltages
+      (``IR Drop'' is the \emph{voltage}): VDD drop = 1.8\,V $-$ minimum,
+      GND bounce = maximum
+    \item \cmd{Reports/<net>.main.html}, \cmd{.pg\_integrity.rpt}: summary,
+      weak connections
+    \item \cmd{ir\_linear.gif}, \cmd{ir\_limit.gif}: drop map over the
+      die; better in the GUI (\cmd{-g}, Power \& Rail $\rightarrow$
+      Results)
+    \item \cmd{<net>.disconnected\_inst.asc}: instances without a path
+      to a source
+  \end{itemize}
+\end{block}
+\end{frame}
+
+\renewcommand{\assubtitle}{Disconnected Instances: the Pad Ring}
+\begin{frame}
+\frametitle{\astitle}
+\begin{block}{\assubtitle}
+  \begin{itemize}
+    \item 228 (VDD) and 226 (GND) instances are reported
+      \emph{physically disconnected}: IO fillers, corners, signal pads and
+      the other supply pads -- only pad ring cells
+    \item Their supply rails connect by abutment (pins on the cell edges);
+      the tech views do not turn that into a connection
+    \item Not a problem for the core: every standard cell and both SRAMs
+      are connected. The pad ring rails are part of the IO library
+      (current rules in the spec, \emph{Power Concept})
+    \item \cmd{power.sh} fails if any instance \emph{outside} the pad ring
+      is disconnected: that would be a real open (a row without a rail
+      connection, a macro without ring)
+  \end{itemize}
+\end{block}
+\end{frame}
+
+\renewcommand{\assubtitle}{Why so Small?}
+\begin{frame}
+\frametitle{\astitle}
+\begin{block}{\assubtitle}
+  \begin{itemize}
+    \item Core current about 1\,mA, the grid is made for much more:
+      core ring, stripes on the top metal every 200\,µm, every SRAM
+      with its own ring
+    \item 1.3\,mV of 1.8\,V = 0.07\,\%. Usual sign-off limit for the
+      static drop: 5\,\% (90\,mV); the rest is left for dynamic drop
+      and the board
+    \item The grid would carry a core clock 10 times faster without a
+      change. The power concept of the spec (DC budget: board, bond
+      wire, pad metal) is the larger part
+  \end{itemize}
+\end{block}
+\end{frame}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% EM
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Electromigration}
+\renewcommand{\astitle}{Electromigration}
+
+\renewcommand{\assubtitle}{EM: Not Checked Yet}
+\begin{frame}
+\frametitle{\astitle}
+\begin{block}{\assubtitle}
+  \begin{itemize}
+    \item Voltus takes the current limits per layer and width from the
+      QRC tech file (\cmd{-process\_techgen\_em\_rules true}) -- the X-FAB
+      file has none: \cmd{VOLTUS\_RAIL-1241 No EM rules found}
+    \item Options: an EM model file (\cmd{-em\_models}) written from the
+      X-FAB design rules (current density per metal), or a check by hand
+    \item By hand: 1\,mA through the narrowest supply path, a standard
+      cell rail, is far below the limits of any metal in the process
+      (mA per µm of width) -- not critical for this design
+    \item Signal EM (clock nets, \cmd{max\_transition}) is not part of
+      this step
+  \end{itemize}
+\end{block}
+\end{frame}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% Open points
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Open Points}
+\renewcommand{\astitle}{Open Points}
+
+\renewcommand{\assubtitle}{Open and Ideas}
+\begin{frame}
+\frametitle{\astitle}
+\begin{block}{\assubtitle}
+  \begin{itemize}
+    \item EM limits: \cmd{-em\_models} file from the X-FAB rules
+    \item Activity from simulation (VCD/TCF of a program on the gate-level
+      netlist) instead of 0.2
+    \item Dynamic IR drop (\cmd{-method dynamic}): the current peak at a
+      \cmd{clk\_core} edge, all 3800 flip-flops at once
+    \item Warnings \cmd{Cell \dots\ has no power pin defined in LEF/PGV}
+      for a few standard cell types: all instances matched, check whether
+      their power is counted
+    \item VDDO (3.3\,V) is not analysed: it only exists inside the pad
+      ring
+  \end{itemize}
+\end{block}
+\end{frame}
+
+\renewcommand{\assubtitle}{X-FAB NDA}
+\begin{frame}
+\frametitle{\astitle}
+\begin{block}{\assubtitle}
+  \begin{itemize}
+    \item Reports, maps, the power-grid library and the log (it echoes
+      \cmd{\$XFAB\_PATHS}) contain X-FAB names: \cmd{build\_power/} is in
+      \cmd{.gitignore}
+    \item The repository holds only the two scripts
+  \end{itemize}
+\end{block}
+\end{frame}
+
+\section{Q\&A}
+\renewcommand{\astitle}{Q\&A}
+\begin{frame}
+\frametitle{\astitle}
+\vfill
+\centering
+\begin{Huge}\textcolor{red}{Questions?}\end{Huge}
+\vfill
+\end{frame}
+
+\end{document}

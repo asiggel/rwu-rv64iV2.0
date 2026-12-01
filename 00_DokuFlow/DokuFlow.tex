@@ -84,6 +84,7 @@
     08 & DRC, LVS, ERC     & Pegasus   & \cmd{pegasus} & X-FAB rule decks\\
        &                   & (Calibre) & (\cmd{calibre}) & alternative\\
     09 & ATPG              & Modus     & \cmd{modus}   & test patterns (prepared)\\
+    10 & power, IR drop    & Voltus    & \cmd{voltus}  & power, static drop\\
   \end{tabularx}
   \vspace{4pt}
 
@@ -109,8 +110,9 @@
 ./scripts/gatesim/gatesim.sh -r -p -s       # 04, after layout
 ./scripts/lec/lec.sh                        # 07
 ./scripts/pv/pv.sh                          # 08
+./scripts/power/power.sh                    # 10
 \end{lstlisting}
-  Steps 02--08 need \cmd{\$XFAB\_PATHS} and run only in the lab
+  Steps 02--10 need \cmd{\$XFAB\_PATHS} and run only in the lab
   (checklist: \cmd{README\_XFAB.txt}, section 1a).
 \end{block}
 \end{frame}

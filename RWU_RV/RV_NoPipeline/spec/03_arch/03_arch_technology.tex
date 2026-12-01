@@ -327,6 +327,13 @@ lead frame. Worst case, all 54\,mA through one ground pad, gives
 about 22\,mV; with the current shared by four ground pads it is below
 10\,mV. The ring itself adds about 0.03\,$\Omega$ per pad cell on
 \texttt{VDDO}/\texttt{GND}. The DC budget is met with a wide margin.
+On chip, Voltus confirms this for the final layout (2026-12-01, static
+analysis, default toggle rate 0.2): 2.6\,mW in total (1.8\,mW on
+\texttt{VDD}, 0.8\,mW on \texttt{VDDO}), 3.3\,mW in the fast corner and
+4.8\,mW with toggle rate 0.5. The worst static drop of the core grid from
+the supply pads to a cell is 1.3\,mV on \texttt{VDD} and 0.5\,mV on
+\texttt{GND} (2.2\,mV in the stress case), against the usual sign-off
+limit of 5\,\% (90\,mV).
 Simultaneous switching: at most eleven 4\,mA outputs share two VDDO/GND
 pairs; outputs that switch more than 10\,ns apart do not add up.
 
