@@ -199,8 +199,10 @@ which are kept away from the GPIO outputs.
 The coordinates are the centres of the bond pad openings
 (53\,\textmu m $\times$ 66\,\textmu m, 35\,\textmu m from the die edge) in
 the layout coordinate system: origin in the lower left die corner, die
-2600\,\textmu m $\times$ 2600\,\textmu m, without the seal ring that X-FAB
-adds. Pad pitch 268\,\textmu m on the bottom and left side,
+2600\,\textmu m $\times$ 2600\,\textmu m, without the seal ring. The
+tape-out GDS (\texttt{scripts/08\_rv64\_tapeout.tcl}) places the seal ring
+cell of the PDK around this die, so the chip grows by the ring width on
+each side. Pad pitch 268\,\textmu m on the bottom and left side,
 306\,\textmu m on the right and top side.
 VERIFY-LAB: compare with the placed pads after the first Innovus run
 (pad orientation on the right and left side).

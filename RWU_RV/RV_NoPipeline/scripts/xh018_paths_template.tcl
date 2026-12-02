@@ -93,6 +93,19 @@ set GDS_UNIT   1000                           ;# database units per um
 set LABEL_LAYER <top_metal>                   ;# pad labels for LVS (02c)
 set PAD_PIN     PAD                           ;# bond pin of the IO cells
 
+# Tape-out GDS (08_rv64_tapeout.tcl, scripts/tapeout/tapeout.sh): seal ring
+# cell of the PDK, placed around the 2600 um die, and the name of the new
+# top cell. SEALRING_ORIGIN = where the origin of the seal ring cell goes in
+# die coordinates (um); the ring must lie outside the die.
+set SEALRING_GDS    <sealring.gds>
+set SEALRING_CELL   <sealring_cell>
+set SEALRING_ORIGIN [list <x> <y>]            ;# e.g. minus the ring width
+# Optional (defaults in 08_rv64_tapeout.tcl):
+# set TAPEOUT_TOP    cc_chip_top_tapeout      ;# top cell name X-FAB gets
+# set LOGO_TEXT      [list "RWU" "RV64I" "2026"]  ;# A-Z 0-9 - . space
+# set LOGO_PIXEL     4.0                      ;# um, >= top metal min width/space
+# set LOGO_GDS_LAYER [list <layer> <datatype>] ;# default: NET line of PG_LAYER_V in STREAM_MAP
+
 # Physical verification (05_rv64_pv.tcl, scripts/pv/pv.sh): rule decks of
 # the PDK for ONE tool, their #DEFINE switches (metal stack, options), the
 # CDL netlists of the cells for LVS

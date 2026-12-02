@@ -19,8 +19,10 @@
 # the cells. Calibre (SVRF) needs SPICE: pv.sh converts the netlist with
 # v2lvs into cc_chip_top_lvs.sp, which includes the cell CDL.
 #
-# Usage: tclsh 05_rv64_pv.tcl <pegasus|calibre> <gds> <lvs_source>
-#        (lvs_source: cc_chip_top_lvs.v for Pegasus, the .sp for Calibre)
+# Usage: tclsh 05_rv64_pv.tcl <pegasus|calibre> <gds> <lvs_source> [<top>]
+#        (lvs_source: cc_chip_top_lvs.v for Pegasus, the .sp for Calibre;
+#        top: top cell of the layout, default cc_chip_top -- the tape-out
+#        GDS of 08_rv64_tapeout.tcl has its own top cell around it)
 #
 # From $XFAB_PATHS: DRC_RULES, LVS_RULES, PV_SWITCHES, CDL_FILES, LEF_FILES,
 # STREAM_MAP, optional LVS_BOX_CELLS.
@@ -32,11 +34,12 @@
 
 set DESIGN_TOP cc_chip_top
 
-if {$argc != 3} {
-  puts stderr "usage: tclsh 05_rv64_pv.tcl <pegasus|calibre> <gds> <lvs_source>"
+if {$argc != 3 && $argc != 4} {
+  puts stderr "usage: tclsh 05_rv64_pv.tcl <pegasus|calibre> <gds> <lvs_source> \[<top>\]"
   exit 2
 }
-lassign $argv TOOL GDS SRC
+lassign $argv TOOL GDS SRC LAYOUT_TOP
+if {$LAYOUT_TOP eq ""} { set LAYOUT_TOP $DESIGN_TOP }
 set GDS [file normalize $GDS]
 set SRC [file normalize $SRC]
 if {$TOOL ni {pegasus calibre}} {
@@ -202,7 +205,7 @@ foreach deck $DRC_RULES {
   header $fd
   if {$TOOL eq "calibre"} {
     puts $fd "LAYOUT PATH \"$GDS\""
-    puts $fd "LAYOUT PRIMARY \"$DESIGN_TOP\""
+    puts $fd "LAYOUT PRIMARY \"$LAYOUT_TOP\""
     puts $fd "LAYOUT SYSTEM GDSII"
     puts $fd "DRC RESULTS DATABASE \"drc_$n.results\" ASCII"
     puts $fd "DRC SUMMARY REPORT \"drc_$n.summary\" REPLACE HIER"
@@ -215,7 +218,7 @@ foreach deck $DRC_RULES {
     } else {
       puts $fd "layout_path \"$GDS\" gdsii;"
     }
-    puts $fd "layout_primary \"$DESIGN_TOP\";"
+    puts $fd "layout_primary \"$LAYOUT_TOP\";"
     puts $fd "results_db -drc \"drc_$n.results\" -ascii;"
     puts $fd "report_summary -drc \"drc_$n.summary\" -replace;"
     xip_empty $fd
@@ -278,7 +281,7 @@ set fd [open lvs.ctl w]
 header $fd
 if {$TOOL eq "calibre"} {
   puts $fd "LAYOUT PATH \"$GDS\""
-  puts $fd "LAYOUT PRIMARY \"$DESIGN_TOP\""
+  puts $fd "LAYOUT PRIMARY \"$LAYOUT_TOP\""
   puts $fd "LAYOUT SYSTEM GDSII"
   puts $fd "SOURCE PATH \"$SRC\""
   puts $fd "SOURCE PRIMARY \"$DESIGN_TOP\""
@@ -298,7 +301,7 @@ if {$TOOL eq "calibre"} {
   } else {
     puts $fd "layout_path \"$GDS\" gdsii;"
   }
-  puts $fd "layout_primary \"$DESIGN_TOP\";"
+  puts $fd "layout_primary \"$LAYOUT_TOP\";"
   foreach c $CDL_FILES { puts $fd "schematic_path \"[file normalize $c]\" cdl;" }
   puts $fd "schematic_path \"$SRC\" verilog;"
   puts $fd "schematic_primary \"$DESIGN_TOP\";"

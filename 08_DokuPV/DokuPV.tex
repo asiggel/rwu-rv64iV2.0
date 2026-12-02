@@ -537,6 +537,93 @@ FAIL  physical verification of cc_chip_top (all, pegasus)
 \end{frame}
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% Tape-out
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Tape-out}
+\renewcommand{\astitle}{Tape-out}
+
+\renewcommand{\assubtitle}{The Tape-out GDS}
+\begin{frame}
+\frametitle{\astitle}
+\begin{block}{\assubtitle}
+  \footnotesize
+  \cmd{08\_rv64\_tapeout.tcl} (tclsh) builds a new top cell around the
+  layout of Innovus:\\[3pt]
+  \begin{tabularx}{\linewidth}{@{}lY@{}}
+    \cmd{cc\_chip\_top} at (0,0) & the 2600\,\textmu m die: pad ring, core,
+                                   pad labels (\cmd{02c})\\[2pt]
+    seal ring                    & cell of the PDK (\cmd{SEALRING\_CELL}) at
+                                   \cmd{SEALRING\_ORIGIN}, \emph{outside}
+                                   the die: the chip grows by the ring width\\[2pt]
+    logo                         & \cmd{LOGO\_TEXT} (default
+                                   \cmd{RWU / RV64I / 2026}) as pixel font on
+                                   the top metal\\
+  \end{tabularx}
+  \vspace{4pt}
+  \begin{itemize}
+    \item Checks: the ring encloses the die, same GDS units in both
+      files, no cell name twice with different content, logo fits its box
+    \item Square glyphs: no two pixels touch only at a corner (DRC);
+      \cmd{LOGO\_PIXEL} (4\,\textmu m) $\geq$ minimum width and spacing
+      of the top metal
+    \item Top cell: \cmd{TAPEOUT\_TOP} (default
+      \cmd{cc\_chip\_top\_tapeout}); X-FAB may want its own name
+  \end{itemize}
+\end{block}
+\end{frame}
+
+\renewcommand{\assubtitle}{The Logo Area}
+\begin{frame}
+\frametitle{\astitle}
+\begin{block}{\assubtitle}
+  \begin{itemize}
+    \item The logo needs empty top metal; the vertical VDD/GND stripes are
+      on the top metal, every 200\,\textmu m
+    \item \cmd{02a\_rv64\_power.tcl} reserves a box of
+      150\,\textmu m $\times$ 120\,\textmu m in the top left of the core,
+      between the first and the second stripe pair:
+      \begin{itemize}
+        \item routing blockage \cmd{logo\_area} on the top metal: no signal
+          wire there
+        \item checks: no macro halo, no power wire in the box
+      \end{itemize}
+    \item \cmd{02d}: metal fill in the box is deleted again
+    \item Box and die outline: \cmd{build\_innovus/cc\_chip\_top\_tapeout\_geom.txt},
+      read by \cmd{08\_rv64\_tapeout.tcl}
+    \item The standard cells under the box use the lower metals only
+  \end{itemize}
+\end{block}
+\end{frame}
+
+% VERIFY-LAB: tapeout.sh never run with the real seal ring and Pegasus
+\renewcommand{\assubtitle}{Files for X-FAB}
+\begin{frame}[fragile]
+\frametitle{\astitle}
+\begin{block}{\assubtitle}
+\begin{lstlisting}[style=sh]
+cd RWU_RV/RV_NoPipeline
+./scripts/innovus/innovus_post.sh -b    # 05, up to stage gds
+./scripts/tapeout/tapeout.sh            # GDS, DRC, LVS/ERC, files
+./scripts/tapeout/tapeout.sh -n         # only package, no PV run
+\end{lstlisting}
+\begin{lstlisting}[style=sh]
+syn/x-fab-files/
+  cc_chip_top_tapeout.gds  .sha256  .md5   # the layout + checksums
+  cc_chip_top_pins.txt                     # pad list for the bond plan
+  cc_chip_top_labels.txt  cc_chip_top_lvs.v
+  tapeout.rpt  README.txt                  # die, ring, logo, status
+  reports/   # DRC of the tape-out GDS, lvs.rep.cls, erc.summary
+\end{lstlisting}
+  \footnotesize
+  \begin{itemize}
+    \item DRC on the tape-out GDS (\cmd{pv.sh -m drc -g <gds> -p <top>});
+      LVS/ERC on \cmd{cc\_chip\_top}: ring and logo hold no devices
+    \item \cmd{syn/} is in \cmd{.gitignore}: X-FAB data, never in git
+  \end{itemize}
+\end{block}
+\end{frame}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 % Inside Cadence
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 \section{Inside Cadence}
@@ -733,11 +820,12 @@ source ../scripts/02c_rv64_gds.tcl
 \frametitle{\astitle}
 \begin{block}{\assubtitle}
   \begin{itemize}
-    \item DRC 0, LVS MATCH, ERC 0 -- on the final GDS; for the XIP
-      SRAMs and the boxed cells: X-FAB's checks with the full layout
+    \item DRC 0 on the tape-out GDS (with seal ring and logo), LVS MATCH,
+      ERC 0; for the XIP SRAMs and the boxed cells: X-FAB's checks with
+      the full layout
     \item STA, LEC and the post-route GLS on the same layout
-    \item Bond plan of the carrier board matches the pin plan, seal ring and
-      logo as X-FAB requires
+    \item Bond plan of the carrier board matches \cmd{cc\_chip\_top\_pins.txt};
+      seal ring cell, its position and the top cell name as X-FAB requires
     \item X-FAB's own tape-out checks (their DRC run on the submitted GDS)
   \end{itemize}
 \end{block}

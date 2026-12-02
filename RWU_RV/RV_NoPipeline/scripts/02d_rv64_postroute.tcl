@@ -133,6 +133,21 @@ addFiller -cell $CORE_FILLERS -prefix FILLER
 # VERIFY-LAB: whether X-FAB requires its own fill deck (Pegasus) instead
 # -- then remove this step.
 addMetalFill -layer $FILL_LAYERS
+# The logo box (02a, top metal) must stay empty: 08_rv64_tapeout.tcl puts
+# the logo there. VERIFY-LAB: whether addMetalFill already keeps out of the
+# routing blockage logo_area; then the deletion below finds nothing.
+if {[file readable ${DESIGN_TOP}_tapeout_geom.txt]} {
+  set fh [open ${DESIGN_TOP}_tapeout_geom.txt r]
+  foreach line [split [read $fh] "\n"] {
+    if {[lindex $line 0] eq "logo"} { set logoBox [lrange $line 1 4] }
+  }
+  close $fh
+  if {[info exists logoBox]} {
+    if {[catch {deleteMetalFill -layer $PG_LAYER_V -area $logoBox} msg]} {
+      puts "AS-post: WARNING metal fill in the logo box not deleted: $msg"
+    }
+  }
+}
 verifyMetalDensity -report ${DESIGN_TOP}_density.rpt
 
 summaryReport -outfile ${DESIGN_TOP}_final_summary.rpt

@@ -1,7 +1,8 @@
 #===============================================================================
 # 02a_rv64_power.tcl
 #
-# Innovus: SRAM macro placement and power grid of cc_chip_top (X-FAB XH018).
+# Innovus: SRAM macro placement, power grid and the reserved logo area of
+# cc_chip_top (X-FAB XH018).
 # Sourced by 02_rv64_floorplan_pnr.tcl after the pad ring, before
 # place_design: the grid must exist before the standard cells are placed,
 # and the macros before the grid, so that stripes and rails avoid them.
@@ -189,3 +190,52 @@ addStripe -nets {VDD GND} -layer $PG_LAYER_V -direction vertical \
 sroute -nets {VDD GND} -connect {corePin padPin}
 
 verify_connectivity -net {VDD GND} -type special > ${DESIGN_TOP}_pg_connectivity.rpt
+
+# ------------------------------------------------------------------------
+# 7. Logo area: reserved on the top metal for the logo of the tape-out GDS
+# ------------------------------------------------------------------------
+# The logo (text in top metal) is not drawn here but added by
+# 08_rv64_tapeout.tcl in the tape-out top cell, on top of cc_chip_top. Here
+# its box only gets a routing blockage on the top metal, so that neither
+# signal routes nor the metal fill (02d) end up under it. The box lies over
+# standard cells (they use the lower metals), in the top left of the core,
+# between the first and the second stripe pair.
+# The box and the die outline go to ${DESIGN_TOP}_tapeout_geom.txt for
+# 08_rv64_tapeout.tcl.
+set LOGO_W      150.0
+set LOGO_H      120.0
+set LOGO_MARGIN  10.0     ;# to the stripes and the top core edge
+set lx0 [expr {$cllx + $PG_STRIPE_PITCH / 2 + 2*$PG_STRIPE_W + $PG_STRIPE_S + $LOGO_MARGIN}]
+set lx1 [expr {$lx0 + $LOGO_W}]
+set ly1 [expr {$cury - $LOGO_MARGIN}]
+set ly0 [expr {$ly1 - $LOGO_H}]
+if {$lx1 > $cllx + 1.5 * $PG_STRIPE_PITCH - $LOGO_MARGIN} {
+  error "AS-pnr: logo box ($LOGO_W um wide) does not fit between two stripe pairs"
+}
+foreach m [list $imem $dmem] {
+  lassign [lindex [get_db $m .bbox] 0] mx0 my0 mx1 my1
+  if {$lx0 < $mx1 + $MACRO_HALO && $lx1 > $mx0 - $MACRO_HALO &&
+      $ly0 < $my1 + $MACRO_HALO && $ly1 > $my0 - $MACRO_HALO} {
+    error "AS-pnr: logo box overlaps [get_db $m .name] -- change LOGO_W/LOGO_H"
+  }
+}
+set LOGO_BOX [list $lx0 $ly0 $lx1 $ly1]
+# VERIFY-LAB: dbQuery -objType sWire in Innovus 26.10 (legacy UI)
+if {[catch {
+  set hits 0
+  foreach w [dbQuery -area $LOGO_BOX -objType sWire] {
+    if {[dbGet $w.layer.name] eq $PG_LAYER_V} { incr hits }
+  }
+  if {$hits > 0} {
+    error "AS-pnr: logo box $LOGO_BOX overlaps $hits power wire(s) on $PG_LAYER_V"
+  }
+} msg]} {
+  if {[string match "AS-pnr:*" $msg]} { error $msg }
+  puts "AS-pnr: WARNING stripe check of the logo box skipped: $msg"
+}
+createRouteBlk -box $LOGO_BOX -layer $PG_LAYER_V -name logo_area
+set fd [open ${DESIGN_TOP}_tapeout_geom.txt w]
+puts $fd "die  [lindex [get_db current_design .bbox] 0]"
+puts $fd "logo $LOGO_BOX"
+close $fd
+puts "AS-pnr: logo area $LOGO_BOX on $PG_LAYER_V (${DESIGN_TOP}_tapeout_geom.txt)"

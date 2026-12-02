@@ -11,6 +11,10 @@
 #   -t, --tool T    pegasus | calibre (default: PV_TOOL from $XFAB_PATHS,
 #                   else pegasus) -- the tool the PDK has rule decks for
 #   -j, --cpus N    CPUs per run (default 4)
+#   -g, --gds FILE  layout to check (default build_innovus/cc_chip_top.gds)
+#   -p, --top CELL  top cell of that layout (default cc_chip_top); with a
+#                   different top cell (tape-out GDS of tapeout.sh) only
+#                   --mode drc is allowed
 #   -c, --clean     delete build_pv/ before starting
 #   -h, --help      show this help
 #
@@ -45,6 +49,10 @@ DESIGN_TOP=cc_chip_top
 
 PV_MODE="all"
 TOOL=""
+GDS=""
+LAYOUT_TOP="$DESIGN_TOP"
+# Report folder syn/report_<step>; tapeout.sh sets its own
+PV_STEP="${PV_STEP:-pv}"
 CPUS=4
 CLEAN=0
 
@@ -55,6 +63,8 @@ while [ $# -gt 0 ]; do
     -m|--mode)  shift; PV_MODE="${1:?--mode needs drc, lvs or all}" ;;
     -t|--tool)  shift; TOOL="${1:?--tool needs pegasus or calibre}" ;;
     -j|--cpus)  shift; CPUS="${1:?--cpus needs a number}" ;;
+    -g|--gds)   shift; GDS="${1:?--gds needs a file}" ;;
+    -p|--top)   shift; LAYOUT_TOP="${1:?--top needs a cell name}" ;;
     -c|--clean) CLEAN=1 ;;
     -h|--help)  usage; exit 0 ;;
     *)          echo "ERROR: unknown option $1" >&2; usage >&2; exit 2 ;;
@@ -65,6 +75,10 @@ done
 case "$PV_MODE" in drc|lvs|all) ;; *)
   echo "ERROR: unknown mode '$PV_MODE' (drc | lvs | all)" >&2; exit 2 ;;
 esac
+if [ "$LAYOUT_TOP" != "$DESIGN_TOP" ] && [ "$PV_MODE" != "drc" ]; then
+  echo "ERROR: --top $LAYOUT_TOP: LVS compares $DESIGN_TOP only, use --mode drc" >&2
+  exit 2
+fi
 if [ -z "${XFAB_PATHS:-}" ] || [ ! -r "$XFAB_PATHS" ]; then
   echo "ERROR: XFAB_PATHS must point to the local X-FAB path file" >&2
   echo "       (template: $TCL_DIR/xh018_paths_template.tcl)" >&2
@@ -91,7 +105,8 @@ for t in $NEED; do
   fi
 done
 
-GDS="$INNOVUS_ROOT/${DESIGN_TOP}.gds"
+[ -z "$GDS" ] && GDS="$INNOVUS_ROOT/${DESIGN_TOP}.gds"
+GDS="$(realpath -m "$GDS")"   # pv.sh works in BUILD_ROOT
 LVS_V="$INNOVUS_ROOT/${DESIGN_TOP}_lvs.v"
 for f in "$GDS" "$LVS_V"; do
   if [ ! -s "$f" ]; then
@@ -104,7 +119,7 @@ done
 mkdir -p "$BUILD_ROOT"
 cd "$BUILD_ROOT" || exit 2
 source "$SCRIPT_DIR/../common/reports.sh"
-publish_reports_on_exit pv "$BUILD_ROOT" '*.summary' '*.log' lvs.rep lvs.rep.cls antenna.ratio
+publish_reports_on_exit "$PV_STEP" "$BUILD_ROOT" '*.summary' '*.log' lvs.rep lvs.rep.cls antenna.ratio
 rm -f ./*.ctl ./*.results ./*.summary ./*.report ./*.log
 
 # ------------------------------------------------------------------------
@@ -124,7 +139,7 @@ fi
 # ------------------------------------------------------------------------
 # 2. Control files
 # ------------------------------------------------------------------------
-tclsh "$TCL_DIR/05_rv64_pv.tcl" "$TOOL" "$GDS" "$SRC" || exit 2
+tclsh "$TCL_DIR/05_rv64_pv.tcl" "$TOOL" "$GDS" "$SRC" "$LAYOUT_TOP" || exit 2
 
 run_pv() {   # <drc|lvs> <control file> <log>
   if [ "$TOOL" = "calibre" ]; then
@@ -218,8 +233,8 @@ fi
 
 echo "--- results: $BUILD_ROOT (*.summary, *.results, antenna.ratio, lvs.rep.cls)"
 if [ $RC -eq 0 ]; then
-  echo "PASS  physical verification of $DESIGN_TOP ($PV_MODE, $TOOL)"
+  echo "PASS  physical verification of $LAYOUT_TOP ($PV_MODE, $TOOL)"
 else
-  echo "FAIL  physical verification of $DESIGN_TOP ($PV_MODE, $TOOL)"
+  echo "FAIL  physical verification of $LAYOUT_TOP ($PV_MODE, $TOOL)"
 fi
 exit $RC

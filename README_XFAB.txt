@@ -638,6 +638,42 @@ Aus RWU_RV/RV_NoPipeline, nach Quantus (Abschnitt 3d):
 
 
 --------------------------------------------------------------------------------
+3i. Tape-out-Daten: Seal Ring, Logo, Lieferung an X-FAB
+--------------------------------------------------------------------------------
+
+Aus RWU_RV/RV_NoPipeline, nach innovus_post.sh (Stufe gds):
+
+    ./scripts/tapeout/tapeout.sh          # GDS + DRC + LVS/ERC + Paket
+    ./scripts/tapeout/tapeout.sh -n       # nur neu packen, ohne PV-Lauf
+
+  Ausfuehrliche Anleitung: 08_DokuPV/DokuPV.pdf (Abschnitt Tape-out)
+
+  - 02a_rv64_power.tcl reserviert oben links im Core, zwischen dem ersten
+    und zweiten Stripe-Paar, eine Logo-Flaeche (150 x 120 um) mit einer
+    Routing-Blockage auf dem Top Metal; 02d loescht dort den Metal Fill.
+    Lage + Die-Umriss: build_innovus/cc_chip_top_tapeout_geom.txt.
+  - 08_rv64_tapeout.tcl (tclsh) schreibt build_tapeout/<TAPEOUT_TOP>.gds:
+    neue Top-Zelle = cc_chip_top bei (0,0) + Seal-Ring-Zelle des PDK bei
+    SEALRING_ORIGIN (ausserhalb des 2600-um-Dies, der Chip waechst um die
+    Ringbreite) + Logo (LOGO_TEXT als Pixelschrift auf dem Top Metal).
+    Prueft: Ring umschliesst den Die, Logo passt in die Flaeche, gleiche
+    GDS-Einheiten, keine Zellnamen-Kollision. Dazu cc_chip_top_pins.txt
+    (Padliste fuer den Bondplan, gegen den Uhrzeigersinn ab unten links).
+  - DRC auf dem Tape-out-GDS (pv.sh -m drc -g ... -p <top>), LVS/ERC
+    weiter auf cc_chip_top (Ring und Logo enthalten keine Bauelemente).
+  - Ergebnis in syn/x-fab-files/ (gitignored, NDA): GDS, sha256/md5,
+    LVS-Netzliste, Pad-Labels, Padliste, tapeout.rpt, reports/ (DRC des
+    Tape-out-GDS, lvs.rep.cls, erc.summary), README.txt mit Status.
+  - Neue $XFAB_PATHS-Eintraege: SEALRING_GDS, SEALRING_CELL,
+    SEALRING_ORIGIN; optional TAPEOUT_TOP, LOGO_TEXT, LOGO_PIXEL,
+    LOGO_GDS_LAYER (Vorlage: xh018_paths_template.tcl).
+  - VERIFY-LAB, nie gelaufen: Seal-Ring-Zelle und -Lage nach X-FAB-
+    Vorgabe, dbQuery-Pruefung der Logo-Flaeche (02a), deleteMetalFill
+    (02d), Top-Metal-Mindestbreite >= LOGO_PIXEL, Dichteregeln um das
+    Logo, Name der Top-Zelle, den X-FAB erwartet.
+
+
+--------------------------------------------------------------------------------
 4. X-FAB spezifische Punkte
 --------------------------------------------------------------------------------
 
