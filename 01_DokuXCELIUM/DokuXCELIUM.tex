@@ -619,12 +619,137 @@ xmsim  -licqueue -input run.tcl tb_rv64i +TEST_NAME=ld +EXPECTED=38
   \begin{itemize}
     \item Without a work library: \cmd{xmvlog: *F,NOWORK: no working library defined}
     \item \cmd{xrun} additionally checks timestamps: after an RTL change only
-      the changed files are recompiled, nothing to clean by hand
+      the changed files are recompiled
     \item In the X-FAB flow, \cmd{scripts/01a\_rv64\_sim.tcl} is the
       RTL simulation step before synthesis (\cmd{01b\_rv64\_syn.tcl})
   \end{itemize}
 \end{block}
 \end{frame}
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% Inside Cadence
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Inside Cadence}
+\renewcommand{\astitle}{Inside Cadence}
+\begin{frame}
+\frametitle{\astitle}
+\textcolor{red}{Inside Cadence}
+\end{frame}
+
+\renewcommand{\assubtitle}{Start xrun}
+\begin{frame}[fragile]
+\frametitle{\astitle}
+\begin{block}{\assubtitle}
+The GUI is not startable without a Top-Level, so generate a dummy top.sv.
+\begin{lstlisting}[style=sh]
+: > cds.lib
+xrun -gui -cdslib ./cds.lib top.sv
+\end{lstlisting}
+  \begin{itemize}
+    \item Starts with GUI
+    \item The Top-Level is top.sv
+    \item Alternative: start without gui and enter in the cmd-window \cmd{simvision}
+    \item rv64i.mem must be at the right place
+  \end{itemize}
+\end{block}
+\end{frame}
+
+\renewcommand{\assubtitle}{Get the Design}
+\begin{frame}[fragile]
+\frametitle{\astitle}
+\begin{block}{\assubtitle}
+Generate rtl\_files.f out of CMakeLists.txt
+\begin{lstlisting}[style=sh]
+.../RWU_RV/RV_NoPipeline/src/as_pack.sv
+.../RWU_RV/RV_NoPipeline/src/asRegFile.sv
+.../ip_dmem/src/asDMemBack.sv
+.../ip_dmem/src/asDMemFront.sv
+....
+.../ip_icu/src/cc_icu_top.sv
+.../RWU_RV/RV_NoPipeline/src/asTopMem.sv
+.../RWU_RV/RV_NoPipeline/tb/tb_rv64i_instr.sv
+\end{lstlisting}
+  \begin{itemize}
+    \item Needed for alternative start
+  \end{itemize}
+\end{block}
+\end{frame}
+
+\renewcommand{\assubtitle}{Alternative start}
+\begin{frame}[fragile]
+\frametitle{\astitle}
+\begin{block}{\assubtitle}
+Now, start with ...
+\begin{lstlisting}[style=sh]
+xrun -sv  -define LOGIC_SV  -timescale 1ns/1ps  -cdslib ./cds.lib  -f rtl_files.f  -top tb_rv64i -access +rwc  -licqueue  -nowarn MEMODR  -nowarn CUVWSP  -input run.tcl  -l xrun.log +TEST_NAME=instr52cssr +EXPECTED=29 -gui -simvisargs -input .../waves.scf
+\end{lstlisting}
+  \begin{itemize}
+    \item Options: see Under the Hood, D) xrun options
+  \end{itemize}
+\end{block}
+\end{frame}
+
+\renewcommand{\assubtitle}{The Include Files}
+\begin{frame}[fragile]
+\frametitle{\astitle}
+\begin{block}{\assubtitle}
+cds.lib
+\begin{lstlisting}[style=sh]
+: > cds.lib        # empty file
+\end{lstlisting}
+  \begin{itemize}
+    \item Library definition file of all Cadence tools (\cmd{DEFINE <lib> <path>})
+    \item Empty on purpose: \cmd{-cdslib ./cds.lib} hides \cmd{\textasciitilde/cds.lib}
+      (Virtuoso libraries $\rightarrow$ \cmd{*W,DLCPTH} warnings)
+    \item xrun creates \cmd{xcelium.d/worklib} itself, no entry needed
+    \item See Pitfalls: \cmd{\textasciitilde/cds.lib} and DLCPTH Warnings
+  \end{itemize}
+\end{block}
+\end{frame}
+
+\renewcommand{\assubtitle}{The Include Files}
+\begin{frame}[fragile]
+\frametitle{\astitle}
+\begin{block}{\assubtitle}
+run.tcl
+\begin{lstlisting}[style=sh]
+database -open waves -shm -default
+probe -create tb_rv64i -all -depth all -memories
+run
+\end{lstlisting}
+  \begin{itemize}
+    \item Needed for running the simulation
+  \end{itemize}
+\end{block}
+\end{frame}
+
+\renewcommand{\assubtitle}{The Include Files}
+\begin{frame}[fragile]
+\frametitle{\astitle}
+\begin{block}{\assubtitle}
+waves.scf
+\begin{lstlisting}[style=sh]
+window new WaveWindow -name "RV64I" -geometry 1400x800+0+0
+waveform add -using "RV64I" -signals {
+  simulator::tb_rv64i.clk_s  simulator::tb_rv64i.rst_s
+  simulator::tb_rv64i.DUT.cpu.state_s
+  simulator::tb_rv64i.DUT.cpu.PC_instr_r
+  simulator::tb_rv64i.DUT.cpu.ir_s
+  simulator::tb_rv64i.DUT.cpu.instr_commit_s
+  simulator::tb_rv64i.DUT.cpu.regfile_data_w_s
+  simulator::tb_rv64i.cs_s  simulator::tb_rv64i.gpio_s}
+waveform format -using "RV64I" -radix %x [waveform find -using "RV64I" -name {*PC_instr_r*}]
+waveform format -using "RV64I" -radix %x [waveform find -using "RV64I" -name {*ir_s*}]
+waveform format -using "RV64I" -radix %x [waveform find -using "RV64I" -name {*regfile_data_w_s*}]
+waveform format -using "RV64I" -radix %x [waveform find -using "RV64I" -name {*gpio_s*}]
+\end{lstlisting}
+  \begin{itemize}
+    \item Needed for seeing the waveform
+  \end{itemize}
+\end{block}
+\end{frame}
+
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 % Regression
