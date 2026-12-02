@@ -777,6 +777,150 @@ innovus -batch -files ../scripts/02_rv64_floorplan_pnr.tcl
 \end{frame}
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% Inside Cadence
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Inside Cadence}
+\renewcommand{\astitle}{Inside Cadence}
+\begin{frame}
+\frametitle{\astitle}
+\textcolor{red}{Inside Cadence: Tcl scripts, console and GUI}
+\end{frame}
+
+\renewcommand{\assubtitle}{The Idea}
+\begin{frame}
+\frametitle{\astitle}
+\begin{block}{\assubtitle}
+  \begin{itemize}
+    \item No shell wrapper: Genus is started by hand, everything else is Tcl
+    \item Two sessions, like in Under the Hood a):
+      \begin{enumerate}
+        \item Elaboration in batch mode $\rightarrow$ checkpoint \cmd{cc\_chip\_top\_elab.db}
+        \item Synthesis in an interactive session: console \emph{and} GUI
+      \end{enumerate}
+    \item Every command can be typed in the console or put into a script;
+      the GUI shows the result
+    \item Before you start: \cmd{XFAB\_PATHS} must be set (Setup)
+  \end{itemize}
+\end{block}
+\end{frame}
+
+\renewcommand{\assubtitle}{1) Elaborate (Batch)}
+\begin{frame}[fragile]
+\frametitle{\astitle}
+\begin{block}{\assubtitle}
+\begin{lstlisting}[style=sh]
+cd RWU_RV/RV_NoPipeline
+mkdir -p build_genus && cd build_genus
+genus -files elab.tcl -log elab -overwrite < /dev/null
+\end{lstlisting}
+  elab.tcl
+\begin{lstlisting}[style=sh]
+source ../scripts/00_rv64_elab.tcl
+exit
+\end{lstlisting}
+  \begin{itemize}
+    \item \cmd{-files}: Genus runs \cmd{elab.tcl}, \cmd{exit} ends it
+    \item Result: \cmd{cc\_chip\_top\_elab.db} and \cmd{elab.log} in \cmd{build\_genus/}
+    \item Check in \cmd{elab.log}: \cmd{check\_design -unresolved} reports nothing unresolved
+  \end{itemize}
+\end{block}
+\end{frame}
+
+\renewcommand{\assubtitle}{\texttt{00\_rv64\_elab.tcl} (shortened)}
+\begin{frame}[fragile]
+\frametitle{\astitle}
+\begin{block}{\assubtitle}
+  \footnotesize
+\begin{lstlisting}[style=sh,basicstyle=\ttfamily\scriptsize]
+set DESIGN_TOP  cc_chip_top
+source $::env(XFAB_PATHS)          # X-FAB file locations (NDA)
+set_db information_level 7
+set_db hdl_track_filename_row_col true
+set_db max_cpus_per_server 4
+read_mmmc .../xh018_mmmc.tcl       # libraries, corners, SDC
+read_physical -lef $LEF_FILES
+source .../rv64_rtl_setup.tcl      # sets RTL_FILES, RTL_DEFINES
+read_hdl -sv -define $RTL_DEFINES $RTL_FILES
+elaborate $DESIGN_TOP
+init_design
+check_design -unresolved
+check_timing_intent
+report_summary
+write_db -all_root_attributes ${DESIGN_TOP}_elab.db
+\end{lstlisting}
+  \begin{itemize}
+    \item Not \cmd{xh018\_paths\_template.tcl}: the real paths are in
+      your local \cmd{\$XFAB\_PATHS} file (details: Under the Hood b)
+  \end{itemize}
+\end{block}
+\end{frame}
+
+\renewcommand{\assubtitle}{2) Synthesize (Console and GUI)}
+\begin{frame}[fragile]
+\frametitle{\astitle}
+\begin{block}{\assubtitle}
+\begin{lstlisting}[style=sh]
+genus -log inside -overwrite         # in build_genus/, no -files
+\end{lstlisting}
+  In the Genus console (\cmd{@genus:root: 1>}):
+\begin{lstlisting}[style=sh]
+read_db cc_chip_top_elab.db          # elaborated design
+gui_show                             # open the GUI
+source ../scripts/01b_rv64_syn.tcl   # synthesis, reports, outputs
+\end{lstlisting}
+  \begin{itemize}
+    \item After \cmd{read\_db}, the GUI shows the elaborated (generic) design
+    \item \cmd{01b} reads the checkpoint again and synthesizes;
+      afterwards the GUI shows the X-FAB netlist
+    \item No \cmd{exit} yet: the session stays open for reports and the GUI
+    \item \cmd{gui\_hide} closes only the window, \cmd{exit} ends Genus
+  \end{itemize}
+\end{block}
+\end{frame}
+
+\renewcommand{\assubtitle}{Alternative: Step by Step}
+\begin{frame}[fragile]
+\frametitle{\astitle}
+\begin{block}{\assubtitle}
+  Instead of \cmd{source ../scripts/01b\_rv64\_syn.tcl}:
+\begin{lstlisting}[style=sh]
+read_db cc_chip_top_elab.db
+gui_show
+syn_generic                          # -> generic gates, look at the GUI
+syn_map                              # -> X-FAB cells
+syn_opt
+report_qor
+report_timing -views av_slow -max_paths 5
+\end{lstlisting}
+  \begin{itemize}
+    \item Without the settings of \cmd{01b} (\cmd{ungroup\_ok}, \cmd{preserve},
+      DFT): fine for learning, \emph{not} for Innovus
+    \item Netlist, SDC, SDF and DB for the next steps only come from \cmd{01b}
+  \end{itemize}
+\end{block}
+\end{frame}
+
+\renewcommand{\assubtitle}{3) Evaluate the Reports}
+\begin{frame}[fragile]
+\frametitle{\astitle}
+\begin{block}{\assubtitle}
+  \cmd{01b} writes the reports to \cmd{build\_genus/}; in the same console:
+\begin{lstlisting}[style=sh]
+exec cat cc_chip_top_check.rpt       # unresolved must be 0
+exec cat cc_chip_top_qor.rpt         # area, worst slack
+report_timing -views av_slow         # worst path, live
+\end{lstlisting}
+  \begin{itemize}
+    \item What to look for: Synthesis without GUI, \emph{Reading the Reports}
+    \item Select the worst path in the GUI: which logic lies on it?
+    \item All typed commands are logged in \cmd{inside.cmd}
+      $\rightarrow$ copy them into your own script
+    \item End: \cmd{exit}
+  \end{itemize}
+\end{block}
+\end{frame}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 % Pitfalls
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 \section{Pitfalls}
