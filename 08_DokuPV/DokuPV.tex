@@ -537,6 +537,156 @@ FAIL  physical verification of cc_chip_top (all, pegasus)
 \end{frame}
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% Inside Cadence
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Inside Cadence}
+\renewcommand{\astitle}{Inside Cadence}
+\begin{frame}
+\frametitle{\astitle}
+\textcolor{red}{Inside Cadence: tclsh, command line and GUI}
+\end{frame}
+
+\renewcommand{\assubtitle}{The Idea}
+\begin{frame}
+\frametitle{\astitle}
+\begin{block}{\assubtitle}
+  \begin{itemize}
+    \item Pegasus is not a Tcl tool: it reads a control file (PVL) and
+      runs in batch. No console, no session
+    \item So the mix is different from Genus or Innovus:
+      \begin{enumerate}
+        \item \cmd{tclsh}: \cmd{05\_rv64\_pv.tcl} writes the control files
+        \item Command line: \cmd{pegasus -drc}, \cmd{pegasus -lvs}
+        \item Shell: read the summaries
+        \item Innovus (Tcl + GUI): DRC results as markers on the layout
+      \end{enumerate}
+    \item Before you start: \cmd{XFAB\_PATHS} set, \cmd{pegasus} in the
+      \cmd{PATH}, \cmd{build\_innovus/cc\_chip\_top.gds} and
+      \cmd{cc\_chip\_top\_lvs.v} exist (05\_DokuINNOVUSPost)
+  \end{itemize}
+\end{block}
+\end{frame}
+
+\renewcommand{\assubtitle}{1) Control Files with tclsh}
+\begin{frame}[fragile]
+\frametitle{\astitle}
+\begin{block}{\assubtitle}
+\begin{lstlisting}[style=sh,basicstyle=\ttfamily\scriptsize]
+cd RWU_RV/RV_NoPipeline
+mkdir -p build_pv && cd build_pv
+tclsh ../scripts/05_rv64_pv.tcl pegasus \
+      ../build_innovus/cc_chip_top.gds \
+      ../build_innovus/cc_chip_top_lvs.v
+ls
+\end{lstlisting}
+\begin{lstlisting}[style=out,basicstyle=\ttfamily\scriptsize]
+cc_chip_top_lvs_src.v  drc_1.ctl  lvs.ctl  xip_phantom.gds
+\end{lstlisting}
+  \begin{itemize}
+    \item Arguments: tool, layout, LVS netlist
+    \item Open \cmd{drc\_1.ctl} and \cmd{lvs.ctl}: a few lines of your
+      own, then \cmd{include} of the X-FAB deck (Scripts section)
+    \item These files hold X-FAB paths: \cmd{build\_pv/} only, never in git
+  \end{itemize}
+\end{block}
+\end{frame}
+
+\renewcommand{\assubtitle}{2) DRC from the Command Line}
+\begin{frame}[fragile]
+\frametitle{\astitle}
+\begin{block}{\assubtitle}
+\begin{lstlisting}[style=sh,basicstyle=\ttfamily\scriptsize]
+pegasus -drc -mt 8 drc_1.ctl < /dev/null > drc_1.log 2>&1
+echo $?                                    # 0 = run finished
+grep -E 'ABNORMAL EXIT|finished abnormally' drc_1.log
+grep -iE 'TOTAL DRC Results Generated' drc_1.summary
+grep '^RULECHECK' drc_1.summary | awk '{print $(NF-2), $2}' \
+     | sort -rn | head -15                 # rules with most results
+\end{lstlisting}
+  \footnotesize
+  \begin{itemize}
+    \item \cmd{< /dev/null}: Pegasus must not wait for input
+    \item First the exit code and the log: an aborted run still writes
+      a summary with 0 results (DRC section)
+    \item The sorted list is what \cmd{pv.sh} prints; rules ending in
+      \cmd{.DFM} are recommendations
+  \end{itemize}
+\end{block}
+\end{frame}
+
+\renewcommand{\assubtitle}{3) LVS and ERC from the Command Line}
+\begin{frame}[fragile]
+\frametitle{\astitle}
+\begin{block}{\assubtitle}
+\begin{lstlisting}[style=sh,basicstyle=\ttfamily\scriptsize]
+pegasus -lvs -mt 8 lvs.ctl < /dev/null > lvs.log 2>&1
+grep 'Comparison Run Result' lvs.log       # MATCH | MISMATCH
+less lvs.rep.cls                           # the comparison report
+grep -c 'Malformed device' lvs.rep         # extraction (LVS section)
+grep -iE 'TOTAL ERC Results Generated' erc.summary
+\end{lstlisting}
+  \footnotesize
+  \begin{itemize}
+    \item \cmd{lvs.rep.cls}: first the summary (nets, instances, ports),
+      then each mismatch; start with the first one
+    \item The report names come from the X-FAB deck, not from \cmd{lvs.ctl}
+    \item What a mismatch usually means: \emph{Typical Mismatches}
+  \end{itemize}
+\end{block}
+\end{frame}
+
+% VERIFY-LAB: loadViolationReport with Pegasus ASCII results in Innovus 26.10
+\renewcommand{\assubtitle}{4) DRC Results in the Innovus GUI}
+\begin{frame}[fragile]
+\frametitle{\astitle}
+\begin{block}{\assubtitle}
+\begin{lstlisting}[style=sh,basicstyle=\ttfamily\scriptsize]
+cd ../build_innovus
+innovus -log inside_pv -overwrite
+\end{lstlisting}
+  In the Innovus console:
+\begin{lstlisting}[style=sh,basicstyle=\ttfamily\scriptsize]
+read_db cc_chip_top_final.db
+loadViolationReport -type Calibre -filename ../build_pv/drc_1.results
+\end{lstlisting}
+  \footnotesize
+  \begin{itemize}
+    \item Pegasus writes the ASCII results in the Calibre format
+      (\cmd{results\_db -ascii})
+    \item \emph{Tools $\rightarrow$ Violation Browser}: one entry per rule;
+      click a result $\rightarrow$ zoom to its place
+    \item Questions: at the SRAM pins? In the pad ring? In the core
+      routing? That tells you which script to change
+    \item The SRAM inside is empty (XIP): no results there
+  \end{itemize}
+\end{block}
+\end{frame}
+
+\renewcommand{\assubtitle}{After a Fix}
+\begin{frame}[fragile]
+\frametitle{\astitle}
+\begin{block}{\assubtitle}
+  \begin{enumerate}
+    \item Change the layout in Innovus: script (\cmd{02a}, \cmd{02},
+      \cmd{02d}) or by hand in the session, then \cmd{write\_db}
+    \item New GDS: in the Innovus session
+\begin{lstlisting}[style=sh]
+source ../scripts/02c_rv64_gds.tcl
+\end{lstlisting}
+    \item In \cmd{build\_pv/}: \cmd{pegasus -drc} again (step 2); the
+      control files stay valid
+    \item Changed the netlist (cells added or removed)? Also
+      \cmd{02b\_rv64\_export.tcl} and step 1 (LVS netlist)
+  \end{enumerate}
+  \begin{itemize}
+    \item A fix by hand is only good for trying: the next
+      \cmd{innovus\_pnr.sh} run throws it away. The real fix goes into
+      the script
+  \end{itemize}
+\end{block}
+\end{frame}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 % Open points
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 \section{Open Points}
