@@ -522,6 +522,186 @@ PASS  ATPG of cc_chip_top
 \end{frame}
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% Inside Cadence
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Inside Cadence}
+\renewcommand{\astitle}{Inside Cadence}
+\begin{frame}
+\frametitle{\astitle}
+\textcolor{red}{Inside Cadence: Tcl scripts and console}
+\end{frame}
+
+\renewcommand{\assubtitle}{The Idea}
+\begin{frame}
+\frametitle{\astitle}
+\begin{block}{\assubtitle}
+  \begin{itemize}
+    \item Modus is a Tcl tool: every step of \cmd{06\_rv64\_atpg.tcl}
+      can be typed in its console, one at a time
+    \item One part stays in the shell: the ATPG netlist with the tied pad
+      supplies (\cmd{awk} in \cmd{atpg.sh}). Run \cmd{atpg.sh} once,
+      then \cmd{build\_atpg/cc\_chip\_top\_atpg.v} exists
+    \item Plan:
+      \begin{enumerate}
+        \item Start Modus, set the variables
+        \item Model, testmode, test structures
+        \item Faults and tests
+        \item Coverage
+        \item Vectors, then simulate them
+      \end{enumerate}
+  \end{itemize}
+\end{block}
+\end{frame}
+
+\renewcommand{\assubtitle}{1) Start Modus}
+\begin{frame}[fragile]
+\frametitle{\astitle}
+\begin{block}{\assubtitle}
+\begin{lstlisting}[style=sh,basicstyle=\ttfamily\scriptsize]
+cd RWU_RV/RV_NoPipeline
+./scripts/atpg/atpg.sh               # once: cc_chip_top_atpg.v
+cd build_atpg
+modus
+\end{lstlisting}
+  In the Modus console:
+\begin{lstlisting}[style=sh,basicstyle=\ttfamily\scriptsize]
+source $::env(XFAB_PATHS)                ;# VLOG_MODELS
+set NETLIST  cc_chip_top_atpg.v
+set TECHLIB  [join $VLOG_MODELS ,]
+set ATPG_DIR ../scripts/atpg
+set TESTMODE FULLSCAN_TAP
+set WORKDIR  mdl
+\end{lstlisting}
+  \footnotesize
+  \begin{itemize}
+    \item Without \cmd{-batch}: Modus stays at its prompt
+    \item The same variables \cmd{atpg.sh} writes into \cmd{run\_atpg.tcl};
+      \cmd{TECHLIB} is a comma separated list
+    \item \cmd{WORKDIR mdl}: the model of the last \cmd{atpg.sh} run is
+      replaced, so \cmd{atpg.sh -o -s} simulates your vectors later
+  \end{itemize}
+\end{block}
+\end{frame}
+
+\renewcommand{\assubtitle}{2) Model, Testmode, Test Structures}
+\begin{frame}[fragile]
+\frametitle{\astitle}
+\begin{block}{\assubtitle}
+\begin{lstlisting}[style=sh,basicstyle=\ttfamily\scriptsize]
+build_model -workdir $WORKDIR -designsource $NETLIST \
+  -techlib $TECHLIB -designtop cc_chip_top -allowmissingmodules yes
+build_testmode -workdir $WORKDIR -testmode $TESTMODE \
+  -modedef $TESTMODE -modedefpath $ATPG_DIR \
+  -assignfile $ATPG_DIR/atpg.assign
+report_test_structures -workdir $WORKDIR -testmode $TESTMODE \
+  -reportscanchain all
+verify_test_structures -workdir $WORKDIR -testmode $TESTMODE
+\end{lstlisting}
+  \footnotesize
+  \begin{itemize}
+    \item After \cmd{build\_testmode}: open \cmd{FULLSCAN\_TAP} and
+      \cmd{atpg.assign} next to the output -- which pin does what?
+    \item \cmd{verify\_test\_structures}: look for \cmd{TSV-378}, chain
+      \cmd{tdi\_i} $\rightarrow$ \cmd{tdo\_o}, 3838 bits
+    \item Chain broken here: no point in going on (Modus Setup)
+  \end{itemize}
+\end{block}
+\end{frame}
+
+\renewcommand{\assubtitle}{3) Faults and Tests}
+\begin{frame}[fragile]
+\frametitle{\astitle}
+\begin{block}{\assubtitle}
+\begin{lstlisting}[style=sh,basicstyle=\ttfamily\scriptsize]
+build_faultmodel -workdir $WORKDIR
+create_logic_tests -workdir $WORKDIR -testmode $TESTMODE \
+  -experiment logic \
+  -sequencefile $ATPG_DIR/tap_capture.seq -testsequence tap_capture
+commit_tests -workdir $WORKDIR -testmode $TESTMODE -inexperiment logic
+\end{lstlisting}
+  \footnotesize
+  \begin{itemize}
+    \item Experiment: \cmd{create\_logic\_tests} once \emph{without}
+      \cmd{-sequencefile}/\cmd{-testsequence} and \cmd{-experiment try}.
+      Modus then uses its own sequences: \cmd{TTC-043}, several TCK
+      pulses per test -- not possible in Capture-DR (Pitfall 2)
+    \item Never commit that experiment: only \cmd{logic} is committed
+    \item \cmd{commit\_tests}: from now on the tests belong to the testmode
+  \end{itemize}
+\end{block}
+\end{frame}
+
+\renewcommand{\assubtitle}{4) Coverage}
+\begin{frame}[fragile]
+\frametitle{\astitle}
+\begin{block}{\assubtitle}
+\begin{lstlisting}[style=sh,basicstyle=\ttfamily\scriptsize]
+report_fault_statistics -workdir $WORKDIR -testmode $TESTMODE
+report_fault_statistics -workdir $WORKDIR -testmode $TESTMODE \
+  -hierstart top -hierend 3
+report_sequences -workdir $WORKDIR -testmode $TESTMODE
+\end{lstlisting}
+  \footnotesize
+  \begin{itemize}
+    \item First line: testmode and global coverage (\cmd{ATCov}); compare
+      with the Results section
+    \item Per block: which hierarchy loses the coverage? Try
+      \cmd{-hierend 4} for one level deeper
+    \item \cmd{report\_sequences}: the \cmd{tap\_capture} sequence as
+      Modus applies it -- the TMS/TDI sequence of One Pattern on the Pins
+  \end{itemize}
+\end{block}
+\end{frame}
+
+\renewcommand{\assubtitle}{5) Vectors and Simulation}
+\begin{frame}[fragile]
+\frametitle{\astitle}
+\begin{block}{\assubtitle}
+\begin{lstlisting}[style=sh,basicstyle=\ttfamily\scriptsize]
+set VEC_TIMING [list \
+  -scanperiod 100 -scanpioffset 0 -scanstrobeoffset 40 \
+  -scanpioffsetlist tck_i=50 -scanpulsewidth 45 \
+  -testperiod 100 -testpioffset 0 -teststrobeoffset 40 \
+  -testpioffsetlist tck_i=50 -testpulsewidth 45]
+write_vectors -workdir $WORKDIR -testmode $TESTMODE \
+  -language verilog {*}$VEC_TIMING
+exit
+\end{lstlisting}
+\begin{lstlisting}[style=sh,basicstyle=\ttfamily\scriptsize]
+cd .. && ./scripts/atpg/atpg.sh -o -s    # simulate your vectors
+\end{lstlisting}
+  \footnotesize
+  \begin{itemize}
+    \item The timing is the STA assumption, 10\,MHz (Pitfall 3)
+    \item Vectors in \cmd{mdl/testresults/verilog/}; \cmd{-language stil}
+      for the tester
+    \item \cmd{-o}: no new ATPG run, only Xcelium on the vectors in
+      \cmd{mdl/}; 0 miscompares expected
+  \end{itemize}
+\end{block}
+\end{frame}
+
+% VERIFY-LAB: Modus GUI command (gui_open?) in Modus 26.x
+\renewcommand{\assubtitle}{Shortcut: the Script, then Questions}
+\begin{frame}[fragile]
+\frametitle{\astitle}
+\begin{block}{\assubtitle}
+  In a new Modus session in \cmd{build\_atpg/}, after the console lines of step 1:
+\begin{lstlisting}[style=sh]
+source ../scripts/06_rv64_atpg.tcl
+\end{lstlisting}
+  \begin{itemize}
+    \item Runs steps 2--5 (also the STIL vectors); the session stays open
+    \item Then ask: \cmd{report\_fault\_statistics} with other
+      \cmd{-hierend}, \cmd{report\_test\_structures}, \dots
+    \item \cmd{help <command>} in the console: options of a Modus command
+    \item Modus also has a GUI (schematic, fault and test views); not
+      tried yet
+  \end{itemize}
+\end{block}
+\end{frame}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 % Open points
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 \section{Open Points}
