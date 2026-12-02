@@ -705,6 +705,183 @@ report_case_analysis                       ;# which pins are fixed
 \end{frame}
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% Inside Cadence
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Inside Cadence}
+\renewcommand{\astitle}{Inside Cadence}
+\begin{frame}
+\frametitle{\astitle}
+\textcolor{red}{Inside Cadence: Tcl scripts and console}
+\end{frame}
+
+\renewcommand{\assubtitle}{The Idea}
+\begin{frame}
+\frametitle{\astitle}
+\begin{block}{\assubtitle}
+  \begin{itemize}
+    \item No shell wrapper: Innovus and Tempus are started by hand,
+      everything else is Tcl
+    \item Two sessions:
+      \begin{enumerate}
+        \item Innovus: RC extraction with the Quantus engine
+          (\cmd{03a\_rv64\_rcx\_innovus.tcl})
+        \item Tempus: load the design, set up the analysis and ask
+          questions, one command at a time
+      \end{enumerate}
+    \item Standalone Quantus reads a CCL file, not Tcl: it stays with
+      \cmd{quantus\_rcx.sh}
+    \item Before you start: \cmd{XFAB\_PATHS} set,
+      \cmd{build\_innovus/cc\_chip\_top\_final.db} and
+      \cmd{cc\_chip\_top\_routed.v} exist (05\_DokuINNOVUSPost)
+  \end{itemize}
+\end{block}
+\end{frame}
+
+\renewcommand{\assubtitle}{1) Extraction in Innovus}
+\begin{frame}[fragile]
+\frametitle{\astitle}
+\begin{block}{\assubtitle}
+\begin{lstlisting}[style=sh]
+cd RWU_RV/RV_NoPipeline
+mkdir -p build_quantus && cd build_quantus
+ln -sfn ../build_innovus/cc_chip_top_final.db cc_chip_top_final.db
+innovus -log inside_rcx -overwrite
+\end{lstlisting}
+  In the Innovus console:
+\begin{lstlisting}[style=sh]
+source ../scripts/03a_rv64_rcx_innovus.tcl
+exit
+\end{lstlisting}
+  \begin{itemize}
+    \item The script reads \cmd{cc\_chip\_top\_final.db} from the run
+      directory: hence the link
+    \item Result: \cmd{cc\_chip\_top\_rc\_\{max,typ,min\}.spef} in
+      \cmd{build\_quantus/}, where Tempus looks for them
+    \item Check: no \cmd{**ERROR} in \cmd{inside\_rcx.log}
+  \end{itemize}
+\end{block}
+\end{frame}
+
+\renewcommand{\assubtitle}{2) Start Tempus and Load the Design}
+\begin{frame}[fragile]
+\frametitle{\astitle}
+\begin{block}{\assubtitle}
+\begin{lstlisting}[style=sh,basicstyle=\ttfamily\scriptsize]
+cd RWU_RV/RV_NoPipeline
+mkdir -p build_sta && cd build_sta
+tempus -stylus -log inside_sta -overwrite
+\end{lstlisting}
+  In the Tempus console:
+\begin{lstlisting}[style=sh,basicstyle=\ttfamily\scriptsize]
+source $::env(XFAB_PATHS)                ;# LEF_FILES, libraries
+read_mmmc     ../scripts/xh018_mmmc_sta.tcl
+read_physical -lefs $LEF_FILES
+read_netlist  ../build_innovus/cc_chip_top_routed.v -top cc_chip_top
+init_design
+foreach rc {rc_max rc_typ rc_min} {
+  read_spef -rc_corner $rc ../build_quantus/cc_chip_top_${rc}.spef
+}
+\end{lstlisting}
+  \footnotesize
+  \begin{itemize}
+    \item \cmd{-stylus}: Tempus uses the new command names (\cmd{read\_netlist},
+      \cmd{report\_timing -view})
+    \item The same lines as section 1 of \cmd{03b\_rv64\_sta.tcl}
+  \end{itemize}
+\end{block}
+\end{frame}
+
+\renewcommand{\assubtitle}{3) Analysis Settings and First Check}
+\begin{frame}[fragile]
+\frametitle{\astitle}
+\begin{block}{\assubtitle}
+\begin{lstlisting}[style=sh]
+set_interactive_constraint_modes [all_constraint_modes]
+set_propagated_clock [all_clocks]
+set_interactive_constraint_modes {}
+set_db timing_analysis_type ocv
+set_db timing_analysis_cppr both
+set_db delaycal_enable_si   true
+check_timing -verbose
+report_analysis_coverage
+\end{lstlisting}
+  \begin{itemize}
+    \item Try it once \emph{before} \cmd{set\_propagated\_clock}:
+      \cmd{report\_timing} shows \cmd{(I)}, the hold slack is too optimistic
+    \item Without \cmd{delaycal\_enable\_si}: the same as \cmd{sta.sh -{}-no-si}
+    \item What to look for: \emph{Reading the Reports}
+  \end{itemize}
+\end{block}
+\end{frame}
+
+\renewcommand{\assubtitle}{4) Ask Questions}
+\begin{frame}[fragile]
+\frametitle{\astitle}
+\begin{block}{\assubtitle}
+\begin{lstlisting}[style=sh,basicstyle=\ttfamily\scriptsize]
+report_timing -late  -view av_slow       -max_paths 5
+report_timing -early -view av_jtag_fast  -max_paths 5
+report_timing -early -view av_shift_fast -path_type full_clock
+report_timing -late  -view av_capt_slow \
+              -from [get_clocks tck_scan] -to [get_clocks tck_scan]
+report_constraint -all_violators
+report_case_analysis
+\end{lstlisting}
+  \footnotesize
+  \begin{itemize}
+    \item One view at a time: compare \cmd{av\_fast} with
+      \cmd{av\_jtag\_fast} -- why is the JTAG hold slack the smallest?
+    \item \cmd{-path\_type full\_clock}: the clock tree in the path, the
+      place to look for skew
+    \item \cmd{-from/-to tck\_scan}: only the scan flip-flops, not the CGU
+  \end{itemize}
+\end{block}
+\end{frame}
+
+% VERIFY-LAB: gui_show and the timing debugger in Tempus 26.10
+\renewcommand{\assubtitle}{5) SDF and the Tempus GUI}
+\begin{frame}[fragile]
+\frametitle{\astitle}
+\begin{block}{\assubtitle}
+\begin{lstlisting}[style=sh,basicstyle=\ttfamily\scriptsize]
+write_sdf -recompute_parallel_arcs -min_view av_fast \
+          -max_view av_slow cc_chip_top_sta_func.sdf
+gui_show                                 ;# optional
+exit
+\end{lstlisting}
+  \footnotesize
+  \begin{itemize}
+    \item The SDF is the input of the post-route GLS (next section);
+      \cmd{03b} also writes \cmd{cc\_chip\_top\_sta\_scan.sdf}
+    \item \cmd{gui\_show}: Tempus has no layout, but a timing debugger:
+      path list, slack histogram, path details
+    \item All typed commands are in \cmd{inside\_sta.cmd}
+  \end{itemize}
+\end{block}
+\end{frame}
+
+\renewcommand{\assubtitle}{Shortcut: the Script, then Questions}
+\begin{frame}[fragile]
+\frametitle{\astitle}
+\begin{block}{\assubtitle}
+  In a new Tempus session in \cmd{build\_sta/}:
+\begin{lstlisting}[style=sh]
+set NETLIST  ../build_innovus/cc_chip_top_routed.v
+set SPEF_DIR ../build_quantus
+set SI       1
+source ../scripts/03b_rv64_sta.tcl
+\end{lstlisting}
+  \begin{itemize}
+    \item Runs steps 2--5 and writes all reports (\cmd{sta\_*.rpt},
+      \cmd{sta\_summary.txt}) and both SDF files
+    \item The three \cmd{set} lines are the defaults of \cmd{03b}; change
+      them to analyse another netlist or SPEF
+    \item The session stays open: continue with step 4
+  \end{itemize}
+\end{block}
+\end{frame}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 % Open points
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 \section{Open Points}
