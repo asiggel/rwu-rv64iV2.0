@@ -476,22 +476,26 @@ cd RWU_RV/RV_NoPipeline
 \begin{frame}[fragile]
 \frametitle{\astitle}
 \begin{block}{\assubtitle}
+  \footnotesize
   After \cmd{innovus\_pnr.sh -s fp}, in the Innovus console:
-\begin{lstlisting}[style=sh]
+\begin{lstlisting}[style=sh,basicstyle=\ttfamily\scriptsize]
 place_design                         # stage place
 report_area
 create_ccopt_clock_tree_spec         # stage cts
 ccopt_design
 report_timing -max_paths 5
+set_db route_design_detail_fix_antenna      true
+set_db route_design_antenna_diode_insertion true
+set_db route_design_antenna_cell_name       $ANTENNA_CELL
 routeDesign                          # stage route
+ecoRoute -fix_drc                    # remaining DRC violations
 report_timing -max_paths 5
 verify_connectivity -type all
 verify_drc                           # markers appear in the layout
 \end{lstlisting}
   \begin{itemize}
     \item The same commands, in the same order, as in
-      \cmd{02\_rv64\_floorplan\_pnr.tcl}
-    \item Watch the layout after each command
+      \cmd{02\_rv64\_floorplan\_pnr.tcl}; watch the layout after each one
     \item Nothing is saved: \cmd{write\_db my.db} if you want to keep it
   \end{itemize}
 \end{block}
@@ -839,6 +843,169 @@ cd RWU_RV/RV_NoPipeline
       grow when the core gets too full
     \item Die size and pad count are fixed in the spec (section 4.1.3):
       change the spec first, then the script
+  \end{itemize}
+\end{block}
+\end{frame}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% Inside Cadence
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Inside Cadence}
+\renewcommand{\astitle}{Inside Cadence}
+\begin{frame}
+\frametitle{\astitle}
+\textcolor{red}{Inside Cadence: Tcl scripts, console and GUI}
+\end{frame}
+
+\renewcommand{\assubtitle}{The Idea}
+\begin{frame}
+\frametitle{\astitle}
+\begin{block}{\assubtitle}
+  \begin{itemize}
+    \item No shell wrapper: Innovus is started by hand, everything else is Tcl
+    \item One session with console \emph{and} GUI:
+      \begin{enumerate}
+        \item Floorplan, pad ring and power grid: the flow script, stopped after \cmd{fp}
+        \item Place, CTS and route: typed in the console, one command at a time
+        \item Checks and reports in the same console
+      \end{enumerate}
+    \item After every command the GUI shows the new state of the layout
+    \item Before you start: \cmd{XFAB\_PATHS} must be set and Genus must
+      have written \cmd{build\_genus/innovus/cc\_chip\_top.db}
+  \end{itemize}
+\end{block}
+\end{frame}
+
+\renewcommand{\assubtitle}{1) Start Innovus}
+\begin{frame}[fragile]
+\frametitle{\astitle}
+\begin{block}{\assubtitle}
+\begin{lstlisting}[style=sh]
+cd RWU_RV/RV_NoPipeline
+mkdir -p build_innovus && cd build_innovus
+ln -sfn ../build_genus/innovus innovus
+innovus -log inside -overwrite
+\end{lstlisting}
+  \begin{itemize}
+    \item The link: the flow reads \cmd{innovus/cc\_chip\_top.db} relative
+      to the run directory
+    \item No \cmd{-batch}: the GUI opens, still empty
+    \item The terminal becomes the Innovus console (\cmd{innovus 1>});
+      every command typed there acts on the design in the GUI
+    \item \cmd{-log inside}: \cmd{inside.log}, \cmd{inside.logv}, \cmd{inside.cmd}
+  \end{itemize}
+\end{block}
+\end{frame}
+
+\renewcommand{\assubtitle}{2) Floorplan with the Flow Script}
+\begin{frame}[fragile]
+\frametitle{\astitle}
+\begin{block}{\assubtitle}
+  In the Innovus console:
+\begin{lstlisting}[style=sh]
+set STOP_AFTER fp
+source ../scripts/02_rv64_floorplan_pnr.tcl
+\end{lstlisting}
+  \begin{itemize}
+    \item The script reads the Genus database and \cmd{\$XFAB\_PATHS}, builds
+      the floorplan, the pad ring, the SRAM macros and the power grid
+      (\cmd{02a}), writes \cmd{cc\_chip\_top\_fp.db} and returns
+    \item The \cmd{AS-pnr:} lines appear in the console
+    \item GUI: key \cmd{f} fits the die; die, core, 26 pads, two macros,
+      power ring and stripes
+    \item The script's variables stay set, e.g.\ \cmd{\$ANTENNA\_CELL}
+      (needed for routing)
+  \end{itemize}
+\end{block}
+\end{frame}
+
+\renewcommand{\assubtitle}{3) Place and Clock Tree by Hand}
+\begin{frame}[fragile]
+\frametitle{\astitle}
+\begin{block}{\assubtitle}
+\begin{lstlisting}[style=sh]
+place_design
+write_db cc_chip_top_placed.db
+report_area
+create_ccopt_clock_tree_spec
+ccopt_design
+write_db cc_chip_top_cts.db
+report_timing -max_paths 10
+\end{lstlisting}
+  \begin{itemize}
+    \item The same commands as stages \cmd{place} and \cmd{cts} of
+      \cmd{02\_rv64\_floorplan\_pnr.tcl}
+    \item After \cmd{place\_design}: Amoeba view, where did the CPU go?
+    \item After \cmd{ccopt\_design}: \emph{Clock $\rightarrow$ CCOpt Clock
+      Tree Debugger}
+    \item \cmd{write\_db}: a checkpoint to come back to (last slide)
+  \end{itemize}
+\end{block}
+\end{frame}
+
+\renewcommand{\assubtitle}{4) Route by Hand}
+\begin{frame}[fragile]
+\frametitle{\astitle}
+\begin{block}{\assubtitle}
+\begin{lstlisting}[style=sh]
+set_db route_design_detail_fix_antenna      true
+set_db route_design_antenna_diode_insertion true
+set_db route_design_antenna_cell_name       $ANTENNA_CELL
+routeDesign
+ecoRoute -fix_drc
+write_db cc_chip_top_routed.db
+\end{lstlisting}
+  \begin{itemize}
+    \item Without the three \cmd{set\_db}: antenna violations after routing
+    \item \cmd{\$ANTENNA\_CELL} comes from \cmd{\$XFAB\_PATHS}; the flow
+      script has read it in step 2
+    \item \cmd{ecoRoute -fix\_drc}: second repair pass on the remaining DRC
+      violations
+    \item \cmd{routeDesign}, \cmd{ecoRoute}: legacy names, see Pitfalls
+  \end{itemize}
+\end{block}
+\end{frame}
+
+\renewcommand{\assubtitle}{5) Check and Evaluate}
+\begin{frame}[fragile]
+\frametitle{\astitle}
+\begin{block}{\assubtitle}
+\begin{lstlisting}[style=sh]
+verify_drc -limit 100000 -report cc_chip_top_drc.rpt
+verifyProcessAntenna -report cc_chip_top_antenna.rpt
+verify_connectivity -type all
+report_timing -max_paths 5
+summaryReport -outfile cc_chip_top_route_summary.rpt
+\end{lstlisting}
+  \begin{itemize}
+    \item What to look for: P\&R without GUI, \emph{Reading the Results}
+    \item DRC markers: \emph{Tools $\rightarrow$ Violation Browser};
+      worst path: \emph{Timing $\rightarrow$ Debug Timing}
+    \item All typed commands are in \cmd{inside.cmd}
+      $\rightarrow$ copy them into your own script
+    \item End: \cmd{exit}
+  \end{itemize}
+\end{block}
+\end{frame}
+
+% VERIFY-LAB: read_db into a new session, then continue with route
+\renewcommand{\assubtitle}{Continue from a Checkpoint}
+\begin{frame}[fragile]
+\frametitle{\astitle}
+\begin{block}{\assubtitle}
+  New session in \cmd{build\_innovus/}, e.g.\ after the clock tree:
+\begin{lstlisting}[style=sh]
+innovus -log inside -overwrite
+read_db cc_chip_top_cts.db
+source $::env(XFAB_PATHS)            # $ANTENNA_CELL for step 4
+\end{lstlisting}
+  \begin{itemize}
+    \item Then continue with step 4 (route)
+    \item One design per session: for another checkpoint, \cmd{exit} and
+      start again
+    \item Next Innovus step, also in a new session:
+      \cmd{source ../scripts/02d\_rv64\_postroute.tcl} reads
+      \cmd{cc\_chip\_top\_routed.db} itself (\cmd{05\_DokuINNOVUSPost})
   \end{itemize}
 \end{block}
 \end{frame}
