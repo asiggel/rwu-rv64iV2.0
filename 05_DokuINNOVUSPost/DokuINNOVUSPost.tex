@@ -480,6 +480,148 @@ verifyProcessAntenna -report cc_chip_top_antenna.rpt
 \end{frame}
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% Inside Cadence
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Inside Cadence}
+\renewcommand{\astitle}{Inside Cadence}
+\begin{frame}
+\frametitle{\astitle}
+\textcolor{red}{Inside Cadence: Tcl scripts, console and GUI}
+\end{frame}
+
+\renewcommand{\assubtitle}{The Idea}
+\begin{frame}
+\frametitle{\astitle}
+\begin{block}{\assubtitle}
+  \begin{itemize}
+    \item No shell wrapper: Innovus is started by hand, everything else is Tcl
+    \item One session with console \emph{and} GUI:
+      \begin{enumerate}
+        \item Timing repair: \cmd{02d\_rv64\_postroute.tcl}, stopped after \cmd{opt}
+        \item Look at the repair: reports and GUI
+        \item Fillers and metal fill: typed in the console
+        \item Hand-off and GDS: the two small scripts \cmd{02b}, \cmd{02c}
+      \end{enumerate}
+    \item Before you start: \cmd{XFAB\_PATHS} must be set and
+      \cmd{build\_innovus/cc\_chip\_top\_routed.db} must exist
+      (03\_DokuINNOVUS)
+  \end{itemize}
+\end{block}
+\end{frame}
+
+\renewcommand{\assubtitle}{1) Start and Optimize with the Script}
+\begin{frame}[fragile]
+\frametitle{\astitle}
+\begin{block}{\assubtitle}
+\begin{lstlisting}[style=sh]
+cd RWU_RV/RV_NoPipeline/build_innovus
+innovus -log inside_post -overwrite
+\end{lstlisting}
+  In the Innovus console:
+\begin{lstlisting}[style=sh]
+set STOP_AFTER     opt
+set EXTRACT_EFFORT medium
+source ../scripts/02d_rv64_postroute.tcl
+\end{lstlisting}
+  \begin{itemize}
+    \item The script reads \cmd{cc\_chip\_top\_routed.db} itself: start
+      with an empty session
+    \item It adds the scan hold views, times the design, runs
+      \cmd{optDesign} and writes \cmd{cc\_chip\_top\_postopt.db}
+    \item \cmd{\$XFAB\_PATHS} is read: \cmd{\$CORE\_FILLERS},
+      \cmd{\$FILL\_LAYERS} stay set for step 3
+  \end{itemize}
+\end{block}
+\end{frame}
+
+% VERIFY-LAB: FE_PHC prefix of the hold cells in Innovus 26.10
+\renewcommand{\assubtitle}{2) Look at the Timing Repair}
+\begin{frame}[fragile]
+\frametitle{\astitle}
+\begin{block}{\assubtitle}
+\begin{lstlisting}[style=sh]
+exec head -40 cc_chip_top_post_hold_pre.rpt   ;# before
+report_timing -early -max_paths 5             ;# after, live
+report_timing -late  -max_paths 5
+llength [get_db insts FE_PHC*]                ;# hold cells
+\end{lstlisting}
+  \begin{itemize}
+    \item Hold before $<0$, after $\geq 0$; setup slightly worse
+      (Reading the Result)
+    \item Hold cells: \emph{Edit $\rightarrow$ Find/Select Object}
+      \cmd{FE\_PHC*} $\rightarrow$ where in the layout did they go?
+    \item Worst path in the layout: \emph{Timing $\rightarrow$ Debug Timing}
+  \end{itemize}
+\end{block}
+\end{frame}
+
+\renewcommand{\assubtitle}{3) Fillers and Metal Fill by Hand}
+\begin{frame}[fragile]
+\frametitle{\astitle}
+\begin{block}{\assubtitle}
+\begin{lstlisting}[style=sh]
+addFiller -cell $CORE_FILLERS -prefix FILLER
+addMetalFill -layer $FILL_LAYERS
+verifyMetalDensity -report cc_chip_top_density.rpt
+verify_connectivity -type all > cc_chip_top_connectivity.rpt
+report_area > cc_chip_top_final_area.rpt
+write_db cc_chip_top_final.db
+\end{lstlisting}
+  \begin{itemize}
+    \item The same commands as stage \cmd{finish} of \cmd{02d}
+    \item Only after the last cell change: \cmd{optDesign} needs the gaps
+      that the fillers close
+    \item GUI after \cmd{addFiller}: no gaps in the rows; after
+      \cmd{addMetalFill}: switch the metal layers one by one
+  \end{itemize}
+\end{block}
+\end{frame}
+
+\renewcommand{\assubtitle}{4) Hand-off and GDS}
+\begin{frame}[fragile]
+\frametitle{\astitle}
+\begin{block}{\assubtitle}
+\begin{lstlisting}[style=sh]
+source ../scripts/02b_rv64_export.tcl   ;# netlists, DEF
+source ../scripts/02c_rv64_gds.tcl      ;# labels, merged GDS
+verify_drc -limit 100000 -report cc_chip_top_drc.rpt
+verifyProcessAntenna -report cc_chip_top_antenna.rpt
+exit
+\end{lstlisting}
+  \begin{itemize}
+    \item \cmd{02b}: \cmd{cc\_chip\_top\_routed.v}, \cmd{\_routed.def},
+      \cmd{\_lvs.v} (Under the Hood f)
+    \item \cmd{02c}: \cmd{cc\_chip\_top.gds} and \cmd{cc\_chip\_top\_gds.rpt}:
+      \cmd{missing} must be 0 (Under the Hood g)
+    \item The last two lines: the physical checks of \cmd{innovus\_post.sh}
+    \item All typed commands are in \cmd{inside\_post.cmd}
+  \end{itemize}
+\end{block}
+\end{frame}
+
+% VERIFY-LAB: scan hold views of 02d restored by read_db postopt.db
+\renewcommand{\assubtitle}{Continue from a Checkpoint}
+\begin{frame}[fragile]
+\frametitle{\astitle}
+\begin{block}{\assubtitle}
+  New session in \cmd{build\_innovus/}, e.g.\ after the optimization:
+\begin{lstlisting}[style=sh]
+innovus -log inside_post -overwrite
+read_db cc_chip_top_postopt.db
+source $::env(XFAB_PATHS)        ;# $CORE_FILLERS, $FILL_LAYERS, GDS files
+\end{lstlisting}
+  \begin{itemize}
+    \item Then continue with step 3
+    \item Only look: \cmd{read\_db cc\_chip\_top\_final.db}
+      (= \cmd{innovus\_post.sh -o finish})
+    \item One design per session: for another checkpoint, \cmd{exit} and
+      start again
+    \item The scan hold views of \cmd{02d} are stored in the checkpoint
+  \end{itemize}
+\end{block}
+\end{frame}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 % Pitfalls
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 \section{Pitfalls}
