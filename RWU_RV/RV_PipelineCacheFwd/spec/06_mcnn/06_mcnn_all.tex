@@ -14,16 +14,25 @@
   \hline
   \multicolumn{3}{|l|}{History} \\
   \hline
-  \multicolumn{1}{|l}{Target Spec.} & \multicolumn{1}{l}{Current version : 0.1, 2026-11-06} & \multicolumn{1}{l|}{Author: A. Siggelkow}\\
-  \multicolumn{1}{|l}{ } & \multicolumn{1}{l}{Previous version : ---} & \multicolumn{1}{l|}{ }\\
+  \multicolumn{1}{|l}{Target Spec.} & \multicolumn{1}{l}{Current version : 0.2, 2026-12-03} & \multicolumn{1}{l|}{Author: A. Siggelkow}\\
+  \multicolumn{1}{|l}{ } & \multicolumn{1}{l}{Previous version : 0.1, 2026-11-06} & \multicolumn{1}{l|}{ }\\
   \hline
   \hline
   Paragraph (in previous version) & Paragraph (in current version) / date & Subjects (major changes since last revision) \\
   \hline
   \hline
-  \multicolumn{3}{|l|}{Current Chapter Version: C0.1; Date: 2026-11-06} \\
+  \multicolumn{3}{|l|}{Current Chapter Version: C0.2; Date: 2026-12-03} \\
   \hline
   & \ref{ch:mcnn} / 2026-11-06 & First draft of the architecture concept for Variant~C (AS, Claude) \\
+  \hline
+  \ref{sec:mcnnmem}, \ref{sec:mcnnopen} & \ref{sec:mcnnscope}, \ref{subsec:mcnnsizes} / 2026-12-03 &
+    Target technology X-FAB XH018 instead of XH035 (MCNN-SY-004); SRAM area
+    estimate based on the XH018 macros of Variant~A (CC) \\
+  \hline
+  \ref{sec:mcnnsync} & \ref{subsec:mcnnclint}, \ref{sec:mcnnsync} / 2026-12-03 &
+    New CLINT0 (\texttt{mtime}, \texttt{mtimecmp}, \texttt{msip} per hart);
+    IPIs moved from MBOX0 to CLINT0; MTIP added (MCNN-CO-005, MCNN-SN-002,
+    MCNN-SN-004) (CC) \\
   \hline
 \end{tabularx}
 \end{table}
@@ -62,6 +71,11 @@ The guiding ideas are:
     controller, the ICU, the shared interrupt register block
     \texttt{as\_irq\_peripheral} and the peripheral kernels are reused.
 \end{itemize}
+
+\textbf{Target technology:} X-FAB \textbf{XH018} (180\,nm), the same
+technology as Variant~A, so that the Cadence flow, the SRAM macros and the
+pad ring of Variant~A can be reused (MCNN-SY-004). Variant~B is still
+specified for XH035 (Section~\ref{sec:archtech}).
 
 Variant~C is a teaching and demonstrator chip. It is not intended to
 compete with dedicated NN accelerators; the extension path towards such an
@@ -137,6 +151,12 @@ with the category codes of Table~\ref{tab:mcnnReqCat}.
     Coherence is guaranteed by software and the DMA controller
     (Section~\ref{sec:mcnnmem}). \\
   \hline
+  MCNN-SY-004 &
+    The target technology \textit{shall} be X-FAB XH018 (180\,nm,
+    \texttt{D\_CELLS\_HD}, \texttt{IO\_CELLS\_3V}, XH018 SPRAM macros). &
+    Same technology and Cadence flow as Variant~A; die cost is about half
+    of XH035 for the same design. \\
+  \hline
   MCNN-CO-001 &
     All cores \textit{shall} implement RV64I plus the
     \textbf{M} extension (MUL, MULH, MULHSU, MULHU, MULW, DIV, DIVU, REM,
@@ -164,9 +184,12 @@ with the category codes of Table~\ref{tab:mcnnReqCat}.
   \hline
   MCNN-CO-005 &
     All cores \textit{shall} evaluate the machine software interrupt
-    (\texttt{mip.MSIP}, bit~3) in addition to \texttt{mip.MEIP}. &
-    Inter-processor interrupts (MCNN-SN-002).
-    Currently only \texttt{irq\_ext\_i[7]} (MEIP) is evaluated. \\
+    (\texttt{mip.MSIP}, bit~3) and the machine timer interrupt
+    (\texttt{mip.MTIP}, bit~7) in addition to \texttt{mip.MEIP}; both are
+    driven by CLINT0. &
+    \texttt{cc\_trap\_csr} already provides the inputs
+    \texttt{irq\_m\_soft\_i} and \texttt{irq\_m\_timer\_i}; Variant~B ties
+    them to 0. \\
   \hline
   MCNN-CO-006 &
     The reset vector \textit{shall} be a per-hart parameter. &
@@ -254,15 +277,31 @@ with the category codes of Table~\ref{tab:mcnnReqCat}.
     Mutual exclusion without the A extension. \\
   \hline
   MCNN-SN-002 &
-    The mailbox block \textit{shall} allow every hart to set and clear the
+    Inter-processor interrupts (IPI) \textit{shall} be provided by the
+    \texttt{msip} registers of CLINT0: every hart can set and clear the
     MSIP interrupt of every hart. &
-    Inter-processor interrupts (IPI). \\
+    Standard RISC-V mechanism; MBOX0 provides no IPIs. \\
   \hline
   MCNN-SN-003 &
     After reset the workers \textit{shall} be held inactive until Core0
     releases them via the mailbox register \textbf{MBOX0\_HART\_RUN}. &
     Core0 loads the ITCMs before the workers fetch their first
     instruction. \\
+  \hline
+  MCNN-SN-004 &
+    The system \textit{shall} contain a CLINT (\textbf{CLINT0}) with one
+    64-bit \texttt{mtime} counter shared by all harts and one
+    \texttt{msip} and one 64-bit \texttt{mtimecmp} register per hart
+    (Section~\ref{subsec:mcnnclint}). &
+    Timer for time-outs, scheduling and performance measurement;
+    register layout compatible with the de-facto standard CLINT
+    (SiFive), so existing software can be reused. \\
+  \hline
+  MCNN-SN-005 &
+    The \texttt{time} CSR (\texttt{0xC01}) \textit{may} be implemented as
+    a read-only copy of \texttt{mtime}. &
+    Without it, software reads \texttt{mtime} by a load from CLINT0;
+    Variant~B traps \texttt{time} as illegal. \\
   \hline
   MCNN-IF-001 &
     Variant~C \textit{shall} reuse QSPI0 for the NOR Flash (boot code and
@@ -361,9 +400,9 @@ Red connections are AXI4, green connections AXI4-Lite.
   \draw[thick, green!50!black, ->] (4.1,4.2) -- (4.1,5.5);
   \draw[thick, green!50!black, ->] (3.0,4.2) -- (3.0,5.5);
 
-  \foreach \n/\x in {GPIO0/5.3, UART0/7.1, CGU/8.9, ICU0/10.7, MBOX0/12.5, HOSTIF0/14.3} {
-    \filldraw[fill=gray!15, draw=black] (\x-0.8,2.3) rectangle (\x+0.8,3.4);
-    \node[font=\small] at (\x,2.85) {\textbf{\n}};
+  \foreach \n/\x in {GPIO0/4.9, UART0/6.5, CGU/8.1, ICU0/9.7, CLINT0/11.3, MBOX0/12.9, HOSTIF0/14.5} {
+    \filldraw[fill=gray!15, draw=black] (\x-0.75,2.3) rectangle (\x+0.75,3.4);
+    \node[font=\footnotesize] at (\x,2.85) {\textbf{\n}};
     \draw[thick, green!50!black, ->] (\x,4.2) -- (\x,3.4);
   }
 
@@ -372,13 +411,13 @@ Red connections are AXI4, green connections AXI4-Lite.
   \node at (1.7,0.7) {\textbf{NOR Flash}};
   \draw[thick, <->] (1.7,5.5) -- (1.7,1.2) node[pos=0.6, left, font=\small]{QSPI};
 
-  \filldraw[fill=gray!5, draw=black] (6.1,0.2) rectangle (8.1,1.2);
-  \node[font=\small, align=center] at (7.1,0.7) {USB-UART\\$\rightarrow$ PC};
-  \draw[thick, <->] (7.1,2.3) -- (7.1,1.2);
+  \filldraw[fill=gray!5, draw=black] (5.5,0.2) rectangle (7.5,1.2);
+  \node[font=\small, align=center] at (6.5,0.7) {USB-UART\\$\rightarrow$ PC};
+  \draw[thick, <->] (6.5,2.3) -- (6.5,1.2);
 
-  \filldraw[fill=gray!5, draw=black] (13.1,0.2) rectangle (15.5,1.2);
-  \node[font=\small, align=center] at (14.3,0.7) {FT232H FIFO\\$\rightarrow$ USB $\rightarrow$ PC};
-  \draw[thick, <->] (14.3,2.3) -- (14.3,1.2);
+  \filldraw[fill=gray!5, draw=black] (13.3,0.2) rectangle (15.6,1.2);
+  \node[font=\small, align=center] at (14.45,0.7) {FT232H FIFO\\$\rightarrow$ USB $\rightarrow$ PC};
+  \draw[thick, <->] (14.5,2.3) -- (14.5,1.2);
 
   % ---- legend ----
   \draw[thick, red] (8.6,1.0) -- (9.4,1.0);
@@ -421,7 +460,10 @@ Red connections are AXI4, green connections AXI4-Lite.
   \hline
   DMAC0 & new & 2D tile transfers Flash/SRAM/TCM \\
   \hline
-  MBOX0 & new & Hart release, IPIs, semaphores, message registers \\
+  CLINT0 & new & \texttt{mtime}, per-hart \texttt{mtimecmp} (MTIP) and
+    \texttt{msip} (IPIs) \\
+  \hline
+  MBOX0 & new & Hart release, semaphores, message registers \\
   \hline
   HOSTIF0 & new & FT232H synchronous FIFO interface \\
   \hline
@@ -452,8 +494,8 @@ The M extension is implemented as a multi-cycle unit in the EX stage that
 stalls the pipeline until the result is available (MCNN-CO-002).
 A radix-4 iterative multiplier needs 32 cycles for $64\times64$ bit plus
 setup; a radix-2 restoring divider needs 64 cycles plus setup.
-A fully combinational $64\times64$ multiplier is not recommended: in a
-350\,nm process it would dominate both the area and the critical path.
+A fully combinational $64\times64$ multiplier is not recommended: even in
+XH018 (180\,nm) it would dominate both the area and the critical path.
 
 The low performance of MUL is acceptable because the NN inner loop does not
 use it (see Section~\ref{subsec:mcnnperf}): MUL is used once per output
@@ -529,12 +571,62 @@ inline-assembly macro.
   \item \texttt{mhartid} (\texttt{0xF14}, read-only): parameter
     \texttt{HART\_ID}, 0 for Core0, 1\ldots4 for the workers (MCNN-CO-004).
   \item \texttt{mip.MSIP} / \texttt{mie.MSIE} (bit~3): software interrupt,
-    driven by MBOX0 (MCNN-CO-005), cause code \texttt{0x8000\ldots0003}.
+    driven by \texttt{msip}[$h$] of CLINT0 (MCNN-CO-005), cause code
+    \texttt{0x8000\ldots0003}.
+  \item \texttt{mip.MTIP} / \texttt{mie.MTIE} (bit~7): timer interrupt,
+    driven by CLINT0 while \texttt{mtime}\,$\geq$\,\texttt{mtimecmp}[$h$],
+    cause code \texttt{0x8000\ldots0007}.
   \item \texttt{mip.MEIP} (bit~11): Core0: \texttt{icu\_irq\_o} of ICU0 as in
     Variants~A/B. Workers: interrupt of their own DMA channel.
   \item Reset vector: parameter \texttt{RESET\_PC}; Core0: Flash base,
     workers: local ITCM base (MCNN-CO-006).
 \end{itemize}
+
+\subsection{Core-Local Interruptor CLINT0}
+\label{subsec:mcnnclint}
+
+CLINT0 is an AXI4-Lite slave with the register layout of the de-facto
+standard RISC-V CLINT (Table~\ref{tab:mcnnclintregs}). Each hart $h$ has
+two level outputs: \texttt{msip\_o[$h$]} to \texttt{irq\_m\_soft\_i} and
+\texttt{mtip\_o[$h$]} $=$ (\texttt{mtime}\,$\geq$\,\texttt{mtimecmp}[$h$])
+to \texttt{irq\_m\_timer\_i} of the core. Both stay set until software
+clears \texttt{msip}[$h$] or writes a larger \texttt{mtimecmp}[$h$]
+(level-sensitive, as defined by the RISC-V privileged specification).
+CLINT0 does not use \texttt{as\_irq\_peripheral}: the outputs are not
+collected in a RIS/MIS register and do not pass through ICU0.
+
+\begin{table}[H]
+\caption{CLINT0 Registers (proposal, offsets as in the standard CLINT)}
+\label{tab:mcnnclintregs}
+\centering
+{\footnotesize
+\begin{tabularx}{\textwidth}{|l |l |l |X|}
+  \hline
+  Offset & Name & Mode & Description \\
+  \hline
+  \hline
+  \texttt{0x0000} + $4h$ & MSIP$h$ & rw & Bit~0: software interrupt
+    pending of hart $h$ ($h = 0\ldots4$); bits 31:1 read 0 \\
+  \hline
+  \texttt{0x4000} + $8h$ & MTIMECMP$h$ & rw & 64-bit compare value of hart
+    $h$; reset value all ones (no timer interrupt after reset) \\
+  \hline
+  \texttt{0xBFF8} & MTIME & rw & 64-bit counter, incremented by the timer
+    tick (TBD: system clock or a divided reference clock from the CGU) \\
+  \hline
+\end{tabularx}}
+\end{table}
+
+\textbf{Access width:} the registers are naturally aligned 64-bit (MTIME,
+MTIMECMP) or 32-bit (MSIP) words. 32-bit accesses to the upper or lower
+half of MTIME and MTIMECMP are permitted, so that RV32 harts can use the
+standard sequences (read MTIME with the high--low--high loop; write
+MTIMECMP as low half all ones, high half, low half).
+
+\textbf{Tick:} \texttt{mtime} must count at a constant rate independent of
+clock gating of the cores. A fixed tick derived from the CGU is preferred
+over the core clock if \texttt{clk\_core\_div} is changed at run time
+(open issue MCNN-OI-07).
 
 %=============================================================
 % Memory architecture
@@ -630,6 +722,9 @@ the peripheral bus (Table~\ref{tab:sysmap}).
   \hline
   \texttt{0x0000\_0001\_0000\_0E00} & 512\,B & HOSTIF0 & Section~\ref{sec:mcnnext}. \\
   \hline
+  \texttt{0x0000\_0001\_0001\_0000} & 64\,KB & CLINT0 & Table~\ref{tab:mcnnclintregs};
+    standard CLINT size, mostly unused. \\
+  \hline
 \end{tabularx}}
 \end{table}
 
@@ -666,17 +761,22 @@ fits completely into the shared SRAM.
 \end{tabularx}}
 \end{table}
 
-\textbf{Area is the critical resource.} In the XH035 process
-(Section~\ref{subsec:sramSelection}) SRAM macros are large; the total area
-of Table~\ref{tab:mcnnsram} must be estimated with the SPRAM compiler before
-the sizes are frozen (open issue MCNN-OI-01). The first reduction steps are,
+\textbf{Area is the critical resource.} In XH018 the SRAM macros dominate
+the die area: in Variant~A, 40\,KiB of XH018 SPRAM need about
+2\,mm\textsuperscript{2} (rounded, see the Variant~A specification).
+Scaling linearly, the $\approx$124\,KB of Table~\ref{tab:mcnnsram} need about
+6\,mm\textsuperscript{2} of SRAM alone, plus five cores, the crossbar and
+the pad ring. Small macros (4\,KB TCM banks) have a larger overhead per bit
+than the 32\,KiB I-Mem of Variant~A, so the real figure is likely higher.
+The total area must be determined with the XH018 SPRAM compiler before the
+sizes are frozen (open issue MCNN-OI-01). The first reduction steps are,
 in this order: \texttt{NR\_WORKERS}\,=\,2, shared SRAM 32\,KB (weights
 streamed from Flash by DMA), DTCM banks 2\,KB.
 
 \subsection{Double Buffering}
 \label{subsec:mcnnpingpong}
 
-The XH035 SPRAM macros have a single port. A DMA write and a core access to
+The XH018 SPRAM macros have a single port. A DMA write and a core access to
 the same macro therefore exclude each other. Each worker DTCM is split into
 two macros (banks) which are used alternately:
 
@@ -841,7 +941,9 @@ shared block.
 \label{sec:mcnnsync}
 
 The cores do not implement the A extension (atomics). Mutual exclusion and
-signalling are provided by the peripheral MBOX0 instead. Its registers are
+message passing are provided by the peripheral MBOX0 instead;
+inter-processor interrupts are provided by CLINT0
+(Section~\ref{subsec:mcnnclint}). Its registers are
 uncached and every access is a single, non-speculative bus transaction,
 so a read with a side effect is safe.
 
@@ -857,12 +959,6 @@ so a read with a side effect is safe.
   \hline
   \texttt{0x000} & HART\_RUN & rw & Bit $h$\,=\,1 releases worker $h$ from its
     inactive state; it then starts at its reset vector. Bit 0 (Core0) reads 1. \\
-  \hline
-  \texttt{0x008} & IPI\_SET & w & Write-1 strobe: sets MSIP of hart $h$ for every bit $h$ written as 1 \\
-  \hline
-  \texttt{0x010} & IPI\_CLR & w & Write-1 strobe: clears MSIP of hart $h$ \\
-  \hline
-  \texttt{0x018} & IPI\_PEND & r & Current MSIP state of all harts \\
   \hline
   \texttt{0x040} + $8s$ & SEM$s$ & r/w & Semaphore $s = 0\ldots7$.
     \textbf{Read} returns the old value (0\,=\,was free) and sets the
@@ -881,10 +977,11 @@ so a read with a side effect is safe.
 simultaneous reads of the same free semaphore are executed one after the
 other; exactly one core reads 0.
 
-The MSIP bits are not stored in \texttt{as\_irq\_peripheral}: each bit
-drives the MSIP input of one hart directly and stays set until the
-receiving hart clears it via IPI\_CLR (level-sensitive software
-interrupt, as defined by the RISC-V privileged specification).
+\textbf{IPI:} the sender writes 1 to CLINT0 MSIP$h$ of the receiving hart
+$h$; the receiver clears it in its interrupt handler by writing 0. A
+broadcast to all workers takes one store per worker. The IPI registers
+were moved from MBOX0 to CLINT0 so that Variant~C uses the standard RISC-V
+mechanism, which existing run-time software expects.
 
 %=============================================================
 % External interfaces
@@ -1013,7 +1110,7 @@ loop needs about 13 cycles, i.e.\ $\approx$0.8 cycles per MAC.
 \end{tabularx}}
 \end{table}
 
-With $f_\text{clk}$ as the system clock frequency (TBD for XH035, see
+With $f_\text{clk}$ as the system clock frequency (TBD for XH018, see
 open issue MCNN-OI-02) the peak performance of four workers is
 \[
   P \approx 4 \cdot \frac{f_\text{clk}}{0.8} = 5 \cdot f_\text{clk}
@@ -1060,7 +1157,8 @@ determined in simulation (milestone M4, Table~\ref{tab:mcnnroadmap}).
     \texttt{nn.dot8} cover the corner cases $-128 \cdot -128$ in all lanes.
   \item \textbf{Block level:} DMAC0 (2D addressing, alignment errors,
     arbitration against the owning core), MBOX0 (semaphore contention of
-    five harts, IPI), crossbar (round-robin, no starvation),
+    five harts), CLINT0 (IPI to every hart, MTIP at the compare boundary,
+    32-bit access to the 64-bit registers), crossbar (round-robin, no starvation),
     \texttt{cc\_axil\_slave\_bpi} (protocol checker).
   \item \textbf{System level:} boot from the Flash model, release of the
     workers, ping-pong DMA, one complete MNIST inference.
@@ -1088,7 +1186,7 @@ determined in simulation (milestone M4, Table~\ref{tab:mcnnroadmap}).
   \hline
   M1 & M extension in \texttt{cc\_cpupipefwd} (Variant~B) & \texttt{rv64im} architectural tests pass; xsim and cocotb regression green \\
   \hline
-  M2 & \texttt{nn.dot8}, \texttt{mhartid}, MSIP & MNIST MLP on one core (Variant~B) bit-exact against the reference model \\
+  M2 & \texttt{nn.dot8}, \texttt{mhartid}, CLINT0 (MSIP, MTIP) & MNIST MLP on one core (Variant~B) bit-exact against the reference model \\
   \hline
   M3 & AXI4 with write channels, crossbar, AXI4-Lite bridge, \texttt{cc\_axil\_slave\_bpi} & All Variant~B tests pass on the new bus \\
   \hline
@@ -1114,11 +1212,11 @@ determined in simulation (milestone M4, Table~\ref{tab:mcnnroadmap}).
   ID & Issue \\
   \hline
   \hline
-  MCNN-OI-01 & Area of the SRAM macros of Table~\ref{tab:mcnnsram} in XH035;
+  MCNN-OI-01 & Area of the SRAM macros of Table~\ref{tab:mcnnsram} in XH018;
     decide \texttt{NR\_WORKERS} and memory sizes. \\
   \hline
-  MCNN-OI-02 & Achievable $f_\text{clk}$ in XH035 (critical paths: \texttt{nn.dot8}
-    adder tree, crossbar, SRAM access time, Table~\ref{tab:asSramTiming}). \\
+  MCNN-OI-02 & Achievable $f_\text{clk}$ in XH018 (critical paths: \texttt{nn.dot8}
+    adder tree, crossbar, access time of the XH018 SPRAM macros). \\
   \hline
   MCNN-OI-03 & Debug access to five harts (JTAG scan chain per hart or a
     debug module according to the RISC-V debug specification). \\
@@ -1132,6 +1230,9 @@ determined in simulation (milestone M4, Table~\ref{tab:mcnnroadmap}).
   \hline
   MCNN-OI-06 & Power: clock gating of idle workers requires a real
     \texttt{WFI} (MCNN-CO-007). \\
+  \hline
+  MCNN-OI-07 & Tick source of the CLINT0 \texttt{mtime} counter (system clock
+    or fixed reference from the CGU) and its frequency. \\
   \hline
 \end{tabularx}}
 \end{table}
