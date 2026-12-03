@@ -100,6 +100,16 @@ set PAD_PIN     PAD                           ;# bond pin of the IO cells
 set SEALRING_GDS    <sealring.gds>
 set SEALRING_CELL   <sealring_cell>
 set SEALRING_ORIGIN [list <x> <y>]            ;# e.g. minus the ring width
+# OR, when the PDK has the seal ring only as PCell (no GDS): leave
+# SEALRING_GDS unset and give the cross-section; 08a_rv64_sealring.tcl
+# draws it (cell default <TAPEOUT_TOP>_SEAL, origin default 0 0). One entry
+# per band {layer datatype d0 d1 ?n space?}, d = um outward from the die
+# edge, n parallel rings `space` apart; d0 = box: solid rectangle grown by
+# d1 (chip definition layer). Values from the seal ring rules of the PDK.
+# set SEALRING_SPEC [list {<layer> <dt> box <w>} {<layer> <dt> <d0> <d1>} \
+#                         {<layer> <dt> <d0> <d1> 2 <space>} ...]
+# Seal ring rule deck (Pegasus), run by tapeout.sh on the tape-out GDS:
+# set SEALRING_DRC  <ChipPeriphery_DRC.rul>
 # Optional (defaults in 08_rv64_tapeout.tcl):
 # set TAPEOUT_TOP    cc_chip_top_tapeout      ;# top cell name X-FAB gets
 # set LOGO_TEXT      [list "RWU" "RV64I" "2026"]  ;# A-Z 0-9 - . space

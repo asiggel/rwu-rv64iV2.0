@@ -294,8 +294,8 @@ cd RWU_RV/RV_NoPipeline
 05_rv64_pv: cc_chip_top_lvs_src.v: 138 leaf-cell stub(s),
             40236 instance(s) without devices removed
 === [pv] DRC drc_1 (pegasus)
-    <drc_deck>: 388 DRC result(s)
-      <antenna rule>      160
+    <drc_deck>: 421 DRC result(s)
+      <antenna rule>      188
       ...
       <via array rule>     26  (DFM recommendation)
 === [pv] LVS + ERC (pegasus)
@@ -394,8 +394,9 @@ FAIL  physical verification of cc_chip_top (all, pegasus)
 \begin{block}{\assubtitle}
   \footnotesize
   \begin{itemize}
-    \item \textbf{Antenna} (63 gates, 63 nets): every one is a gate on one
-      of the 96 SRAM output nets (checked against the DEF). The driver of
+    \item \textbf{Antenna} (03.12.2026: 96 gates on 73 nets; before: 63):
+      every one is a gate on an SRAM output net (checked
+      against the DEF); the count changes with every new route. The driver of
       these nets is a transistor \emph{inside} the SRAM; in the phantom it
       is missing, so the net looks unprotected. Innovus knows the diode
       area from the LEF and reports 0 antenna violations
@@ -554,7 +555,9 @@ FAIL  physical verification of cc_chip_top (all, pegasus)
                                    pad labels (\cmd{02c})\\[2pt]
     seal ring                    & cell of the PDK (\cmd{SEALRING\_CELL}) at
                                    \cmd{SEALRING\_ORIGIN}, \emph{outside}
-                                   the die: the chip grows by the ring width\\[2pt]
+                                   the die: the chip grows by the ring width;
+                                   PCell only $\rightarrow$ drawn by
+                                   \cmd{08a} (next page)\\[2pt]
     logo                         & \cmd{LOGO\_TEXT} (default
                                    \cmd{RWU / RV64I / 2026}) as pixel font on
                                    the top metal\\
@@ -568,6 +571,38 @@ FAIL  physical verification of cc_chip_top (all, pegasus)
       of the top metal
     \item Top cell: \cmd{TAPEOUT\_TOP} (default
       \cmd{cc\_chip\_top\_tapeout}); X-FAB may want its own name
+  \end{itemize}
+\end{block}
+\end{frame}
+
+\renewcommand{\assubtitle}{Seal Ring Without GDS: 08a}
+\begin{frame}[fragile]
+\frametitle{\astitle}
+\begin{block}{\assubtitle}
+  \footnotesize
+  \begin{itemize}
+    \item X-FAB ships the seal ring as PCell (\emph{PeripheralRing}) in
+      the ChipPeriphery add-on; here only its PVS rule deck is installed,
+      no Virtuoso library $\rightarrow$ no GDS of the ring
+    \item \cmd{08a\_rv64\_sealring.tcl} draws it: with \cmd{SEALRING\_SPEC}
+      and without \cmd{SEALRING\_GDS}, \cmd{08} calls it and writes
+      \cmd{build\_tapeout/sealring.gds} (cell \cmd{<TAPEOUT\_TOP>\_SEAL},
+      origin = die origin)
+    \item \cmd{SEALRING\_SPEC} (local \cmd{\$XFAB\_PATHS}, NDA): one band
+      per layer, distance outward from the die edge:
+  \end{itemize}
+\begin{lstlisting}[style=sh]
+set SEALRING_SPEC [list {<layer> <dt> box <w>} \
+    {<layer> <dt> <d0> <d1>} {<layer> <dt> <d0> <d1> 2 <space>} ...]
+\end{lstlisting}
+  \begin{itemize}
+    \item Values: read from the seal ring rules of the ChipPeriphery deck
+      (ring width, metal/via/contact bands, passivation, marker layers);
+      checked by the same deck (\cmd{SEALRING\_DRC}) in \cmd{tapeout.sh}
+    \item Negative test: wrong metal width, missing via ring, wrong
+      passivation width $\rightarrow$ the deck finds all three
+    \item Before tape-out: confirm with X-FAB that a drawn ring is accepted,
+      or stream the PCell out of Virtuoso and set \cmd{SEALRING\_GDS}
   \end{itemize}
 \end{block}
 \end{frame}
@@ -595,7 +630,6 @@ FAIL  physical verification of cc_chip_top (all, pegasus)
 \end{block}
 \end{frame}
 
-% VERIFY-LAB: tapeout.sh never run with the real seal ring and Pegasus
 \renewcommand{\assubtitle}{Files for X-FAB}
 \begin{frame}[fragile]
 \frametitle{\astitle}
@@ -603,7 +637,7 @@ FAIL  physical verification of cc_chip_top (all, pegasus)
 \begin{lstlisting}[style=sh]
 cd RWU_RV/RV_NoPipeline
 ./scripts/innovus/innovus_post.sh -b    # 05, up to stage gds
-./scripts/tapeout/tapeout.sh            # GDS, DRC, LVS/ERC, files
+./scripts/tapeout/tapeout.sh            # GDS, DRC (+seal ring), LVS/ERC
 ./scripts/tapeout/tapeout.sh -n         # only package, no PV run
 \end{lstlisting}
 \begin{lstlisting}[style=sh]
@@ -612,13 +646,43 @@ syn/x-fab-files/
   cc_chip_top_pins.txt                     # pad list for the bond plan
   cc_chip_top_labels.txt  cc_chip_top_lvs.v
   tapeout.rpt  README.txt                  # die, ring, logo, status
-  reports/   # DRC of the tape-out GDS, lvs.rep.cls, erc.summary
+  reports/   # DRC + seal ring DRC, lvs.rep.cls, erc.summary
 \end{lstlisting}
   \footnotesize
   \begin{itemize}
     \item DRC on the tape-out GDS (\cmd{pv.sh -m drc -g <gds> -p <top>});
-      LVS/ERC on \cmd{cc\_chip\_top}: ring and logo hold no devices
+      with \cmd{SEALRING\_DRC} also the ChipPeriphery deck, standalone
+      (\cmd{STANDALONE\_CP}, \cmd{build\_tapeout/cp}); LVS/ERC on
+      \cmd{cc\_chip\_top}: ring and logo hold no devices
     \item \cmd{syn/} is in \cmd{.gitignore}: X-FAB data, never in git
+  \end{itemize}
+\end{block}
+\end{frame}
+
+\renewcommand{\assubtitle}{Result (03.12.2026)}
+\begin{frame}[fragile]
+\frametitle{\astitle}
+\begin{block}{\assubtitle}
+\begin{lstlisting}[style=out]
+=== [tapeout] 1/4 cc_chip_top_tapeout.gds: cc_chip_top + seal ring + logo
+    seal ring     cc_chip_top_SEAL at 0.000 0.000 um, 1 cell(s) added,
+                  drawn from SEALRING_SPEC (08a)
+    seal ring box ...: encloses the die
+    logo          RWU / RV64I / 2026, pixel 4.0 um, 126 rectangle(s)
+=== [tapeout] 2/4 DRC of cc_chip_top_tapeout.gds
+        <drc_deck>: 421 DRC result(s)  # = die alone: antenna XIP + DFM
+=== [tapeout] 2b/4 seal ring DRC (ChipPeriphery deck)
+PASS  seal ring DRC: 0 results (172 rule checks)
+=== [tapeout] 3/4 LVS + ERC of cc_chip_top
+        LVS: MATCH      ERC: 0 result(s)
+FAIL  tape-out data ... written to syn/x-fab-files, but not clean
+\end{lstlisting}
+  \footnotesize
+  \begin{itemize}
+    \item Ring and logo add no DRC result; the FAIL is the antenna of the
+      XIP SRAM nets only (see DRC)
+    \item No metal fill left in the logo box (\cmd{deleteMetalFill} in
+      \cmd{02d} works, warning IMPMF-5047: command obsolete)
   \end{itemize}
 \end{block}
 \end{frame}
@@ -792,8 +856,8 @@ source ../scripts/02c_rv64_gds.tcl
     \item Still open:
     \begin{itemize}
       \item Calibre path (\cmd{-t calibre}) not run: no Calibre here
-      \item X-FAB's ChipPeriphery add-on deck (pad ring, seal ring) and
-        the density/fill rules not run
+      \item Density/fill rules of the deck not run (the ChipPeriphery
+        deck runs in \cmd{tapeout.sh} since 03.12.2026: 0 results)
       \item The 18 boxed library cells: PVS or X-FAB support
     \end{itemize}
   \end{itemize}

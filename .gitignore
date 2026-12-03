@@ -119,6 +119,7 @@ build_lec/
 build_pv/
 build_atpg/
 build_power/
+build_tapeout/
 xrun.history
 xrun.key
 xcelium.d/

@@ -577,8 +577,11 @@ Aus RWU_RV/RV_NoPipeline, nach dem Post-Route-Schritt bis zur Stufe gds:
     den SRAM-Ausgangsnetzen (XIP-Artefakt: der Treiber sitzt im fehlenden
     SRAM-Layout) und DFM-Empfehlungen in den Padzellen -> pv.sh meldet
     deshalb FAIL. LVS MATCH (mit LVS_BOX_CELLS), ERC 0.
-  - Noch nicht gelaufen: X-FABs ChipPeriphery-Deck (Padring, Seal Ring)
-    und die Dichte-/Fill-Regeln.
+  - Lauf 03.12.2026: 421 DRC-Ergebnisse, davon 395 Antenne (96 Gates an
+    73 SRAM-Ausgangsnetzen, per DEF geprueft) + 26 DFM; LVS MATCH, ERC 0.
+    Die Zahl der Antennen-Ergebnisse aendert sich mit jedem neuen Routing.
+  - X-FABs ChipPeriphery-Deck (Seal Ring) laeuft seit 03.12.2026 in
+    tapeout.sh (Abschnitt 3i). Noch nicht gelaufen: Dichte-/Fill-Regeln.
 
 
 --------------------------------------------------------------------------------
@@ -667,10 +670,25 @@ Aus RWU_RV/RV_NoPipeline, nach innovus_post.sh (Stufe gds):
   - Neue $XFAB_PATHS-Eintraege: SEALRING_GDS, SEALRING_CELL,
     SEALRING_ORIGIN; optional TAPEOUT_TOP, LOGO_TEXT, LOGO_PIXEL,
     LOGO_GDS_LAYER (Vorlage: xh018_paths_template.tcl).
-  - VERIFY-LAB, nie gelaufen: Seal-Ring-Zelle und -Lage nach X-FAB-
-    Vorgabe, dbQuery-Pruefung der Logo-Flaeche (02a), deleteMetalFill
-    (02d), Top-Metal-Mindestbreite >= LOGO_PIXEL, Dichteregeln um das
-    Logo, Name der Top-Zelle, den X-FAB erwartet.
+  - Seal Ring ohne GDS: X-FAB liefert ihn nur als PCell (PeripheralRing,
+    ChipPeriphery-PDK_addon fuer Virtuoso); hier ist nur dessen PVS-Deck
+    installiert. Dann SEALRING_GDS weglassen und SEALRING_SPEC setzen
+    (Querschnitt: Lage, Datatype, Abstand vom Die-Rand) -- 08 ruft
+    08a_rv64_sealring.tcl auf und zeichnet den Ring nach
+    build_tapeout/sealring.gds. SEALRING_DRC = ChipPeriphery-Deck;
+    tapeout.sh prueft den Ring damit (Pegasus, STANDALONE_CP,
+    build_tapeout/cp). Werte aus den Seal-Ring-Regeln dieses Decks
+    (NDA, nur in der lokalen Datei).
+  - Gelaufen 03.12.2026: Ring gezeichnet (08a), ChipPeriphery-DRC 0
+    Ergebnisse (172 Rule Checks; Gegentest mit falschen Breiten findet
+    alle Fehler), Haupt-DRC des Tape-out-GDS = Die allein (421, nur
+    XIP-Antenne + DFM), LVS MATCH, ERC 0, kein Metal Fill im Logo
+    (deleteMetalFill in 02d wirkt, Warnung IMPMF-5047 "obsolete").
+    tapeout.sh meldet FAIL nur wegen der XIP-Antenne.
+  - Offen vor dem Tape-out: X-FAB bestaetigen lassen, dass ein
+    gezeichneter Ring statt der PCell akzeptiert wird (oder PCell aus
+    Virtuoso als GDS streamen und SEALRING_GDS setzen); Name der
+    Top-Zelle, den X-FAB erwartet.
 
 
 --------------------------------------------------------------------------------

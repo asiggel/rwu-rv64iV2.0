@@ -190,13 +190,13 @@ build_power/                  # gitignored: reports, maps, DB
 \begin{lstlisting}[style=out]
 === [power] Voltus: view av_typ (rc_typ), activity 0.2, in .../build_power
 === [power] result
-  total power: 2.63654933 mW (power/power.rpt)
-    Total Internal Power:        1.83573300    69.6264%
-    Total Switching Power:       0.79851718    30.2864%
-    Total Leakage Power:         0.00229915     0.0872%
-  VDD: worst static drop 1.29 mV (limit 90 mV)
+  total power: 2.73455823 mW (power/power.rpt)
+    Total Internal Power:        1.89377409    69.2534%
+    Total Switching Power:       0.83848505    30.6625%
+    Total Leakage Power:         0.00229909     0.0841%
+  VDD: worst static drop 1.34 mV (limit 90 mV)
   VDD: 228 disconnected instance(s), 0 outside the pad ring
-  GND: worst static drop 0.45 mV (limit 90 mV)
+  GND: worst static drop 0.53 mV (limit 90 mV)
   GND: 226 disconnected instance(s), 0 outside the pad ring
   EM: not checked -- no EM rules in the QRC tech file (VOLTUS_RAIL-1241)
 PASS  power / IR drop of cc_chip_top (av_typ)
@@ -250,7 +250,8 @@ PASS  power / IR drop of cc_chip_top (av_typ)
   \vspace{4pt}
   \begin{tabularx}{\linewidth}{@{}lrrrY@{}}
     \textbf{run} & \textbf{mW} & \textbf{VDD drop} & \textbf{GND} & \\\hline
-    av\_typ, 0.2      & 2.64 & 1.29\,mV & 0.45\,mV & typical\\
+    av\_typ, 0.2      & 2.64 & 1.29\,mV & 0.45\,mV & typical
+                        (03.12.2026: 2.73, 1.34, 0.53)\\
     av\_fast, 0.2     & 3.33 & 1.59\,mV & 0.54\,mV & fast cells, -40\,°C\\
     av\_fast, 0.5     & 4.78 & 2.20\,mV & 0.67\,mV & stress\\
   \end{tabularx}

@@ -28,6 +28,9 @@
 #
 # From $XFAB_PATHS: SEALRING_GDS, SEALRING_CELL, SEALRING_ORIGIN, STREAM_MAP,
 # PG_LAYER_V; optional TAPEOUT_TOP, LOGO_TEXT, LOGO_PIXEL, LOGO_GDS_LAYER.
+# Without SEALRING_GDS but with SEALRING_SPEC the ring is drawn by
+# 08a_rv64_sealring.tcl into sealring.gds (cell default <TAPEOUT_TOP>_SEAL,
+# origin default 0 0) -- for a PDK whose seal ring exists only as PCell.
 # VERIFY-LAB: never run with the real seal ring cell; DRC of the result
 # (tapeout.sh) shows whether the ring sits where X-FAB wants it.
 #===============================================================================
@@ -45,6 +48,24 @@ if {![info exists ::env(XFAB_PATHS)] || ![file readable $::env(XFAB_PATHS)]} {
 }
 source $::env(XFAB_PATHS)
 
+if {![info exists TAPEOUT_TOP]} { set TAPEOUT_TOP ${DESIGN_TOP}_tapeout }
+# No seal ring GDS from the PDK: draw it from SEALRING_SPEC (08a)
+set SEALRING_DRAWN 0
+if {![info exists SEALRING_GDS] && [info exists SEALRING_SPEC]} {
+  source [file join [file dirname [info script]] 08a_rv64_sealring.tcl]
+  if {![info exists SEALRING_CELL]}   { set SEALRING_CELL ${TAPEOUT_TOP}_SEAL }
+  if {![info exists SEALRING_ORIGIN]} { set SEALRING_ORIGIN [list 0 0] }
+  if {![info exists GDS_UNIT]}        { set GDS_UNIT 1000 }
+  set gfh [open $GEOM r]
+  foreach line [split [read $gfh] "\n"] {
+    if {[lindex $line 0] eq "die"} { set sdie [lrange $line 1 4] }
+  }
+  close $gfh
+  if {![info exists sdie]} { puts stderr "$GEOM: no 'die' line"; exit 2 }
+  set SEALRING_GDS [file normalize sealring.gds]
+  sealring_write $SEALRING_GDS $SEALRING_CELL $sdie $GDS_UNIT $SEALRING_SPEC
+  set SEALRING_DRAWN 1
+}
 foreach v {SEALRING_GDS SEALRING_CELL SEALRING_ORIGIN STREAM_MAP PG_LAYER_V} {
   if {![info exists $v]} {
     puts stderr "\$XFAB_PATHS does not set $v (see xh018_paths_template.tcl)"
@@ -54,7 +75,6 @@ foreach v {SEALRING_GDS SEALRING_CELL SEALRING_ORIGIN STREAM_MAP PG_LAYER_V} {
 foreach f [list $GDS $GEOM $LABELS $SEALRING_GDS $STREAM_MAP] {
   if {![file readable $f]} { puts stderr "tape-out input not readable: $f"; exit 2 }
 }
-if {![info exists TAPEOUT_TOP]} { set TAPEOUT_TOP ${DESIGN_TOP}_tapeout }
 if {![info exists LOGO_TEXT]}   { set LOGO_TEXT [list "RWU" "RV64I" "2026"] }
 # Pixel of the logo font (um): line width and spacing of the letters, so it
 # must be at least the minimum width and spacing of the top metal
@@ -405,7 +425,7 @@ set fd [open tapeout.rpt w]
 puts $fd "top cell      $TAPEOUT_TOP"
 puts $fd "units         $DBU database units per um"
 puts $fd "die           [um $dx0] [um $dy0] [um $dx1] [um $dy1] um ($DESIGN_TOP at 0 0)"
-puts $fd "seal ring     $SEALRING_CELL at [um $SRX] [um $SRY] um, $nring cell(s) added"
+puts $fd "seal ring     $SEALRING_CELL at [um $SRX] [um $SRY] um, $nring cell(s) added[expr {$SEALRING_DRAWN ? ", drawn from SEALRING_SPEC (08a)" : ""}]"
 if {$rb ne ""} {
   puts $fd "seal ring box [um $rx0] [um $ry0] [um $rx1] [um $ry1] um: $ringOk"
   puts $fd "chip size     [um [expr {$rx1 - $rx0}]] x [um [expr {$ry1 - $ry0}]] um (with seal ring)"

@@ -283,11 +283,12 @@ cd RWU_RV/RV_NoPipeline
   AS-pnr: placed 7 pad(s) on side 'bottom', gap 208 um.
   ...
   AS-pnr: I-Mem 1201.155x1347.96 at (316.76,316.76) MX, D-Mem ... at (978.805,1893.705) R0
-  worst setup slack: Slack:=    2.124
-  drc:              Total Violations : 3 Viols.
-  antenna:          Total number of process antenna violations: 1
-  connectivity:     89 total info(s) created.
-  pg_connectivity:  88 total info(s) created.
+  AS-pnr: logo area ... on the top metal (cc_chip_top_tapeout_geom.txt)
+  worst setup slack: Slack:=    1.905
+  drc:              No DRC violations were found
+  antenna:          No Violations Found
+  connectivity:     6 total info(s) created.
+  pg_connectivity:  6 total info(s) created.
 --- next: ./scripts/innovus/innovus_post.sh -b
 PASS  place & route of cc_chip_top up to 'route'
 \end{lstlisting}
@@ -380,6 +381,8 @@ PASS  place & route of cc_chip_top up to 'route'
         before the block rings). \cmd{VDDO: no routing} is expected:
         VDDO is connected by abutment in the pad ring
       \item worst setup slack +2.1\,ns (CGU counter, \cmd{clk\_i});
+        03.12.2026 with logo area and reset synchronizers: +1.9\,ns,
+        connectivity only 6 infos
         \cmd{tdo\_o} +17.1\,ns. At 25\,MHz TCK it was $-$89\,ps: TDO
         changes on the falling TCK edge, so pad and board share half a
         period

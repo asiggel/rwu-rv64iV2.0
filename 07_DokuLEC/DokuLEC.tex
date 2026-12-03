@@ -372,16 +372,17 @@ cd RWU_RV/RV_NoPipeline
 \end{lstlisting}
 \begin{lstlisting}[style=out]
 === [lec] rtl2syn
-    equivalent 4074, non-equivalent 0, abort 0
+    equivalent 4078, non-equivalent 0, abort 0
     not compared: 64 unmapped golden key point(s), see lec_rtl2syn_unmapped.rpt
 PASS  LEC rtl2syn
 === [lec] syn2pnr
-    equivalent 4074, non-equivalent 0, abort 0
+    equivalent 4078, non-equivalent 0, abort 0
 PASS  LEC syn2pnr
 \end{lstlisting}
   \begin{itemize}
     \item Both together about 30\,s
-    \item 4074 = 11 outputs + 4060 flip-flops + 1 latch + 2 SRAMs
+    \item 4078 = 11 outputs + 4064 flip-flops + 1 latch + 2 SRAMs
+      (03.12.2026; before the reset synchronizers RST-01: 4074)
     \item Needs: \cmd{build\_genus/} and for \cmd{syn2pnr}
       \cmd{build\_innovus/cc\_chip\_top\_routed.v} from the post-route
       step (\cmd{innovus\_post.sh}, 05)
@@ -530,8 +531,8 @@ add_pin_constraints 0 {trst_i} -golden
     \item Result unpatched: PASS with 11 outputs and 1 flip-flop
       compared -- the PASS proves almost nothing
     \item \cmd{lec.sh -g} runs \cmd{\_patched.do}: reset lines commented
-      out, shift enable cut and held at 0, chain end cut -- then 4074
-      points, as with \cmd{04\_rv64\_lec.tcl}
+      out, shift enable cut and held at 0, chain end cut -- then all
+      points (4074 on 30.11.2026), as with \cmd{04\_rv64\_lec.tcl}
     \item Lesson: read a generated dofile, and look at \emph{how many}
       points a PASS compared
   \end{itemize}
@@ -551,6 +552,8 @@ add_pin_constraints 0 {trst_i} -golden
   \begin{itemize}
     \item \cmd{rtl2syn}, \cmd{syn2pnr}, \cmd{rtl2syn -g}: each 4074
       equivalent, 0 non-equivalent, 0 abort; a planted bug is found
+    \item 03.12.2026, full flow again: \cmd{rtl2syn}, \cmd{syn2pnr}
+      each 4078 equivalent (4 more flip-flops: reset synchronizers)
     \item Fixed: the run file ended with \cmd{exit -force} -- in Tcl mode
       \cmd{exit} is the Tcl command and wants a number. The dofile aborted
       there, \emph{after} the compare: the reports were missing, and

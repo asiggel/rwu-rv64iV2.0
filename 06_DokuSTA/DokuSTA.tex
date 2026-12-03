@@ -555,29 +555,29 @@ write_sdf -recompute_parallel_arcs -min_view av_fast -max_view av_slow \
 \begin{lstlisting}[style=out]
 === [tempus] 2/2 result
   check view                     worst slack [ns]
-  setup av_slow                  1.883
-  setup av_typ                   5.582
-  setup av_jtag_slow             1.883
-  setup av_shift_slow            1.883
-  setup av_capt_slow             1.883
-  hold  av_fast                  0.134
-  hold  av_jtag_fast             0.014
-  hold  av_shift_fast            0.137
-  hold  av_capt_fast             0.137
-  setup av_shift_slow:tck_scan   95.200
-  setup av_capt_slow:tck_scan    283.631
-  hold  av_shift_fast:tck_scan   0.234
-  hold  av_capt_fast:tck_scan    0.319
+  setup av_slow                  2.252
+  setup av_typ                   5.857
+  setup av_jtag_slow             2.252
+  setup av_shift_slow            2.252
+  setup av_capt_slow             2.252
+  hold  av_fast                  0.121
+  hold  av_jtag_fast             0.113
+  hold  av_shift_fast            0.187
+  hold  av_capt_fast             0.187
+  setup av_shift_slow:tck_scan   95.182
+  setup av_capt_slow:tck_scan    295.496
+  hold  av_shift_fast:tck_scan   0.221
+  hold  av_capt_fast:tck_scan    0.287
   violators (timing + DRV): 0 line(s) in sta_violators.rpt
 PASS  sign-off STA of cc_chip_top, next: ./scripts/gatesim/gatesim.sh -r -p -s
 \end{lstlisting}
   \scriptsize
   \begin{itemize}
-    \item 30.11.2026, about 45\,s. Negative slack: \cmd{VIOLATED}, exit
+    \item 03.12.2026 (full flow again), about 2\,min. Negative slack: \cmd{VIOLATED}, exit
       code 1
     \item \cmd{:tck\_scan}: only the scan flip-flops; the worst path of a
       scan view is often a \cmd{clk\_i} path of the CGU. Worst setup
-      1.9\,ns: CGU divider at 100\,MHz
+      2.25\,ns (30.11.2026: 1.9\,ns): CGU divider at 100\,MHz
   \end{itemize}
 \end{block}
 \end{frame}
