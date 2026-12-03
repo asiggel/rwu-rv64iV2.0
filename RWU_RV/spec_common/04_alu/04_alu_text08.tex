@@ -41,7 +41,7 @@ Table~\ref{tab:asAlu05} and Table~\ref{tab:asAlu06} list the instructions.
   \hline
   12 & ALU\_SLLW & sx32(A[31:0] $\ll$ B[4:0]) & SLLW, SLLIW \\
   \hline
-  13 & ALU\_SRLW & zx32(A[31:0] $\gg$ B[4:0]) & SRLW, SRLIW \\
+  13 & ALU\_SRLW & sx32(A[31:0] $\gg$ B[4:0], logical) & SRLW, SRLIW \\
   \hline
   14 & ALU\_SRAW & sx32(A[31:0] $\gg$ B[4:0], arithmetic) & SRAW, SRAIW \\
   \hline
@@ -51,9 +51,10 @@ Table~\ref{tab:asAlu05} and Table~\ref{tab:asAlu06} list the instructions.
 }
 \end{table}
 
-\noindent\textcolor{red}{Note: ALU\_SRLW zero-extends the 32\,bit result.
-RV64I requires sign extension of bit 31 (relevant for a shift amount of 0
-with A[31]\,=\,1). To be checked against \texttt{asAlu.sv}.}
+\noindent As required by RV64I, ALU\_SRLW sign-extends bit 31 of the
+32\,bit result. Bit 31 can only be set for a shift amount of 0 with
+A[31]\,=\,1; up to 2026-12-03 the RTL zero-extended this case (fixed, checked
+by test \texttt{instr48srlw}).
 
 \begin{table}[H]
 \caption{ALUb operations (\texttt{br\_op\_t})}

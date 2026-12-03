@@ -13,9 +13,9 @@ module as_alu (input  logic [reg_width-1:0]      data01_i,
   logic [5:0] shamt64;
   logic [4:0] shamt32;
   /* verilator lint_off UNUSEDSIGNAL */ // only bit 31 (sign) is used; bits [30:0] are arithmetic intermediates
-  logic [31:0] tmp_addw_s, tmp_subw_s, tmp_sllw_s, tmp_sraw_s;
+  logic [31:0] tmp_addw_s, tmp_subw_s, tmp_sllw_s, tmp_srlw_s, tmp_sraw_s;
   /* verilator lint_on UNUSEDSIGNAL */
-  logic        tmp_sign_addw_s, tmp_sign_subw_s, tmp_sign_sllw_s, tmp_sign_sraw_s;
+  logic        tmp_sign_addw_s, tmp_sign_subw_s, tmp_sign_sllw_s, tmp_sign_srlw_s, tmp_sign_sraw_s;
 
   assign tmp_addw_s = data01_i[31:0] + data02_i[31:0];
   assign tmp_sign_addw_s = tmp_addw_s[31];
@@ -27,6 +27,10 @@ module as_alu (input  logic [reg_width-1:0]      data01_i,
 
   assign tmp_sllw_s = data01_i[31:0] << shamt32;
   assign tmp_sign_sllw_s = tmp_sllw_s[31];
+  // RV64I sign-extends the 32-bit result of SRLW too; bit 31 can only be
+  // set for shamt 0.
+  assign tmp_srlw_s = data01_i[31:0] >> shamt32;
+  assign tmp_sign_srlw_s = tmp_srlw_s[31];
   // $signed must wrap the operand, not the whole expression; otherwise >>>
   // sees an unsigned value and degrades to a logical (zero-filling) shift.
   assign tmp_sraw_s = $signed(data01_i[31:0]) >>> shamt32;
@@ -55,7 +59,7 @@ module as_alu (input  logic [reg_width-1:0]      data01_i,
       ALU_SUBW : aluResult_o = {{32{tmp_sign_subw_s}}, (data01_i[31:0] - data02_i[31:0])};
 
       ALU_SLLW : aluResult_o = {{32{tmp_sign_sllw_s}}, (data01_i[31:0] << shamt32)};
-      ALU_SRLW : aluResult_o = {{32{1'b0}}, (data01_i[31:0] >> shamt32)};
+      ALU_SRLW : aluResult_o = {{32{tmp_sign_srlw_s}}, tmp_srlw_s};
       //ALU_SRAW : aluResult_o = {{32{($signed(data01_i[31:0]) >>> shamt32)[31]}}, ($signed(data01_i[31:0]) >>> shamt32)};
       ALU_SRAW : aluResult_o = {{32{tmp_sign_sraw_s}}, ($signed(data01_i[31:0]) >>> shamt32)};
 	
