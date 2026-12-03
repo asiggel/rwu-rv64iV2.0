@@ -8,8 +8,10 @@ Variant~B -- Pipeline-Cache (RTL: \texttt{RV\_PipelineCacheFwd}), see also Secti
         read-allocate, no-write (Flash is read-only; stores bypass to Scratchpad)
   \item On-chip Scratchpad SRAM: 8\,kB (direct access, R/W)
   \item Off-chip NOR Flash via QSPI: code and read-only data
-  \item GPIO, CGU and UART0 peripherals (Wishbone); QSPI controller
-        (Wishbone config registers, AXI4 cache-fill path)
+  \item AXI4 interconnect (I-Cache, D-Cache, uncached CPU port; QSPI data
+        port, AXI4-to-AXI4-Lite bridge)
+  \item GPIO, CGU and UART0 peripherals (AXI4-Lite); QSPI controller
+        (AXI4-Lite config registers, AXI4 cache-fill path)
   \item JTAG TAP (boundary-scan; I-Mem scan chain removed)
-  \item Interrupt Control Unit (ICU0, Wishbone)
+  \item Interrupt Control Unit (ICU0, AXI4-Lite)
 \end{itemize}

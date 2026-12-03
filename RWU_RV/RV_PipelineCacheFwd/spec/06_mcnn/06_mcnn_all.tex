@@ -74,8 +74,8 @@ The guiding ideas are:
 
 \textbf{Target technology:} X-FAB \textbf{XH018} (180\,nm), the same
 technology as Variant~A, so that the Cadence flow, the SRAM macros and the
-pad ring of Variant~A can be reused (MCNN-SY-004). Variant~B is still
-specified for XH035 (Section~\ref{sec:archtech}).
+pad ring of Variant~A can be reused (MCNN-SY-004). Variant~B uses XH018
+as well (Section~\ref{sec:archtech}).
 
 Variant~C is a teaching and demonstrator chip. It is not intended to
 compete with dedicated NN accelerators; the extension path towards such an
@@ -237,7 +237,8 @@ with the category codes of Table~\ref{tab:mcnnReqCat}.
   MCNN-IC-001 &
     The memory interconnect \textit{shall} be AMBA AXI4 including the write
     channels (AW, W, B). &
-    Variant~B uses read channels only. \\
+    Introduced in Variant~B (Section~\ref{subsec:asBusOverview});
+    Variant~C extends the interconnect. \\
   \hline
   MCNN-IC-002 &
     The peripherals \textit{shall} be connected via AMBA AXI4-Lite through
@@ -868,9 +869,11 @@ input activations are reused from the DTCM.
 The peripheral kernels and the shared interrupt register block are
 connected to the Wishbone slave BPI \texttt{as\_slave\_bpi}
 (Section~\ref{subsec:asSlaveBpi}) via its kernel-side signals
-(\texttt{addr\_o}, \texttt{wr\_o}, data). Variant~C replaces only the bus side:
-a new BPI \texttt{cc\_axil\_slave\_bpi} implements an AXI4-Lite slave and
-provides the \emph{same} kernel-side signals. The peripheral kernels and
+(\texttt{addr\_o}, \texttt{wr\_o}, data). Variant~B already replaces the
+bus side (Section~\ref{subsec:asAxilBpi}): the BPI \texttt{cc\_axil\_slave\_bpi}
+implements an AXI4-Lite slave and provides the \emph{same} kernel-side
+signals; Variant~C takes it over together with the bridge
+\texttt{cc\_axi4\_axil\_bridge} and the interconnect \texttt{cc\_axi4\_ic}. The peripheral kernels and
 \texttt{as\_irq\_peripheral} remain unchanged.
 
 QSPI0 keeps its dual role (Section~\ref{subsec:asAxi4Bus}): data port on
@@ -1188,7 +1191,7 @@ determined in simulation (milestone M4, Table~\ref{tab:mcnnroadmap}).
   \hline
   M2 & \texttt{nn.dot8}, \texttt{mhartid}, CLINT0 (MSIP, MTIP) & MNIST MLP on one core (Variant~B) bit-exact against the reference model \\
   \hline
-  M3 & AXI4 with write channels, crossbar, AXI4-Lite bridge, \texttt{cc\_axil\_slave\_bpi} & All Variant~B tests pass on the new bus \\
+  M3 & AXI4 with write channels, interconnect, AXI4-Lite bridge, \texttt{cc\_axil\_slave\_bpi} -- done in Variant~B (BUS-01\ldots07) & All Variant~B tests pass on the new bus \\
   \hline
   M4 & TCMs, DMAC0, MBOX0, multi-core top level & MNIST MLP on four workers; overhead measured \\
   \hline

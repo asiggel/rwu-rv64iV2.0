@@ -1,16 +1,67 @@
-X-FAB \textbf{XH035} 350\,nm (0.35\,\textmu m) technology.
+Variant~B uses X-FAB \textbf{XH018} 180\,nm (0.18\,\textmu m) technology with a
+4-metal stack, the same technology as Variant~A.
 
-X-FAB's XH035 is a 0.35\,\textmu m Modular Mixed-Signal / High-Voltage CMOS technology,
-designed for combined analog, digital, and mixed-signal circuit design.
-The digital standard-cell library used for this design is the \texttt{D\_CELLS} library
-(\texttt{xh035-D\_CELLS-liberty\_MOS}), which supplies the Liberty (\texttt{.lib}) timing
-and power views for synthesis.
-On-chip SRAM (I-Cache, D-Cache, and Scratchpad; see Section~\ref{sec:memfunc01}) is generated
-with the X-FAB XH035 SPRAM (Single-Port RAM) compiler, available directly from the
-X-FAB design-kit portal.
+XH018 is X-FAB's 0.18\,\textmu m modular mixed-signal CMOS technology.
+The digital core runs at the nominal 1.8\,V core supply; the I/O ring uses
+3.3\,V I/O cells.
+The standard-cell library is \texttt{D\_CELLS\_HD} (1.8\,V, high density),
+the I/O library \texttt{IO\_CELLS\_3V}. Both are used in the LPMOS variant
+on the 4-metal stack, which is the variant the SRAM macros are generated for.
 
-The nominal core voltage is 3.3\,V (a 2.2\,V low-voltage core option exists but is not used
-in this design).
+On-chip SRAM (I-Cache, D-Cache and Scratchpad; see Section~\ref{sec:memfunc01})
+is generated with the XH018 SPRAM compilers from the X-FAB design-kit portal
+(Section~\ref{subsec:sramSelection}).
+The compiler deliverables are covered by an NDA; this specification therefore
+gives only rounded areas and no timing values.
 
-The technology choice for Variant~B has not yet been re-evaluated. Variant~A
-moved to X-FAB XH018 for cost reasons (see the Variant~A specification).
+\paragraph{Reason for XH018.}
+The selection is driven by cost and by reuse; it was first made for
+Variant~A (see the Variant~A specification):
+
+\begin{itemize}
+  \item The per-mm\textsuperscript{2} MPW price of XH018 (4-metal) is about
+    1.5$\times$ that of XH035 (Europractice price list 2026).
+  \item The area of standard cells and SRAM is about 3--4$\times$ smaller in XH018.
+  \item As a result, the same design costs roughly half as much in XH018.
+  \item Variant~B reuses the complete XH018 implementation of Variant~A:
+    pad cells and supply concept, power concept, boundary scan, scan
+    insertion, clock cells and the Cadence flow (Genus, Innovus, Quantus,
+    Tempus, Conformal LEC, Pegasus/Calibre, Voltus); see
+    Section~\ref{sec:archtech}.
+\end{itemize}
+
+Table~\ref{tab:asTechAreaB} gives a first area budget for Variant~B.
+All figures are estimates: the SRAM figure is scaled from the
+compiler-generated macros of Variant~A (40\,KiB $\approx$
+2\,mm\textsuperscript{2}); synthesis, the SPRAM compiler run and place and
+route for Variant~B are still open (TECH-B-01, TECH-B-02).
+
+\begin{table}[H]
+\caption{Variant B -- Area Budget in XH018 (rounded estimate)}
+\label{tab:asTechAreaB}
+\centering
+\begin{tabularx}{\textwidth}{|X |l |X|}
+  \hline
+  Block & Area & Source \\
+  \hline
+  \hline
+  SRAM (I-Cache 4\,KiB + D-Cache 4\,KiB + tags + Scratchpad 8\,KiB,
+    $\approx$\,17\,KiB in 11 macros) & $\approx$\,1--2\,mm\textsuperscript{2} &
+    scaled from Variant~A; eleven small macros have a larger overhead per bit \\
+  \hline
+  Logic (pipelined RV64I core, cache controllers, QSPI, peripherals) &
+    $\approx$\,1.5--2.5\,mm\textsuperscript{2} & estimate \\
+  \hline
+  Routing, power ring, macro halos & $\approx$\,0.5--1\,mm\textsuperscript{2} & estimate \\
+  \hline
+  Pad ring (34 pads + 4 corners, core-limited) & $\approx$\,2--3\,mm\textsuperscript{2} &
+    estimate (Section~\ref{subsec:padRingB}) \\
+  \hline
+  \textbf{Die total} & $\approx$\,\textbf{5--8\,mm\textsuperscript{2}} & estimate \\
+  \hline
+\end{tabularx}
+\end{table}
+
+Variant~B has less SRAM than Variant~A (the program is in the external
+NOR Flash), but more logic. The die is therefore of the same order as that
+of Variant~A.

@@ -1,3 +1,6 @@
-The main bus system is compliant to the Wishbone specification.
-
-There is on WB bus for the instructions and one for the data.
+Variant~B uses the AMBA bus family only (Section~\ref{subsec:asBusOverview}):
+full \textbf{AXI4} as the fast bus between the caches, the uncached CPU port,
+the QSPI data port and the peripheral bridge, and \textbf{AXI4-Lite} for the
+slow peripherals behind an AXI4-to-AXI4-Lite bridge. The Wishbone bus of
+Variant~A is removed; this prepares the multi-master interconnect of
+Variant~C (Chapter~\ref{ch:mcnn}).

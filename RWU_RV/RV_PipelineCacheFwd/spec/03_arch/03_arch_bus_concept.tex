@@ -1,81 +1,78 @@
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 %% 03_arch_bus_concept.tex
-%% Section: Bus Concept
+%% Section: Bus Concept (Variant B)
 %% Chapter: Architecture Concepts
-%%
-%% Describes the dual-bus architecture of the RWU-RV64I chip:
-%%   - Wishbone B4 Classic for CPU-to-peripheral access
-%%   - AMBA AXI4 (read-only subset) for cache-to-memory-arbiter path
-%%
-%% Integration in 00_rwurv64i_all.tex:
-%%   \section{Bus Concept}
-%%   \input{\TEXTarch 03_arch_bus_concept}
-%%
-%% Requires packages: tabularx, booktabs, tikz, float, xcolor, hyperref
 %%
 %% v0.1  2026-02-19  Claude-AI  Initial version (Wishbone only)
 %% v0.2  2026-05-12  Claude-AI  Add AXI4 cache bus; dual-bus architecture
+%% v0.3  2026-12-03  Claude-AI  Wishbone replaced by full AXI4 + AXI4-Lite
+%%                              (preparation for Variant C)
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 \subsection{Overview}
+\label{subsec:asBusOverview}
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
-The RWU-RV64I chip uses a \textbf{dual-bus architecture} with two
-independent on-chip buses serving different purposes:
+Variant~B uses the AMBA bus family only. The Wishbone bus of Variant~A is
+removed:
 
 \begin{itemize}
-  \item \textbf{Wishbone B4 Classic} -- the peripheral bus.
-    All configuration registers, GPIO, UART, and QSPI control registers
-    are connected to the CPU via this bus.
-    It was chosen for its simplicity, open-source IP availability, and
-    compatibility with the existing peripheral IP blocks.
-
-  \item \textbf{AMBA AXI4} (read-only subset) -- the cache memory bus.
-    The I-Cache and D-Cache controllers use this bus to fetch 32-byte
-    cache lines from NOR Flash via the Memory Arbiter and the QSPI
-    controller data port.
-    AXI4 was chosen for its burst capability: a 4-beat INCR burst fills
-    one cache line in a single transaction instead of eight independent
-    Wishbone single-cycle transfers.
+  \item \textbf{AMBA AXI4} (full protocol, all five channels AR, R, AW, W, B)
+    is the \textbf{fast bus}. An AXI4 interconnect connects the I-Cache, the
+    D-Cache and the uncached CPU port (masters) to the QSPI controller data
+    port and the peripheral bridge (slaves). Cache-line fills use 4-beat
+    bursts.
+  \item \textbf{AMBA AXI4-Lite} is the \textbf{slow peripheral bus}.
+    An AXI4-to-AXI4-Lite bridge connects it to the AXI4 interconnect.
+    GPIO0, CGU, UART0, ICU0 and the QSPI configuration registers are
+    AXI4-Lite slaves.
 \end{itemize}
 
-The two buses are completely independent.
-There is no bridge between them.
-The Wishbone bus carries only single-word register accesses;
-the AXI4 bus carries only 32-byte cache-line bursts.
-Table~\ref{tab:asDualBus} summarises the key parameters of each bus.
+\textbf{Why:} Variant~B is the step between Variant~A and the multi-core
+Variant~C (Chapter~\ref{ch:mcnn}). Variant~C needs AXI4 with write channels,
+a multi-master interconnect, a bridge and AXI4-Lite peripherals
+(MCNN-IC-001\ldots003). Introducing these blocks in the single-core
+Variant~B allows them to be verified in a known system first; Variant~C then
+only adds masters and slaves.
+
+\textbf{Status (2026-12-03):} specification. The RTL of
+\texttt{RV\_PipelineCacheFwd} still has the Wishbone peripheral bus and the
+read-only AXI4 cache bus with the fixed-priority arbiter \texttt{asMemArb};
+the migration steps are the open items of
+Section~\ref{subsec:asBusOpen}.
 
 \begin{table}[H]
-\caption{On-Chip Bus Summary}
+\caption{On-Chip Bus Summary (Variant B)}
 \label{tab:asDualBus}
 \centering
-\begin{tabularx}{\textwidth}{|l |X |X |X|}
+{\footnotesize
+\begin{tabularx}{\textwidth}{|l |X |X|}
   \hline
-  Property          & Wishbone B4 Classic         & AXI4 (cache subset)      & Comment \\
+  Property          & AXI4 (fast bus)                   & AXI4-Lite (peripheral bus) \\
   \hline
   \hline
-  Purpose           & Peripheral access           & Cache line fill          & \\
+  Purpose           & cache-line fills, uncached CPU accesses & peripheral registers \\
   \hline
-  Standard          & Wishbone B4 Classic         & AMBA AXI4                & \\
+  Channels          & AR, R, AW, W, B                   & AR, R, AW, W, B \\
   \hline
-  Data width        & 64\,bit                     & 64\,bit                  & \\
+  Data width        & 64\,bit                           & 64\,bit (permitted by AXI4-Lite) \\
   \hline
-  Address width     & 64\,bit                     & 32\,bit                  & Physical address only \\
+  Address width     & 33\,bit (bit~32 = peripheral region) & $AW$ bits of the peripheral (Table~\ref{tab:sysmap}) \\
   \hline
-  Transfer type     & Single-word                 & 4-beat INCR burst        & ARLEN=3, ARSIZE=3 \\
+  Transfers         & 4-beat INCR bursts (caches), single beats (uncached port) & single transfers only \\
   \hline
-  Burst support     & No                          & Yes (read only)          & Write channels eliminated \\
+  Masters           & I-Cache, D-Cache, uncached CPU port & AXI4-to-AXI4-Lite bridge \\
   \hline
-  Masters           & CPU core                    & I-Cache, D-Cache         & \\
+  Slaves            & QSPI data port, AXI4-to-AXI4-Lite bridge & GPIO0, QSPI0 cfg, CGU, UART0, ICU0 \\
   \hline
-  Slaves            & GPIO, UART, QSPI cfg regs   & QSPI controller (data)   & \\
+  Arbitration       & per slave, fixed priority or round-robin (parameter) & none (one master) \\
   \hline
-  Arbitration       & Single master (no arbiter)  & Fixed priority (D $>$ I) & Memory Arbiter \\
+  Error signalling  & SLVERR, DECERR $\rightarrow$ access-fault exceptions & SLVERR, DECERR, passed through the bridge \\
   \hline
-  Error signalling  & None (ERR\_O not driven)    & RRESP$\neq$OKAY          & Maps to RISC-V exceptions \\
+  Clock             & core clock \texttt{clk\_div\_s}   & core clock \texttt{clk\_div\_s} (no CDC) \\
   \hline
-\end{tabularx}
+\end{tabularx}}
 \end{table}
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
@@ -83,374 +80,416 @@ Table~\ref{tab:asDualBus} summarises the key parameters of each bus.
 \label{subsec:asBusTopology}
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
-Figure~\ref{fig:asBusTopology} shows the complete on-chip bus topology.
-The two buses are rendered in different colours: Wishbone in blue,
-AXI4 in red.
-The QSPI controller is the only block that participates in both buses
-(configuration registers on Wishbone, data port on AXI4).
-
 \begin{figure}[H]
 \centering
+\resizebox{0.95\textwidth}{!}{%
 \begin{tikzpicture}[x=1cm, y=1cm]
+  % CPU
+  \filldraw[fill=blue!10, draw=black] (0.0,12.0) rectangle (12.0,13.4);
+  \node at (6.0,12.7) {\textbf{CPU Core} \texttt{cc\_cpupipefwd}};
+  \draw[thick,->] (1.7,12.0) -- (1.7,11.0) node[midway,left,font=\small]{I-Bus};
+  \draw[thick,->] (5.2,12.0) -- (5.2,11.0) node[midway,left,font=\small]{D-Bus};
+  \draw[thick,->] (5.2,11.5) -- (8.0,11.5) -- (8.0,11.0);
+  \draw[thick,->] (5.2,11.5) -- (10.7,11.5) -- (10.7,11.0);
 
-  % ---- CPU Core ----
-  \filldraw[fill=blue!10, draw=black] (3.0,13.0) rectangle (9.0,14.5);
-  \node[align=center] at (6.0,13.75) {\textbf{CPU Core}};
+  % masters
+  \filldraw[fill=green!10, draw=black] (0.0,9.6) rectangle (3.4,11.0);
+  \node[align=center] at (1.7,10.3) {\textbf{I-Cache}\\{\small 4-way, 32\,B line}};
+  \filldraw[fill=orange!10, draw=black] (3.8,9.6) rectangle (6.6,11.0);
+  \node[align=center] at (5.2,10.3) {\textbf{D-Cache}\\{\small read-only}};
+  \filldraw[fill=orange!20, draw=black] (7.0,9.6) rectangle (9.0,11.0);
+  \node[align=center] at (8.0,10.3) {\textbf{Scratch-}\\\textbf{pad}};
+  \filldraw[fill=gray!15, draw=black] (9.4,9.6) rectangle (12.0,11.0);
+  \node[align=center] at (10.7,10.3) {\textbf{Uncached}\\\textbf{port}};
 
-  % I-Bus and D-Bus (custom, to caches)
-  \draw[thick,->] (4.5,13.0) -- (4.5,12.0) node[midway,right,font=\small]{I-Bus};
-  \draw[thick,->] (7.5,13.0) -- (7.5,12.0) node[midway,right,font=\small]{D-Bus};
+  \draw[thick,red,->] (1.7,9.6) -- (1.7,8.6) node[midway,left,font=\small,red]{AXI4 M0};
+  \draw[thick,red,->] (5.2,9.6) -- (5.2,8.6) node[midway,left,font=\small,red]{AXI4 M1};
+  \draw[thick,red,<->] (10.7,9.6) -- (10.7,8.6) node[midway,right,font=\small,red]{AXI4 M2};
 
-  % Wishbone master port (CPU downward to WB bus)
-  \draw[thick,blue,->] (6.0,13.0) -- (6.0,7.5)
-    node[midway,left,font=\small,blue]{Wishbone};
+  % interconnect
+  \filldraw[fill=red!8, draw=black] (0.0,7.6) rectangle (12.0,8.6);
+  \node at (6.0,8.1) {\textbf{AXI4 Interconnect} \texttt{cc\_axi4\_ic} {\small (address decode, arbitration per slave)}};
 
-  % ---- I-Cache ----
-  \filldraw[fill=green!10, draw=black] (1.0,10.5) rectangle (5.5,12.0);
-  \node[align=center] at (3.25,11.5) {\textbf{I-Cache}};
-  \node[align=center,font=\small] at (3.25,11.0) {4-way SA, 32\,B line};
+  \draw[thick,red,<->] (2.5,7.6) -- (2.5,6.6) node[midway,left,font=\small,red]{S0};
+  \draw[thick,red,<->] (9.3,7.6) -- (9.3,6.6) node[midway,right,font=\small,red]{S1};
 
-  % ---- D-Cache ----
-  \filldraw[fill=orange!10, draw=black] (6.5,10.5) rectangle (11.0,12.0);
-  \node[align=center] at (8.75,11.5) {\textbf{D-Cache}};
-  \node[align=center,font=\small] at (8.75,11.0) {4-way SA, 32\,B line};
+  % QSPI
+  \filldraw[fill=purple!10, draw=black] (0.0,5.4) rectangle (5.0,6.6);
+  \node[align=center] at (2.5,6.0) {\textbf{QSPI Controller}\\{\small data: AXI4 S, cfg: AXI4-Lite S}};
+  \draw[thick,->] (1.5,5.4) -- (1.5,4.6) node[midway,left,font=\small]{QSPI};
+  \filldraw[fill=red!10, draw=black] (0.0,3.6) rectangle (3.0,4.6);
+  \node at (1.5,4.1) {\textbf{NOR Flash}};
 
-  % AXI4 from I-Cache to arbiter
-  \draw[thick,red,->] (3.75,10.5) -- (3.5,9.5)
-    node[near start,left,font=\small,red]{AXI4 M};
+  % bridge
+  \filldraw[fill=gray!25, draw=black] (6.6,5.4) rectangle (12.0,6.6);
+  \node[align=center] at (9.3,6.0) {\textbf{AXI4$\rightarrow$AXI4-Lite Bridge}\\{\small\texttt{cc\_axi4\_axil\_bridge}}};
+  \draw[thick,green!50!black] (9.3,5.4) -- (9.3,4.8);
 
-  % AXI4 from D-Cache to arbiter
-  \draw[thick,red,->] (8.25,10.5)  -- (4.5,9.5)
-    node[near start,right,font=\small,red]{AXI4 M};
+  % AXI4-Lite bus
+  \draw[thick,green!50!black] (4.0,4.8) -- (12.6,4.8);
+  \node[green!50!black,font=\small,anchor=west] at (12.6,4.8) {AXI4-Lite};
+  \draw[thick,green!50!black,->] (4.0,4.8) -- (4.0,5.4);
+  \foreach \n/\x in {GPIO0/5.6, CGU/7.4, UART0/9.2, ICU0/11.0} {
+    \filldraw[fill=gray!15, draw=black] (\x-0.8,3.2) rectangle (\x+0.8,4.2);
+    \node[font=\small] at (\x,3.7) {\textbf{\n}};
+    \draw[thick,green!50!black,->] (\x,4.8) -- (\x,4.2);
+  }
 
-  % ---- Memory Arbiter ----
-  \filldraw[fill=yellow!20, draw=black] (2.5,8.5) rectangle (5.5,9.5);
-  \node[align=center] at (4.0,9.0) {\textbf{Memory Arbiter}};
-
-  % AXI4 from arbiter to QSPI
-  \draw[thick,red,->] (5.0,8.5) -- (6.0,5.5)
-    node[midway,right,font=\small,red]{AXI4 S};
-
-  % ---- QSPI Controller ----
-  \filldraw[fill=purple!10, draw=black] (2.5,4.5) rectangle (9.5,5.5);
-  \node[align=center] at (6.0,5.25) {\textbf{QSPI Controller}};
-  \node[align=center,font=\small] at (6.0,4.75) {data port: AXI4 \quad cfg port: Wishbone};
-
-  % Wishbone to QSPI cfg port
-  \draw[thick,blue,->] (6.25,7.5) -- (6.25,5.5);
-
-  % QSPI bus to NOR Flash
-  \draw[thick,->] (6.0,4.5) -- (6.0,3.5) node[midway,right,font=\small]{QSPI};
-
-  % ---- NOR Flash ----
-  \filldraw[fill=red!10, draw=black] (3.5,2.5) rectangle (8.5,3.5);
-  \node[align=center] at (6.0,3.0) {\textbf{NOR Flash}};
-
-  % ---- Wishbone Bus ----
-  \draw[thick,blue] (0.5,7.5) -- (11.5,7.5);
-  \node[blue,font=\small] at (0.0,7.7) {WB};
-
-  % ---- GPIO ----
-  \filldraw[fill=gray!15, draw=black] (0.0,6.0) rectangle (2.5,7.0);
-  \node[align=center] at (1.25,6.5) {\textbf{GPIO}};
-  \draw[thick,blue,->] (1.25,7.5) -- (1.25,7.0);
-
-  % ---- UART ----
-  \filldraw[fill=gray!15, draw=black] (2.8,6.0) rectangle (5.3,7.0);
-  \node[align=center] at (4.05,6.5) {\textbf{UART}};
-  \draw[thick,blue,->] (4.05,7.5) -- (4.05,7.0);
-
-  % ---- ... ----
-  \filldraw[fill=gray!15, draw=black] (9.0,6.0) rectangle (11.5,7.0);
-  \node[align=center] at (10.25,6.5) {\textbf{...}};
-  \draw[thick,blue,->] (10.25,7.5) -- (10.25,7.0);
-
-  % Legend
-  \draw[thick,blue] (0.5,1.5) -- (1.5,1.5);
-  \node[right,font=\small] at (1.5,1.5) {Wishbone B4 Classic};
-  \draw[thick,red]  (0.5,1.0) -- (1.5,1.0);
-  \node[right,font=\small] at (1.5,1.0) {AMBA AXI4 (read-only subset)};
-  \draw[thick]      (0.5,0.5) -- (1.5,0.5);
-  \node[right,font=\small] at (1.5,0.5) {Other (QSPI, custom)};
-
-\end{tikzpicture}
-\caption{On-Chip Bus Topology -- Dual-Bus Architecture}
+  % legend
+  \draw[thick,red] (0.0,2.4) -- (1.0,2.4);
+  \node[right,font=\small] at (1.0,2.4) {AMBA AXI4};
+  \draw[thick,green!50!black] (4.0,2.4) -- (5.0,2.4);
+  \node[right,font=\small] at (5.0,2.4) {AMBA AXI4-Lite};
+  \draw[thick] (8.5,2.4) -- (9.5,2.4);
+  \node[right,font=\small] at (9.5,2.4) {other};
+\end{tikzpicture}}
+\caption{On-Chip Bus Topology (Variant B)}
 \label{fig:asBusTopology}
 \end{figure}
+
+The D-Bus of the CPU is decoded inside \texttt{asMemTop} as before:
+Flash addresses go to the D-Cache, Scratchpad addresses to the
+Scratchpad SRAM (tightly coupled, no AXI4), and every address with
+bit~32\,=\,1 (peripheral region) to the \textbf{uncached port}, which
+replaces the Wishbone master \texttt{asMBpi}. The Scratchpad stays outside
+the AXI4 system; in Variant~C it becomes the data TCM.
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 \subsection{Bus Selection Rationale}
 \label{subsec:asBusRationale}
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
-Table~\ref{tab:asBusRationale} documents the decision to use a dual-bus
-architecture rather than a single unified bus for all on-chip traffic.
-
 \begin{table}[H]
-\caption{Bus Selection Rationale}
+\caption{Bus Selection Rationale (Variant B)}
 \label{tab:asBusRationale}
 \centering
+{\footnotesize
 \begin{tabularx}{\textwidth}{|l |X |X|}
   \hline
-  Criterion & Wishbone (peripherals) & AXI4 (cache) \\
+  Criterion & Wishbone (Variant~A) & AXI4 + AXI4-Lite (Variant~B) \\
   \hline
   \hline
-  Transfer pattern &
-    Single register read/write; one word per transaction &
-    32-byte cache line fill; 4 beats per transaction \\
+  Protocols in the chip & Wishbone and AXI4 (read-only) side by side &
+    one protocol family; the bridge is the only conversion \\
   \hline
-  Burst support &
-    Not needed; register accesses are always single-word &
-    Essential; without bursts, 8 independent transactions per
-    cache miss instead of 1 \\
+  Multi-master & single master, shared bus &
+    interconnect with arbitration per slave; required by Variant~C \\
   \hline
-  Latency &
-    Zero wait states (combinatorial ACK); adequate for
-    register accesses &
-    Many cycles per miss; decoupled AR and R channels
-    allow the QSPI controller to accept the address and
-    then stream data without stalling the bus \\
+  Write path to memory & none (Flash read-only) &
+    AW/W/B available for the uncached port now and for DMA and shared
+    SRAM in Variant~C \\
   \hline
-  Complexity &
-    Very simple; no state machines required in the BPI &
-    Higher; separate address/data channels, handshaking,
-    ID tracking -- justified by the burst benefit \\
+  Error handling & \texttt{ERR\_O} not driven; a partial (non-64-bit)
+    access is never acknowledged and hangs the bus &
+    SLVERR/DECERR; mapped to load/store access faults \\
   \hline
-  IP compatibility &
-    All existing peripheral IP blocks use Wishbone;
-    no changes required &
-    Cache controllers are new IP; designed for AXI4 from
-    the start \\
+  Read side effects & read strobe active for the whole bus cycle; the
+    UART RX pop needed a delay register (Section~\ref{subsubsec:rxfifobug}) &
+    exactly one read per AR handshake \\
   \hline
-  Write support &
-    Full read/write (register access) &
-    Read-only (write channels eliminated by MEM-01
-    resolution; Flash is read-only) \\
+  Latency of a register access & 0 wait states (combinatorial ACK) &
+    at least 2 cycles (address, then data/response); acceptable for
+    peripheral registers \\
   \hline
-  Decision &
-    \textbf{Keep Wishbone for all peripherals.}
-    Adding AXI4 to GPIO/UART etc.\ would add complexity
-    with no benefit. &
-    \textbf{Use AXI4 for cache--memory path.}
-    The 8$\times$ reduction in bus transactions per cache
-    miss justifies the added complexity. \\
+  Area & minimal & larger (interconnect, bridge, five channels per slave
+    BPI) \\
   \hline
-\end{tabularx}
+  Verification & own testbenches & standard protocol, protocol checkers and
+    verification IP (cocotb) available \\
+  \hline
+\end{tabularx}}
 \end{table}
 
-\input{\TEXTarchc 03_arch_bus_wishbone}
-
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-\subsection{AMBA AXI4 -- Cache Memory Bus}
+\subsection{AMBA AXI4 -- Fast Bus}
 \label{subsec:asAxi4Bus}
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-
-\subsubsection{Overview}
-
-The AXI4 bus connects the two cache controllers (I-Cache and D-Cache)
-through the Memory Arbiter to the QSPI controller data port.
-It carries exclusively 32-byte cache-line read bursts.
-Write channels (AW, W, B) are not instantiated: the AXI4 write path was
-eliminated when the scratchpad SRAM replaced write-back-to-Flash
-(MEM-01 resolution).
 
 \subsubsection{Participants}
 
 \begin{table}[H]
-\caption{AXI4 Bus Participants}
+\caption{AXI4 Bus Participants (Variant B)}
 \label{tab:asAxi4Participants}
 \centering
-\begin{tabularx}{\textwidth}{|l |l |X|}
+{\footnotesize
+\begin{tabularx}{\textwidth}{|l |l |l |X|}
   \hline
-  Block & Role & Notes \\
+  Port & Block & ID & Transfers \\
   \hline
   \hline
-  I-Cache controller & AXI4 Master (ID=0x1) &
-    Issues read burst on cache miss; read-only \\
+  M0 & I-Cache controller & \texttt{4'h1} & read only; 4-beat INCR burst per miss;
+    AW/W/B tied off \\
   \hline
-  D-Cache controller & AXI4 Master (ID=0x2) &
-    Issues read burst on cache miss; read-only \\
+  M1 & D-Cache controller & \texttt{4'h2} & read only; 4-beat INCR burst per miss;
+    AW/W/B tied off \\
   \hline
-  Memory Arbiter     & AXI4 Slave + Master &
-    Accepts two masters; forwards one at a time to QSPI;
-    fixed priority D-Cache $>$ I-Cache \\
+  M2 & uncached CPU port  & \texttt{4'h3} & single-beat reads and writes
+    (\texttt{AxLEN}\,=\,0, \texttt{AxSIZE}\,=\,3) to the peripheral region \\
   \hline
-  QSPI controller (data port) & AXI4 Slave &
-    Translates AXI4 read burst to Quad Fast Read SPI command;
-    slow slave (many cycles per burst) \\
   \hline
-\end{tabularx}
+  S0 & QSPI controller, data port & -- & Flash region; read bursts; a write
+    is answered with SLVERR \\
+  \hline
+  S1 & AXI4-to-AXI4-Lite bridge & -- & peripheral region (bit~32\,=\,1) \\
+  \hline
+\end{tabularx}}
 \end{table}
 
 \subsubsection{Bus Parameters}
 
-The AXI4 bus uses a reduced parameter set:
-all transfers are fixed-length 4-beat INCR read bursts.
-
 \begin{table}[H]
-\caption{AXI4 Cache Bus Parameters}
+\caption{AXI4 Bus Parameters (Variant B)}
 \label{tab:asAxi4BusParams}
 \centering
+{\footnotesize
 \begin{tabularx}{\textwidth}{|l |l |X|}
   \hline
   Parameter & Value & Comment \\
   \hline
   \hline
-  Protocol       & AXI4 (not AXI4-Lite)   & Burst support required \\
+  Protocol       & AXI4                    & all five channels in the interconnect \\
   \hline
-  Data width     & 64\,bit                 & One RV64 doubleword per beat \\
+  Data width     & 64\,bit                 & one RV64 doubleword per beat \\
   \hline
-  Address width  & 32\,bit                 & Physical address (\texttt{PA\_WIDTH=32}) \\
+  Address width  & 33\,bit                 & bit~32 selects the peripheral region
+                                             (Table~\ref{tab:sysmap}); the caches
+                                             drive bit~32\,=\,0 \\
   \hline
-  ID width       & 4\,bit                  & I-Cache: \texttt{4'h1}; D-Cache: \texttt{4'h2} \\
+  ID width       & 4\,bit                  & master number; the interconnect
+                                             routes responses by ID \\
   \hline
-  Burst type     & INCR only               & Sequential address; no WRAP, no FIXED \\
+  Burst types    & INCR                    & WRAP (critical word first) is a later
+                                             option for the cache refill \\
   \hline
-  Burst length   & ARLEN = 3               & 4 beats $\times$ 8\,B = 32\,B per cache line \\
+  Burst length   & 1 or 4 beats            & caches: \texttt{ARLEN}\,=\,3;
+                                             uncached port: \texttt{AxLEN}\,=\,0 \\
   \hline
-  Beat size      & ARSIZE = 3              & 8 bytes per beat \\
+  Outstanding    & 1 per master and direction & no reordering, no interleaving \\
   \hline
-  Channels used  & AR, R only              & AW, W, B channels not instantiated \\
+  Write data     & \texttt{WSTRB} from the store width & sub-word stores keep their byte
+                                             strobes; peripherals accept only
+                                             full 64-bit writes
+                                             (Section~\ref{subsec:asAxilBpi}) \\
   \hline
-  Outstanding tx & 1 per master            & Each cache has at most 1 transaction in flight \\
-  \hline
-\end{tabularx}
+\end{tabularx}}
 \end{table}
 
-The full AXI4 channel signal definitions, the SystemVerilog interface
-\texttt{as\_axi4\_if}, and the AXI4 timing diagrams are documented in
-the Memory Concept section (Section~``Memory Concept'',
-subsection ``AXI4 Memory Bus'').
+The AXI4 channel signals and the SystemVerilog interface
+\texttt{as\_axi4\_if} are documented in the Memory Concept section; the
+interface gains the AW, W and B channels.
 
-\subsubsection{QSPI Controller -- Dual Bus Participation}
-
-The QSPI controller is the only block that participates in both buses:
+\subsubsection{AXI4 Interconnect \texttt{cc\_axi4\_ic}}
 
 \begin{itemize}
-  \item \textbf{AXI4 slave port (data):}
-    Receives 4-beat INCR read bursts from the Memory Arbiter.
-    Translates each burst into a Quad Fast Read (\texttt{0x6B})
-    command sequence on the SPI bus and returns 32 bytes in 4 AXI4
-    R-channel beats.
-    This port is part of the AXI4 cache memory bus.
-
-  \item \textbf{Wishbone slave port (configuration):}
-    Receives single-word register accesses from the CPU for
-    QSPI mode configuration, status readback, and manual SPI command
-    injection.
-    This port is part of the Wishbone peripheral bus and uses the
-    standard \texttt{as\_slave\_bpi} wrapper.
+  \item \textbf{Parameters:} \texttt{NR\_MASTERS}, \texttt{NR\_SLAVES}, an
+    address map with base and mask per slave, \texttt{ARB\_MODE}
+    (\texttt{FIXED} or \texttt{ROUND\_ROBIN}). Variant~B: 3 masters,
+    2 slaves. Variant~C reuses the block with 7 masters and 7 slaves
+    (Table~\ref{tab:mcnnxbar}).
+  \item \textbf{Decoding:} every master address is decoded independently;
+    read and write channels are decoded and arbitrated separately.
+    An address outside every slave region is answered by an internal
+    default slave with \textbf{DECERR}.
+  \item \textbf{Arbitration} per slave and direction, only between
+    transactions; a burst is never interrupted. Variant~B uses
+    \texttt{FIXED} with D-Cache\,$>$\,uncached port\,$>$\,I-Cache (the
+    D-Cache keeps its priority over the I-Cache as with \texttt{asMemArb});
+    Variant~C uses \texttt{ROUND\_ROBIN} (MCNN-IC-003).
+  \item \textbf{Write path:} AW and W of one transaction go to the same
+    slave; the interconnect locks the write path of a slave from the AW
+    handshake until the B handshake.
+  \item The interconnect replaces \texttt{asMemArb}.
 \end{itemize}
 
-The two ports are independent and may be active simultaneously.
-The QSPI controller arbitrates internally between the AXI4 data path
-and the Wishbone configuration path, with the AXI4 burst taking
-priority over a concurrent Wishbone access.
+\subsubsection{Uncached CPU Port}
 
+The uncached port converts one CPU load or store to the peripheral region
+into one AXI4 single-beat transaction. The pipeline stalls in the MEM stage
+until R (load) or B (store) has been received; there is at most one
+outstanding access. A response other than OKAY raises a
+\textbf{load access fault} (\texttt{mcause}\,=\,5) or a \textbf{store/AMO
+access fault} (\texttt{mcause}\,=\,7) with \texttt{mtval} = address, as the
+D-Cache already does for RRESP errors (MEM-06).
+
+\subsubsection{QSPI Controller -- Two Ports}
+
+\begin{itemize}
+  \item \textbf{AXI4 slave port (data):} unchanged; translates a 4-beat
+    INCR read burst into a Quad Fast Read (\texttt{0x6B}) sequence. Writes
+    are answered with SLVERR.
+  \item \textbf{AXI4-Lite slave port (configuration):} replaces the
+    Wishbone configuration port; same registers and offsets.
+\end{itemize}
+The two ports remain independent; an AXI4 burst has priority over a
+concurrent configuration access, as before.
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\subsection{AXI4-to-AXI4-Lite Bridge}
+\label{subsec:asAxilBridge}
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\texttt{cc\_axi4\_axil\_bridge} is an AXI4 slave on the interconnect and
+the only AXI4-Lite master.
+\begin{itemize}
+  \item A single-beat AXI4 transaction becomes one AXI4-Lite transaction.
+  \item A burst (\texttt{AxLEN}\,$>$\,0, INCR or FIXED) is split into
+    single AXI4-Lite transfers; the responses are combined (the worst
+    response wins). Variant~B never issues bursts to the peripheral region;
+    the splitting is needed for DMA transfers to peripheral FIFOs in
+    Variant~C (e.g.\ HOSTIF0).
+  \item The bridge stores \texttt{AxID} and returns it with R and B.
+  \item It handles one transaction at a time; read and write may be
+    accepted alternately, never in parallel.
+  \item Behind the bridge an address decoder selects the peripheral by the
+    address bits above its $AW$ bits (Table~\ref{tab:sysmap}); an
+    unmapped address is answered with DECERR.
+\end{itemize}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\subsection{AXI4-Lite Slave BPI}
+\label{subsec:asAxilBpi}
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+Each peripheral connects to the AXI4-Lite bus through
+\texttt{cc\_axil\_slave\_bpi}. It replaces the Wishbone slave BPI
+\texttt{as\_slave\_bpi} (Section~\ref{subsec:asSlaveBpi}) and provides
+exactly the same kernel-side signals: \texttt{addr\_o},
+\texttt{dat\_to\_core\_o}, \texttt{dat\_from\_core\_i}, \texttt{wr\_o},
+\texttt{rd\_o}. The peripheral kernels, their register maps and offsets,
+and \texttt{as\_irq\_peripheral} remain unchanged.
+
+\textbf{Principle:} the change from Wishbone to AXI4-Lite is made
+\emph{only} in the BPI. Everything behind the kernel-side signals -- address
+decoder, register file, FIFOs, interrupt logic and the peripheral kernel --
+is identical for both buses. Both BPIs fulfil the same kernel-side contract
+(Table~\ref{tab:asBpiContract}):
+
+\begin{table}[H]
+\caption{Kernel-Side Contract of the Slave BPIs (Wishbone and AXI4-Lite)}
+\label{tab:asBpiContract}
+\centering
+{\footnotesize
+\begin{tabularx}{\textwidth}{|l |l |X|}
+  \hline
+  Signal & Dir.\ (BPI) & Contract \\
+  \hline
+  \hline
+  \texttt{addr\_o} & out & byte offset within the peripheral; valid while
+    \texttt{wr\_o} or \texttt{rd\_o} is high \\
+  \hline
+  \texttt{dat\_to\_core\_o} & out & 64-bit write data; valid while \texttt{wr\_o} is high \\
+  \hline
+  \texttt{wr\_o} & out & one-cycle pulse per write; only full 64-bit writes \\
+  \hline
+  \texttt{rd\_o} & out & one-cycle pulse per read \\
+  \hline
+  \texttt{dat\_from\_core\_i} & in & read data; must be valid combinatorially in
+    the cycle in which \texttt{rd\_o} is high. Side effects of a read (FIFO
+    pop, clear-on-read) are triggered by \texttt{rd\_o} and may take effect
+    in the following cycle \\
+  \hline
+\end{tabularx}}
+\end{table}
+
+\textbf{BPI selection:} every peripheral top (\texttt{as\_gpio\_top},
+\texttt{as\_uart\_top}, \texttt{as\_icu\_top}, \texttt{as\_cgu\_top},
+\texttt{as\_qspi\_top}) gets a parameter \texttt{BPI\_TYPE}
+(\texttt{"WB"} default, \texttt{"AXIL"}). A generate block instantiates
+either \texttt{as\_slave\_bpi} or \texttt{cc\_axil\_slave\_bpi}; the port
+group of the other bus is tied off. Variant~A keeps \texttt{"WB"} and needs
+no change; Variant~B sets \texttt{"AXIL"}.
+
+The peripheral chapters (GPIO, UART, ICU, CGU), which are shared with
+Variant~A, describe the Wishbone BPI. For Variant~B every reference to the
+Wishbone slave interface is to be read as \texttt{cc\_axil\_slave\_bpi}.
+
+\begin{itemize}
+  \item \textbf{Write:} the BPI waits until AW and W are both valid,
+    accepts both in the same cycle and drives \texttt{wr\_o} for exactly
+    one cycle; \texttt{BRESP} follows in the next cycle.
+  \item \textbf{Read:} on the AR handshake \texttt{rd\_o} is driven for
+    exactly one cycle; the data from \texttt{dat\_from\_core\_i} is
+    registered in that cycle and returned on R in the next cycle.
+    This is the same moment at which the Wishbone master samples the data
+    of a zero-wait-state read. Read side effects
+    (FIFO pop, clear-on-read) therefore happen exactly once per read; the
+    delay register of the UART RX path is no longer needed but does no
+    harm.
+  \item \textbf{Width:} only full 64-bit writes reach the kernel
+    (\texttt{WSTRB}\,=\,\texttt{8'hFF}), as with \texttt{as\_slave\_bpi}.
+    A write with another strobe pattern is not executed and is answered
+    with SLVERR (store access fault in the CPU) instead of hanging the bus.
+    Reads always return the full 64-bit register; the CPU selects the
+    bytes of a sub-word load.
+\end{itemize}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\subsection{Peripheral Register Alignment and Atomicity}
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+All peripheral registers are 64\,bit wide and aligned to 8-byte
+boundaries, starting at offset \texttt{0x00}; this matches the 64-bit
+AXI4-Lite data width. Neither bus provides atomic read-modify-write
+(no exclusive accesses); software uses critical sections when a register
+is shared between contexts.
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\subsection{Wishbone of Variant A (Reference)}
+\label{subsec:asWishboneRef}
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+The following two sections describe the Wishbone bus and the Wishbone
+slave BPI of Variant~A. They stay in this document as the reference for
+the kernel-side signals and as the description of the current
+\texttt{RV\_PipelineCacheFwd} RTL until the migration is complete.
+
+\input{\TEXTarchc 03_arch_bus_wishbone}
 \input{\TEXTarchc 03_arch_bus_slavebpi}
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-\subsection{Bus Interconnect}
-\label{subsec:asBusInterconnect}
+\subsection{Open Items -- Bus Migration}
+\label{subsec:asBusOpen}
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-
-\subsubsection{Two Independent Buses}
-
-The Wishbone and AXI4 buses are completely separate.
-There is no bridge, no shared wires, and no arbitration between them.
-Traffic routing is determined at design time by which port of each block
-is connected to which bus:
-
-\begin{itemize}
-  \item All CPU accesses to peripheral registers use the Wishbone bus.
-  \item All cache-line fills use the AXI4 bus.
-  \item The QSPI controller has one port on each bus; they operate
-    independently.
-\end{itemize}
-
-\subsubsection{Wishbone Address Map}
-
-Each Wishbone slave is mapped to a contiguous, non-overlapping region of
-the address space.
-Address decoding is performed by the bus interconnect logic, which
-forwards \texttt{STB} and \texttt{CYC} only to the addressed slave.
-Slaves whose address range is not selected must drive \texttt{ACK\_O}
-low and \texttt{DAT\_O} to zero.
-The actual address boundaries are defined in the chip-level memory map
-(Chapter~``Memory Map and Registers'').
-
-\subsubsection{Wishbone Topology}
-
-The current Wishbone implementation uses a \textbf{shared bus} topology
-with a single master (the CPU core).
-A crossbar switch is not implemented because there is currently only one
-Wishbone master and the zero-wait-state slave design means bus bandwidth
-is limited only by the clock frequency.
-If a DMA controller is added, its data buffers should be placed in the
-Scratchpad SRAM (which is not a Wishbone slave), not on the Wishbone bus,
-so the Wishbone topology does not need to change.
-
-\subsubsection{AXI4 Topology}
-
-The AXI4 bus uses a simple \textbf{Memory Arbiter} (two masters, one slave):
-I-Cache and D-Cache are both AXI4 masters; the QSPI controller data port
-is the single AXI4 slave.
-The arbiter implements fixed priority (D-Cache $>$ I-Cache) and never
-interrupts an in-progress burst.
-Details are documented in the Memory Concept section.
-
-\subsubsection{Peripheral Register Offset Alignment}
-
-All peripheral registers are 64\,bit wide and aligned to 8-byte boundaries.
-The address offset within a peripheral starts at \texttt{0x00} for the
-ID register and increases in steps of \texttt{0x08}.
-This is consistent with the Wishbone bus data width and the 64-bit
-alignment of the RISC-V load and store instructions used to access the
-peripheral registers.
-
-\subsubsection{Read-Modify-Write}
-
-The Wishbone protocol as implemented does not support atomic
-read-modify-write operations.
-Software must therefore use disable-interrupt / critical-section
-patterns when accessing shared registers from multiple contexts.
-
-%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-\subsection{Comparison: Wishbone vs.\ AXI4}
-%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-
-Table~\ref{tab:asBusCompare} summarises the key differences between the
-two on-chip buses and the rationale for using each.
 
 \begin{table}[H]
-\caption{Wishbone B4 Classic vs.\ AXI4 -- Key Differences}
-\label{tab:asBusCompare}
+\caption{Open Items -- Bus Migration (Variant B)}
+\label{tab:asBusOpen}
 \centering
-\begin{tabularx}{\textwidth}{|l |X |X|}
+{\footnotesize
+\begin{tabularx}{\textwidth}{|l |X|}
   \hline
-  Property & Wishbone B4 Classic & AXI4 (cache subset) \\
+  ID & Item \\
   \hline
   \hline
-  Transfer unit     & 1 word (64\,bit)        & 4 beats $\times$ 64\,bit = 32\,B \\
+  BUS-01 & \texttt{as\_axi4\_if}: add AW, W, B; 33-bit address. \\
   \hline
-  Channels          & Shared address/data     & Decoupled AR and R \\
+  BUS-02 & \texttt{cc\_axi4\_ic} (parametric interconnect, DECERR default
+           slave, \texttt{FIXED}/\texttt{ROUND\_ROBIN}); replaces
+           \texttt{asMemArb}. \\
   \hline
-  Handshake         & STB + ACK               & VALID + READY per channel \\
+  BUS-03 & Uncached CPU port as AXI4 master (replaces \texttt{asMBpi});
+           access faults on SLVERR/DECERR (\texttt{mcause} 5/7). \\
   \hline
-  Outstanding tx    & 0 (blocking)            & 1 per master \\
+  BUS-04 & \texttt{cc\_axi4\_axil\_bridge} with burst splitting and the
+           AXI4-Lite address decoder. \\
   \hline
-  Burst             & Not supported           & INCR, 4 beats fixed \\
+  BUS-05 & \texttt{cc\_axil\_slave\_bpi} and the parameter
+           \texttt{BPI\_TYPE} in the peripheral tops (GPIO0, CGU, UART0, ICU0,
+           QSPI0): generate block selects the BPI; default \texttt{"WB"} keeps
+           Variant~A unchanged. No change behind the kernel-side signals
+           (Table~\ref{tab:asBpiContract}). QSPI0: write channels in the AXI4
+           data-port BPI (SLVERR). \\
   \hline
-  Write support     & Full                    & None (write channels removed) \\
+  BUS-06 & Verification: AXI4/AXI4-Lite protocol checker in cocotb, block
+           tests for interconnect, bridge and BPI (error responses,
+           partial writes, read side effects), full xsim and cocotb
+           regression of Variant~B on the new bus. \\
   \hline
-  Error signalling  & None                    & RRESP; maps to RISC-V exceptions \\
+  BUS-07 & \emph{Done 2026-12-03 (specification):} QSPI chapter on
+           AXI4-Lite/AXI4; the shared peripheral chapters (GPIO, UART, ICU,
+           CGU) apply to Variant~B through the BPI principle of
+           Section~\ref{subsec:asAxilBpi} and keep their Wishbone
+           description for Variant~A. \\
   \hline
-  Latency model     & 0 wait states typical   & Variable; QSPI controller stalls until Flash data arrives \\
-  \hline
-  Complexity        & Minimal                 & Moderate (5 channels, ID tracking, burst counter) \\
-  \hline
-  Used for          & Peripheral registers    & Cache-line fills from NOR Flash \\
-  \hline
-\end{tabularx}
+\end{tabularx}}
 \end{table}
-

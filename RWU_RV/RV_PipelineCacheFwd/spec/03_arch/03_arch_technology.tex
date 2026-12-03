@@ -1,0 +1,209 @@
+This section covers the X-FAB XH018 implementation of Variant~B.
+The technology choice and the area budget are given in the product overview
+(Table~\ref{tab:asTechAreaB}).
+
+\textbf{Principle:} every technology decision made for Variant~A applies to
+Variant~B unchanged. This section lists the decisions and only describes
+where Variant~B differs. The detailed rationale (library guide references,
+current calculations, cell types) is in the Variant~A specification,
+section ``Technology''. The SRAM macros of Variant~B are described in the
+memory concept (Section~\ref{subsec:sramSelection}).
+
+\textbf{Status:} specification only. The XH018-specific RTL of Variant~A
+(SPRAM wrappers, pad ring, boundary scan, scan insertion) has not yet been
+ported to \texttt{RV\_PipelineCacheFwd}; see the open items in
+Table~\ref{tab:asTechOpenB}.
+
+\subsection{Decisions Taken Over from Variant A}
+\label{subsec:techFromA}
+
+\begin{table}[H]
+\caption{Variant B -- Technology Decisions Taken Over from Variant A}
+\label{tab:asTechFromA}
+\centering
+{\footnotesize
+\begin{tabularx}{\textwidth}{|>{\raggedright\arraybackslash}p{0.2\textwidth} |>{\raggedright\arraybackslash}X |>{\raggedright\arraybackslash}p{0.18\textwidth}|}
+  \hline
+  Topic & Decision (as Variant~A) & Variant~B status \\
+  \hline
+  \hline
+  Libraries & \texttt{D\_CELLS\_HD} (1.8\,V), \texttt{IO\_CELLS\_3V}, LPMOS,
+    4-metal stack; file locations from the local file
+    \texttt{\$XFAB\_PATHS} outside the repository (NDA) & open (TECH-B-02) \\
+  \hline
+  SRAM macros & XH018 low-power SPRAM family; bit-write (``B'') variant
+    where sub-word writes are needed; \texttt{`define XFAB\_SPRAM} selects
+    the macro, otherwise a behavioural model of our own; X-FAB Verilog
+    models stay outside the repository &
+    open (TECH-B-01) \\
+  \hline
+  Chip top & \texttt{cc\_chip\_top} with the pad ring around the core
+    \texttt{as\_top\_mem}; pad wrappers \texttt{cc\_pad\_in},
+    \texttt{cc\_pad\_out}, \texttt{cc\_pad\_bidir};
+    \texttt{`define XFAB\_PADS} selects the IO\_CELLS\_3V cells &
+    open (TECH-B-03) \\
+  \hline
+  Tri-state drivers & no internal tri-state net in the core; all
+    tri-state drivers in the pads (GPIO and TDO already done in
+    \texttt{as\_top\_mem}) & QSPI data lines open (TECH-B-03) \\
+  \hline
+  Supply pads & option ``minimum supply pads'', nets \texttt{VDD} (1.8\,V),
+    \texttt{VDDO} (3.3\,V), one common \texttt{GND}; supply pairs in the
+    middle of the sides; margin of more than two on every supply pad &
+    Section~\ref{subsec:padRingB} \\
+  \hline
+  Power concept & core ring, stripes, row rails; power-up sequence
+    \texttt{VDDO} before or with \texttt{VDD}; chip-on-board carrier with
+    die attach on \texttt{GND}, 100\,nF per supply pad &
+    applies unchanged \\
+  \hline
+  Assembly & no package; chip-on-board, die pad numbers are the pin
+    numbers & applies unchanged \\
+  \hline
+  Clock and reset & CGU with library clock cells, registered CGU clocks,
+    reset synchroniser per clock domain (RST-01), asynchronous active-high
+    \texttt{rst\_i}; Section~\ref{subsec:cguOverview} &
+    done in RTL (shared) \\
+  \hline
+  Scan test & scan insertion in Genus, controlled through the JTAG
+    instruction \texttt{SCANTEST}; scan clock mux; TAP and boundary-scan
+    register excluded from scan & open (TECH-B-05) \\
+  \hline
+  Boundary scan & \texttt{cc\_bscan} (IEEE~1149.1, BC\_1 cells, observe-only
+    cells for \texttt{clk\_i} and \texttt{rst\_i}), SAMPLE/PRELOAD, EXTEST,
+    INTEST; BSDL file & open (TECH-B-04) \\
+  \hline
+  Cadence flow & Genus, Innovus (pre- and post-route), Quantus/Tempus,
+    Conformal LEC, Pegasus/Calibre, Voltus, tape-out script with seal ring
+    and logo; HowTos \texttt{00\_DokuFlow}\ldots\texttt{10\_DocuPowerVDrop} &
+    open (TECH-B-02) \\
+  \hline
+\end{tabularx}}
+\end{table}
+
+\subsection{Pad Ring -- Variant B}
+\label{subsec:padRingB}
+
+Variant~B has the pins of Variant~A plus the six QSPI pins of the external
+NOR Flash (Table~\ref{tab:asPadsB}). The testbench output
+\texttt{clk\_div\_o} of \texttt{as\_top\_mem} gets no pad.
+
+\begin{table}[H]
+\caption{Variant B -- Signal Pads (planned)}
+\label{tab:asPadsB}
+\centering
+\begin{tabularx}{\textwidth}{|l |l |l |X|}
+  \hline
+  Pin & Dir. & Pad & Remark \\
+  \hline
+  \hline
+  \texttt{clk\_i}      & in  & CMOS input    & as Variant~A \\
+  \hline
+  \texttt{rst\_i}      & in  & Schmitt input & asynchronous reset \\
+  \hline
+  \texttt{tck\_i}, \texttt{trst\_i} & in & Schmitt input & JTAG \\
+  \hline
+  \texttt{tms\_i}, \texttt{tdi\_i} & in & CMOS input & JTAG \\
+  \hline
+  \texttt{uart0\_rx\_i} & in & CMOS input    & UART \\
+  \hline
+  \texttt{tdo\_o}      & out & 4\,mA tri-state output & enable \texttt{tdo\_oe\_o} \\
+  \hline
+  \texttt{cs\_o}, \texttt{uart0\_tx\_o} & out & 4\,mA output & \\
+  \hline
+  \texttt{gpio\_io[7:0]} & bidi & 4\,mA bidirectional & 8 pads \\
+  \hline
+  \texttt{sck\_o}, \texttt{flash\_cs\_o} & out & 4\,mA output & QSPI clock and chip select \\
+  \hline
+  \texttt{flash\_data\_io[3:0]} & bidi & 4\,mA bidirectional & QSPI data; needs
+    separate \texttt{\_o}/\texttt{\_oe}/\texttt{\_i} ports in \texttt{as\_top\_mem} \\
+  \hline
+  \multicolumn{3}{|l|}{Signal pads} & 24 \\
+  \hline
+\end{tabularx}
+\end{table}
+
+\paragraph{Supply pads.}
+Variant~B has 17 outputs with 4\,mA drive (Variant~A: 11), i.e.\ at most
+68\,mA DC on \texttt{VDDO}. With the rule of Variant~A (margin of more than
+two per supply pad, 43\,mA per IO supply pad) two \texttt{VDDO} pads are no
+longer sufficient. Proposal:
+\begin{itemize}
+  \item \texttt{VDD} (1.8\,V): 2 pads -- the core current stays in the
+    range of 10--20\,mA (more logic than Variant~A) against 37\,mA per pad.
+  \item \texttt{VDDO} (3.3\,V): 4 pads, one per side -- 172\,mA against
+    68\,mA.
+  \item \texttt{GND}: 4 pads -- 340\,mA (ring) against at most about
+    90\,mA.
+\end{itemize}
+Ten supply pads and 24 signal pads give 34 pads plus 4 corner cells.
+As in Variant~A, the die is core-limited: a ring around a core of about
+2\,mm side length has room for more than 100 pads.
+The pin plan (pad order and coordinates) is made after the first floorplan
+(TECH-B-03); the placement rules of Variant~A apply (supply pairs in the
+middle of each side, \texttt{VDDO}/\texttt{GND} among the outputs, the QSPI
+pins on one side next to each other and short to the Flash on the carrier
+board).
+
+\subsection{Boundary Scan -- Variant B (planned)}
+\label{subsec:bscanB}
+
+The boundary-scan register is \texttt{cc\_bscan} of Variant~A, extended by
+the QSPI pins. Every system pin except the five JTAG pins gets a cell:
+\begin{itemize}
+  \item output2 cells: \texttt{uart0\_tx\_o}, \texttt{cs\_o},
+    \texttt{sck\_o}, \texttt{flash\_cs\_o} (4 cells),
+  \item control + output3 + input cells for every bidirectional pin:
+    \texttt{gpio\_io[7:0]} and \texttt{flash\_data\_io[3:0]} (36 cells),
+  \item input cell: \texttt{uart0\_rx\_i} (1 cell),
+  \item observe-only cells: \texttt{rst\_i}, \texttt{clk\_i} (2 cells,
+    marked \texttt{// BOUNDARY SCAN:}).
+\end{itemize}
+That gives 43 cells (Variant~A: 29). Instructions, TAP data register
+selection, SDC case analysis and exclusion from scan insertion are as in
+Variant~A. The IDCODE should differ from that of Variant~A, so that the
+two chips can be told apart on the board.
+
+\subsection{Open Items -- Technology}
+\label{subsec:techOpenB}
+
+\begin{table}[H]
+\caption{Technology Open Items (Variant B)}
+\label{tab:asTechOpenB}
+\centering
+\begin{tabularx}{\textwidth}{|l |X|}
+  \hline
+  ID & Item \\
+  \hline
+  \hline
+  TECH-B-01 & SRAM macros: run the XH018 SPRAM compiler for the instances of
+              Table~\ref{tab:asSramInstances} (check the supported width and
+              depth range, e.g.\ 256-bit words); data arrays with one macro
+              per way (MEM-08); write the wrappers with
+              \texttt{`define XFAB\_SPRAM} and compare them with the X-FAB
+              Verilog models (as TECH-01 of Variant~A). \\
+  \hline
+  TECH-B-02 & Cadence flow for \texttt{RV\_PipelineCacheFwd}: copy and adapt
+              the scripts of Variant~A (file list, SDC, MMMC views, SRAM
+              macro placement, power grid); first Genus run. \\
+  \hline
+  TECH-B-03 & Chip top \texttt{cc\_chip\_top} with 34 pads
+              (Section~\ref{subsec:padRingB}); split
+              \texttt{flash\_data\_io} into \texttt{\_o}/\texttt{\_oe}/\texttt{\_i}
+              in \texttt{as\_top\_mem} and the QSPI controller; pin plan
+              after the first floorplan. \\
+  \hline
+  TECH-B-04 & Boundary scan with 43 cells (Section~\ref{subsec:bscanB}),
+              BSDL file, test as \texttt{instr99bscan} of Variant~A. \\
+  \hline
+  TECH-B-05 & Scan insertion through JTAG \texttt{SCANTEST}: scan clock mux
+              and test-mode masking of the reset synchronisers (currently
+              ``no scan chain in this variant'' in \texttt{as\_top\_mem}). \\
+  \hline
+  TECH-B-06 & Core clock of Variant~B: the low-power SPRAM family is chosen
+              as in Variant~A. If the core clock of Variant~B is raised
+              towards the limit of the pipeline, check the high-speed family
+              (practically the same area, additional \texttt{OEn} port). \\
+  \hline
+\end{tabularx}
+\end{table}

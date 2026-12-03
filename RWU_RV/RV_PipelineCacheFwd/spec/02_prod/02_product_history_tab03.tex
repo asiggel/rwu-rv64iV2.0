@@ -29,5 +29,18 @@
   \hline
   Technology & 2026-11-20 & Variant~A moved to X-FAB XH018 (cost); area budget, XH035 kept for Variant~B (CC) \\
   \hline
+  Technology & 2026-12-03 & Variant~B moved to X-FAB XH018 as well; all XH018
+    decisions of Variant~A apply; area budget for Variant~B (CC) \\
+  \hline
+  Bus Concept & 2026-12-03 & Wishbone replaced by full AXI4 (interconnect
+    \texttt{cc\_axi4\_ic}), AXI4-to-AXI4-Lite bridge and AXI4-Lite peripherals
+    as preparation for Variant~C (specification; RTL open, BUS-01\ldots07);
+    role of Variant~B as next step after Variant~A; cache data arrays one
+    SRAM macro per way (MEM-08) (CC) \\
+  \hline
+  QSPI, Bus Concept & 2026-12-03 & QSPI configuration port on AXI4-Lite;
+    bus change confined to the BPIs (kernel-side contract, parameter
+    \texttt{BPI\_TYPE}); kernels unchanged (CC) \\
+  \hline
 \end{tabularx}
 \end{table}

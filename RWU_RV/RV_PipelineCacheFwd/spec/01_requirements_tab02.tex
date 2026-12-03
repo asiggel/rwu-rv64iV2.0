@@ -125,8 +125,9 @@ ICU-ID: GIE-independence & ID-003 & Medium & Testbench &
 \hline
 ICU-SW: register control & SW-001 & High & Testbench &
   The ICU shall be controllable exclusively through memory-mapped,
-  64-bit registers on a Wishbone B4 Classic slave interface
-  (as\_slave\_bpi). &
+  64-bit registers on the peripheral slave interface: Wishbone B4
+  Classic (as\_slave\_bpi) in Variant~A, AXI4-Lite
+  (cc\_axil\_slave\_bpi) in Variant~B. &
   Explicitly requested (``Controlle \"uber memory mapped Register''). \\
 \hline
 ICU-SW: alignment & SW-002 & Medium & RTL Review &
@@ -152,8 +153,9 @@ ICU-SW: functional reset & SW-005 & Medium & Testbench &
 \hline
 ICU-SW: bus timing & SW-006 & Low & Testbench &
   The Wishbone interface shall respond with zero wait states
-  (combinational ACK). &
-  Consistent with all other Wishbone slaves in the system. \\
+  (combinational ACK); with AXI4-Lite (Variant~B) the timing of
+  cc\_axil\_slave\_bpi applies (Section~\ref{subsec:asAxilBpi}). &
+  Consistent with all other peripheral slaves in the system. \\
 \hline
 
 \multicolumn{6}{|l|}{Hardware Interface}\\

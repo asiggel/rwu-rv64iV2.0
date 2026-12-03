@@ -9,3 +9,18 @@ This document specifies \textbf{Variant~B} of the \aschip{} (RTL top
 tapeout) is specified in a separate document.
 Chapters that describe shared IP blocks (ALU, decoder, GPIO, UART, ICU,
 interrupt concept, Wishbone bus) are common to both documents.
+
+\textbf{Variant~B is the next step after Variant~A.} It keeps the RV64I ISA,
+the peripherals and the XH018 technology of Variant~A and changes the
+architecture in four points:
+\begin{itemize}
+  \item a 5-stage pipeline with forwarding instead of the multi-cycle CPU,
+  \item I-Cache, D-Cache and a Scratchpad SRAM instead of the fixed on-chip
+    I-Mem and D-Mem,
+  \item a QSPI controller; the program executes in place from an external
+    NOR Flash,
+  \item full AXI4 as the fast bus and AXI4-Lite for the peripherals instead
+    of Wishbone, as preparation for the multi-core Variant~C.
+\end{itemize}
+In Variant~B the shared peripheral chapters are read with the AXI4-Lite
+slave BPI instead of the Wishbone BPI (Section~\ref{subsec:asAxilBpi}).

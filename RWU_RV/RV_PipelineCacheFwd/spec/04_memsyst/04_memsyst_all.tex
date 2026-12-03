@@ -40,7 +40,11 @@ QSPI controller are outside this boundary.
 \end{table}
 
 The three SRAM wrapper modules (\texttt{asICacheBlock}, \texttt{asDCacheBlock},
-\texttt{asSpBlock}) each instantiate one or two X-Fab XH035 SPRAM macros.
+\texttt{asSpBlock}) each instantiate one or two X-FAB XH018 SPRAM macros
+(Section~\ref{subsec:sramSelection}). Note: in the current RTL the arrays
+are the behavioural modules \texttt{as\_icache\_data\_ram},
+\texttt{as\_dcache\_data\_ram}, the tag RAMs and \texttt{as\_sram\_sp64};
+the macro wrappers are still to be written (TECH-B-01).
 In simulation the macros are replaced by \texttt{asSpramModel} via a
 synthesis guard (\texttt{`ifdef SIMULATION}).
 
@@ -174,8 +178,8 @@ No registers.
   %\item Interrupt and DMA Concept Section ``Architecture Concepts''
   \item Peripheral Architecture Concept Section ``Architecture Concepts''
   \begin{itemize}
-    \item Slave WB (Wishbone) BPI Section ``Architecture Concepts''
-    \item AXI4 Cache Bus Section ``Architecture Concepts'' (Bus Concept)
+    \item AXI4-Lite slave BPI (Section~\ref{subsec:asAxilBpi}); Wishbone BPI of Variant~A as reference
+    \item AXI4 bus (Section~\ref{subsec:asAxi4Bus})
     \item Peripheral ID Registers Section ``Architecture Concepts''
     \item Peripheral Clocking Concept Section ``Architecture Concepts''
     \item Clock Control Registers Section ``Architecture Concepts''
@@ -333,11 +337,16 @@ The MemSys  see Chapter "Architectural Concepts - Memory System"
 \label{subsubsec:asICacheBlock}
 
 \paragraph{Purpose.}
-Wraps two X-Fab XH035 SPRAM macros: the I-Tag SRAM (96\,bit\,$\times$\,32)
-and the I-Data SRAM (256\,bit\,$\times$\,128).
+Wraps the X-FAB XH018 SPRAM macros of the I-Cache: the I-Tag SRAM
+(96\,bit\,$\times$\,32) and four I-Data macros (256\,bit\,$\times$\,32, one
+per way, MEM-08). \textbf{Note:} the port lists of this section still show
+the former single data macro with the 7-bit address
+\texttt{\{index, way\}}; with one macro per way the data address is
+\texttt{index[4:0]} and the way is selected after the read. The port lists
+are updated when the wrappers are written (TECH-B-01).
 Translates the logical controller signals into the physical SPRAM port
-signals (\texttt{CLK}, \texttt{CEN}, \texttt{WEN}, \texttt{BWEN},
-\texttt{A}, \texttt{D}, \texttt{Q}) described in
+signals (\texttt{CLK}, \texttt{CEn}, \texttt{WEn}, \texttt{A},
+\texttt{D}, \texttt{Q}) described in
 Section~\ref{subsec:sramMacros}.
 In simulation the SPRAM macros are replaced by \texttt{asSpramModel}.
 
@@ -477,7 +486,7 @@ way1\{\ldots\}, way0\{valid[0],tag[21:0]\}\}, identical to I-Cache.
 \label{subsubsec:asSpBlock}
 
 \paragraph{Purpose.}
-Wraps a single X-Fab XH035 SPRAM macro configured as
+Wraps a single X-FAB XH018 SPRAM macro (bit-write variant) configured as
 64\,bit\,$\times$\,1024 (8\,KiB default; parameterisable via
 \texttt{SP\_DEPTH}).
 Provides byte-level write access required for sub-word stores (byte,
@@ -1027,25 +1036,24 @@ The arbiter is purely combinatorial on the data path; only
 \label{subsubsec:asSpramModel}
 
 \paragraph{Purpose.}
-Provides a synthesisable-free behavioural model of the X-Fab XH035
-SPRAM macro for use in RTL simulation (Vivado \texttt{xsim}, ModelSim,
-VCS).
-It is \textbf{not} used in synthesis; the three SRAM wrapper modules
-select between the real SPRAM macro and \texttt{asSpramModel} via a
-conditional compile guard:
+Provides a behavioural model of the X-FAB XH018 SPRAM macro for use in
+RTL simulation (Vivado \texttt{xsim}, Xcelium, Verilator).
+The three SRAM wrapper modules select between the real SPRAM macro and
+\texttt{asSpramModel} via the same compile guard as Variant~A; the macro
+cell name comes from \texttt{\$XFAB\_PATHS} (NDA):
 
 \begin{verbatim}
-`ifdef SIMULATION
-  asSpramModel #(.WIDTH(W), .DEPTH(D)) u_sram (...);
+`ifdef XFAB_SPRAM
+  `XFAB_SP_MACRO u_sram (.CLK(...), .CEn(...), .WEn(...), ...);
 `else
-  SPRAM_XH035   #(.WIDTH(W), .DEPTH(D)) u_sram (...);
+  asSpramModel #(.WIDTH(W), .DEPTH(D)) u_sram (...);
 `endif
 \end{verbatim}
 
 \paragraph{Port list.}
 
 \begin{table}[H]
-\caption{\texttt{asSpramModel} Port List (matches XH035 SPRAM interface)}
+\caption{\texttt{asSpramModel} Port List (matches the XH018 SPRAM interface)}
 \label{tab:asSpramModelPorts}
 \centering
 \begin{tabularx}{\textwidth}{|l |l |l |X|}
@@ -1055,11 +1063,10 @@ conditional compile guard:
   \hline
   \texttt{CLK}  & in  & 1     & Rising-edge clock \\
   \hline
-  \texttt{CEN}  & in  & 1     & Chip enable, active-low; high\,=\,standby (no access) \\
+  \texttt{CEn}  & in  & 1     & Chip enable, active-low; high\,=\,standby (no access) \\
   \hline
-  \texttt{WEN}  & in  & 1     & Write enable, active-low; high\,=\,read, low\,=\,write \\
-  \hline
-  \texttt{BWEN} & in  & WIDTH & Bit write enable, active-low; 0\,=\,write bit, 1\,=\,mask \\
+  \texttt{WEn}  & in  & WIDTH & Write enable per bit, active-low; 0\,=\,write bit,
+    1\,=\,keep (SPRAMBLP; for SPRAMLP all bits are driven by one signal) \\
   \hline
   \texttt{A}    & in  & $\lceil\log_2(\text{DEPTH})\rceil$ & Address \\
   \hline
@@ -1077,18 +1084,18 @@ parameter int DEPTH = 32;
 logic [WIDTH-1:0] mem [0:DEPTH-1];
 
 always_ff @(posedge CLK) begin
-  if (!CEN) begin
-    if (!WEN)                          // write
-      for (int b = 0; b < WIDTH; b++)
-        if (!BWEN[b]) mem[A][b] <= D[b];
+  if (!CEn) begin
+    for (int b = 0; b < WIDTH; b++)    // write
+      if (!WEn[b]) mem[A][b] <= D[b];
     Q <= mem[A];                       // read (write-first)
   end
 end
 \end{verbatim}
 
 The model uses \emph{write-first} semantics: on a write cycle
-\texttt{Q} returns the newly written data, matching the XH035 SPRAM
-read-during-write behaviour.
+\texttt{Q} returns the newly written data. The read-during-write
+behaviour of the XH018 macros must be checked against the X-FAB Verilog
+models (TECH-B-01).
 The \texttt{initial} block zero-initialises \texttt{mem} to
 model power-on state.
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%

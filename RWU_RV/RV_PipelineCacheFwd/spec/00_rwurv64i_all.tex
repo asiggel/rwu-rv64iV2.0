@@ -90,7 +90,7 @@
 \input{\TEXTprod 02_product_text19}
 \subsection{Data Memory}
 \input{\TEXTprod 02_product_text20}
-\subsection{Wishbone Peripherals}
+\subsection{Peripherals (AXI4-Lite)}
 \subsubsection{GPIO}
 \input{\TEXTprod 02_product_text21}
 \subsection{Debug}
@@ -106,6 +106,7 @@
 \section{Technology}
 \label{sec:archtech}
 \input{\TEXTarch 03_arch_history_tab01}
+\input{\TEXTarch 03_arch_technology}
 \section{CPU Concept}
 \label{sec:archcpu}
 \input{\TEXTarch 03_arch_history_tab01a}
@@ -482,11 +483,12 @@ Not yet
 Table~\ref{tab:sysmap} shows the complete address map of the \aschip{} system.
 The address space is 64-bit.
 Bit~32 of the address separates main memory (bit~32\,=\,0) from the peripheral
-bus (bit~32\,=\,1); the peripheral bridge in \textbf{RV\_PipelineCacheFwd} uses
-this bit to route accesses.
+bus (bit~32\,=\,1); the AXI4 interconnect of \textbf{RV\_PipelineCacheFwd}
+uses this bit to route accesses to the AXI4-to-AXI4-Lite bridge
+(Section~\ref{subsec:asAxilBridge}).
 All peripheral registers are 64-bit wide and 8-byte aligned.
 The column \textit{AW} gives the address-width parameter passed to the
-peripheral's Wishbone slave interface (lower \textit{AW} bits of the full
+peripheral's slave interface (AXI4-Lite in Variant~B; lower \textit{AW} bits of the full
 address; the base address is always aligned to $2^{AW}$ bytes so the lower
 \textit{AW} bits equal the register offset directly).
 

@@ -125,9 +125,9 @@ The following table \ref{tab:asQspiPer02} lists all hardware interfaces which ar
   \hline
   Clock & clk\_i & clk\_i \\
   \hline
-  Bus (config) & Wishbone slave & Wishbone B4 Classic \\
+  Bus (config) & AXI4-Lite slave & AXI4-Lite, 64-bit (\texttt{BPI\_TYPE = "AXIL"}); Wishbone B4 Classic in Variant~A \\
   \hline
-  Bus (data)   & AXI4 slave     & AXI4 read-only (AR+R, 64-bit, 4-beat INCR burst) \\
+  Bus (data)   & AXI4 slave     & AXI4, 64-bit, 4-beat INCR read bursts; writes answered with SLVERR \\
   \hline
   Interrupt & qspi\_irq\_o &  qspi\_irq\_s \\
   \hline
@@ -147,15 +147,20 @@ The following table \ref{tab:asQspiPer02} lists all hardware interfaces which ar
 The QSPI controller exposes two independent bus interfaces:
 
 \begin{description}
-  \item[Wishbone Slave (configuration port)] Provides software access to all configuration
-    registers, the TX/RX FIFOs, and the interrupt registers. Implemented by \texttt{as\_slave\_bpi}.
-    Protocol: Wishbone B4 Classic, zero-wait-state, 64-bit data width.
-    See Section~\ref{subsec:asSlaveBpi} (Architecture Concepts: Bus Concept).
+  \item[AXI4-Lite Slave (configuration port)] Provides software access to all configuration
+    registers, the TX/RX FIFOs, and the interrupt registers. Implemented by
+    \texttt{cc\_axil\_slave\_bpi} (Section~\ref{subsec:asAxilBpi}), selected with
+    \texttt{BPI\_TYPE = "AXIL"}; 64-bit data width, slave of the AXI4-to-AXI4-Lite
+    bridge. Variant~A uses the Wishbone BPI \texttt{as\_slave\_bpi}
+    (Section~\ref{subsec:asSlaveBpi}). Only the BPI differs; register file, FIFOs,
+    interrupt logic and kernel are identical for both buses.
 
-  \item[AXI4 Slave (data port)] Provides cache-refill read access for the Memory Arbiter
-    (D-Cache has priority, I-Cache second). This port accepts 4-beat INCR bursts
-    (ARLEN=3, ARSIZE=3, 64-bit data) and returns one 32-byte cache line per transaction.
-    Only the AR and R channels are implemented; AW/W/B channels are absent.
+  \item[AXI4 Slave (data port)] Provides cache-refill read access for the AXI4
+    interconnect (slave S0; D-Cache has priority over I-Cache). This port accepts
+    4-beat INCR bursts (ARLEN=3, ARSIZE=3, 64-bit data) and returns one 32-byte cache
+    line per transaction. The AXI4 slave BPI also accepts the write channels
+    (AW, W) and answers every write with SLVERR without involving the kernel
+    (the Flash is read-only on this port).
     See Section~\ref{subsec:asAxi4Bus} (Architecture Concepts: Bus Concept).
 \end{description}
 
@@ -221,8 +226,8 @@ The QSPI controller exposes two independent bus interfaces:
   \item Interrupt Concept, Section~\ref{sec:archirq} (Architecture Concepts); QSPI0 follows the case ``different IRQs'' (Section~\ref{subsubsec:archirqdiff}) with its own RTL implementation.
   \item Peripheral Architecture Concept Section ``Architecture Concepts''
   \begin{itemize}
-    \item Slave WB (Wishbone) BPI Section ``Architecture Concepts''
-    \item AXI4 Cache Bus Section ``Architecture Concepts'' (Bus Concept)
+    \item AXI4-Lite slave BPI, Section~\ref{subsec:asAxilBpi}; Wishbone BPI of Variant~A, Section~\ref{subsec:asSlaveBpi}
+    \item AXI4 bus, Section~\ref{subsec:asAxi4Bus}
     \item Peripheral ID Registers Section ``Architecture Concepts''
     \item Peripheral Clocking Concept Section ``Architecture Concepts''
     \item Clock Control Registers Section ``Architecture Concepts''
@@ -280,9 +285,9 @@ The QSPI controller exposes two independent bus interfaces:
 \label{subsec:qspifunc01}
 The QSPI controller is a memory-mapped peripheral providing high-speed SPI and Quad-SPI access to external flash devices.
 
-The controller exposes two bus interfaces: a Wishbone B4 Classic slave for software
-configuration and a read-only AXI4 slave for cache-refill data transfers (dummy citation \cite{lehm}).
-Software accesses all registers via Wishbone; the Memory Arbiter fetches 32-byte cache
+The controller exposes two bus interfaces: an AXI4-Lite slave for software
+configuration and an AXI4 slave for cache-refill data transfers (dummy citation \cite{lehm}).
+Software accesses all registers via AXI4-Lite; the AXI4 interconnect fetches 32-byte cache
 lines via the AXI4 port using 4-beat INCR bursts (ARLEN=3, ARSIZE=3, 64-bit).
 
 \paragraph{General Features: }
@@ -683,35 +688,35 @@ Table \ref{tab:asqspi_cnt} shows the kernel internel counters for the different 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 \subsubsection{Functional Description QSPI-BPI}
 
-The \texttt{as\_slave\_bpi} module implements a Wishbone Classic Compliant Slave
-BPI. It provides zero-wait-state single read/write transfers to the attached
-peripheral (QSPI top level). The BPI is fully combinatorial on the bus side;
-ACK is asserted in the same clock cycle as STB.
-
-\paragraph{Protocol:}
-A valid Wishbone transfer requires \texttt{CYC\_I = 1} and \texttt{STB\_I = 1}
-simultaneously. All SEL bits must be asserted (\texttt{SEL\_I = 0xFF}) for a
-transfer to be acknowledged. The ACK is combinatorial:
-\[
-  ACK\_O = CYC\_I \;\land\; STB\_I \;\land\; (\&SEL\_I)
-\]
+The configuration port uses the AXI4-Lite slave BPI
+\texttt{cc\_axil\_slave\_bpi} (Section~\ref{subsec:asAxilBpi}). It drives
+the same kernel-side signals as the Wishbone BPI \texttt{as\_slave\_bpi} of
+Variant~A and fulfils the kernel-side contract of
+Table~\ref{tab:asBpiContract}; \texttt{as\_qspi\_top} selects the BPI with
+the parameter \texttt{BPI\_TYPE}. Nothing behind the BPI depends on the bus.
 
 \paragraph{Write:}
-When \texttt{WE\_I = 1}, \texttt{WR\_O} is asserted to the peripheral for the
-duration of the bus cycle. The address decoder in the Top level routes the write
-to the appropriate register.
+The BPI accepts AW and W in the same cycle (both valid,
+\texttt{WSTRB}\,=\,\texttt{8'hFF}) and drives \texttt{wr\_o} for one cycle
+with \texttt{addr\_o} and \texttt{dat\_to\_core\_o}. The top level routes the
+write to the addressed register. \texttt{BRESP}\,=\,OKAY follows in the next
+cycle. A write with another strobe pattern does not reach the top level and
+is answered with SLVERR.
 
 \paragraph{Read:}
-When \texttt{WE\_I = 0}, \texttt{RD\_O} is asserted. The peripheral must provide
-read data combinatorially on \texttt{DAT\_FROM\_CORE\_I}; this is passed
-directly to \texttt{WB\_S\_DAT\_O}.
+On the AR handshake the BPI drives \texttt{rd\_o} for one cycle. The top level
+provides the read data combinatorially on \texttt{dat\_from\_core\_i}; the BPI
+registers it in the same cycle and returns it on R in the next cycle
+(\texttt{RRESP}\,=\,OKAY). The read side effect on RXDATA (pointer advance via
+\texttt{rx\_pop\_r}, see below) is triggered exactly once.
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 % Functional Overview: Functional Description QSPI-Top-Level
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 \subsubsection{Functional Description QSPI-Top-Level}
 
-\texttt{as\_qspi\_top} integrates the Wishbone BPI (\texttt{as\_slave\_bpi}),
+\texttt{as\_qspi\_top} integrates the configuration BPI (\texttt{cc\_axil\_slave\_bpi}
+or \texttt{as\_slave\_bpi}, parameter \texttt{BPI\_TYPE}),
 the QSPI kernel (\texttt{as\_qspi}), the TX FIFO, and the RX FIFO into a
 complete memory-mapped QSPI peripheral. It decodes the register offset address,
 routes read/write strobes to the appropriate registers, and implements the
@@ -768,7 +773,7 @@ correct operation with the asynchronous-read \texttt{as\_fifo}.
 % Structural Overview
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 \subsection{Structural Overview}
-The QSPI controller is a dual-port peripheral: it is accessed from the Wishbone bus for
+The QSPI controller is a dual-port peripheral: it is accessed from the AXI4-Lite bus for
 configuration (register file, FIFOs, interrupts) and from the AXI4 bus for cache-refill
 data transfers. Both clock domains are synchronous to \texttt{clk\_i}. Figure \ref{fig:asqspi01}
 shows the block diagram.
@@ -790,7 +795,7 @@ shows the block diagram.
 \draw (8.0,2.5) node[draw,fill=white,align=center] {TX \\ FIFO};
 \draw (9.5,2.5) node[draw,fill=white,align=center] {RX \\ FIFO};
 % ── BPI blocks ────────────────────────────────────────────────
-\draw (3.5,0.4) node[draw,fill=blue!10,text=blue!70!black] {WB Slave BPI};
+\draw (3.5,0.4) node[draw,fill=green!10,text=green!40!black] {AXI4-Lite Slave BPI};
 \draw (8.5,0.4) node[draw,fill=red!10, text=red!70!black]  {AXI4 Slave BPI};
 % ── domain labels ─────────────────────────────────────────────
 \node[font=\small] at (10.2,4.25) {Kernel clock domain};
@@ -804,25 +809,25 @@ shows the block diagram.
 \draw[->] (1,-0.2) -- (1,-0.9);
 \node[left,font=\small] at (1,-0.6) {qspi\_irq\_o};
 % ── Wishbone bus (blue, left) ─────────────────────────────────
-\node[double arrow,draw,fill=blue!10,text=blue!70!black,
-      minimum height=0.8cm,font=\small] at (3.5,-1.8) {Wishbone B4};
-\draw[blue!70!black,->] (3.5,-1.3) -- (3.5,-0.8);
+\node[double arrow,draw,fill=green!10,text=green!40!black,
+      minimum height=0.8cm,font=\small] at (3.5,-1.8) {AXI4-Lite};
+\draw[green!40!black,->] (3.5,-1.3) -- (3.5,-0.8);
 % ── AXI4 bus (red, right) ─────────────────────────────────────
 \node[double arrow,draw,fill=red!10,text=red!70!black,
-      minimum height=0.8cm,font=\small] at (8.5,-1.8) {AXI4 (AR+R)};
+      minimum height=0.8cm,font=\small] at (8.5,-1.8) {AXI4};
 \draw[red!70!black,->] (8.5,-1.3) -- (8.5,-0.8);
 \end{tikzpicture}
-\caption{QSPI Dual-Port Peripheral (Wishbone config + AXI4 data)}
+\caption{QSPI Dual-Port Peripheral (AXI4-Lite config + AXI4 data)}
 \label{fig:asqspi01}
 \end{figure}
 
 \paragraph{QSPI Peripheral Kernel: } The QSPI kernel provides the specific functionality of the QSPI interface, described in Section \ref{subsec:qspifunc02}. It runs in the system clock domain.
 
-\paragraph{Wishbone Slave BPI: } Connects the QSPI configuration registers to the system Wishbone bus. Zero-wait-state, 64-bit. Handles all SW register accesses, FIFO reads/writes, and interrupt register updates.
+\paragraph{AXI4-Lite Slave BPI: } Connects the QSPI configuration registers to the AXI4-Lite peripheral bus (\texttt{cc\_axil\_slave\_bpi}, 64-bit). Handles all SW register accesses, FIFO reads/writes, and interrupt register updates. In Variant~A the Wishbone BPI \texttt{as\_slave\_bpi} takes its place; the blocks behind the BPI are the same.
 
-\paragraph{AXI4 Slave BPI: } Accepts cache-refill read requests from the Memory Arbiter via the AXI4 read channels (AR+R). Executes a Quad Fast Read (opcode 0x6B) on the NOR-Flash for each ARLEN=3 burst and returns 4~$\times$~64-bit beats (32~bytes = one cache line) with \texttt{RLAST} asserted on the fourth beat.
+\paragraph{AXI4 Slave BPI: } Accepts cache-refill read requests from the AXI4 interconnect via the AXI4 read channels (AR+R); writes (AW+W) are answered with SLVERR. Executes a Quad Fast Read (opcode 0x6B) on the NOR-Flash for each ARLEN=3 burst and returns 4~$\times$~64-bit beats (32~bytes = one cache line) with \texttt{RLAST} asserted on the fourth beat.
 
-\paragraph{asSlaveBPI Block: } The Wishbone BPI block lies within the bus clock domain and contains the following subblocks:
+\paragraph{Bus-Domain Blocks: } The following blocks lie behind the configuration BPI within the bus clock domain; they are the same for both BPIs:
 \begin{description}
   \item [Special Function Register Block] The Special Function Register Block contains all FIFO specific registers and all special function registers (SFR) of the peripheral kernel that are accessible by the SW via the system bus.
   \item [Service Request Block SRB] The SRB is used to prepare the interrupt and data transfer requests for the Interrupt Control Unit (ICU) and the DMA Controller (DMAC), respectively (no DMA planned!).
@@ -917,51 +922,48 @@ Table \ref{tab:asQspiPer04a}, \ref{tab:asQspiPer04ab}  shows the input and outpu
 % Structural Overview: I/O of the QSPI BPI
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 \subsubsection{I/O of the QSPI BPI}
-Table \ref{tab:asQspiPer05} shows the input and outputs of the QSPI BPI.
+Table \ref{tab:asQspiPer05} shows the input and outputs of the AXI4-Lite
+configuration BPI. The kernel-side signals are those of \texttt{as\_slave\_bpi}
+(Variant~A); only the bus side differs.
 
 \begin{table}[H]
-\caption{\texttt{as\_slave\_bpi} Ports}
+\caption{\texttt{cc\_axil\_slave\_bpi} Ports}
 \label{tab:asQspiPer05}
 \centering
-\begin{tabularx}{\textwidth}{|l|l|l|X|}
+{\footnotesize
+\begin{tabularx}{\textwidth}{|>{\raggedright\arraybackslash}p{0.36\textwidth}|l|>{\raggedright\arraybackslash}p{0.1\textwidth}|>{\raggedright\arraybackslash}X|}
   \hline
   Port & Dir. & Width & Description \\
   \hline\hline
-  \texttt{rst\_i}             & in  & 1  & System reset, active high (unused internally; for consistency) \\
+  \texttt{rst\_i}             & in  & 1  & Asynchronous reset, active high \\
   \hline
-  \texttt{clk\_i}             & in  & 1  & System clock (unused internally; for consistency) \\
+  \texttt{clk\_i}             & in  & 1  & Bus clock (core clock \texttt{clk\_div\_s}) \\
   \hline
-  \multicolumn{4}{|l|}{\textit{Peripheral (kernel) side:}} \\
+  \multicolumn{4}{|p{0.95\textwidth}|}{\textit{Peripheral (kernel) side -- identical to \texttt{as\_slave\_bpi}:}} \\
   \hline
-  \texttt{addr\_o}            & out & 64 & Decoded byte offset address, directly from \texttt{wb\_s\_addr\_i} \\
+  \texttt{addr\_o}            & out & AW & Byte offset within the peripheral \\
   \hline
-  \texttt{dat\_from\_core\_i} & in  & 64 & Read data from peripheral, presented combinatorially \\
+  \texttt{dat\_from\_core\_i} & in  & 64 & Read data from peripheral, combinatorial while \texttt{rd\_o} \\
   \hline
-  \texttt{dat\_to\_core\_o}   & out & 64 & Write data to peripheral, directly from \texttt{wb\_s\_dat\_i} \\
+  \texttt{dat\_to\_core\_o}   & out & 64 & Write data to peripheral \\
   \hline
-  \texttt{wr\_o}              & out & 1  & Write enable to peripheral. Combinatorial. \\
+  \texttt{wr\_o}              & out & 1  & Write strobe, one cycle \\
   \hline
-  \texttt{rd\_o}              & out & 1  & Read enable to peripheral. Combinatorial. \\
+  \texttt{rd\_o}              & out & 1  & Read strobe, one cycle \\
   \hline
-  \multicolumn{4}{|l|}{\textit{Wishbone slave side:}} \\
+  \multicolumn{4}{|l|}{\textit{AXI4-Lite slave side:}} \\
   \hline
-  \texttt{wb\_s\_addr\_i}     & in  & 64 & Wishbone address (byte offset from peripheral base) \\
+  \texttt{s\_awaddr\_i}, \texttt{s\_awvalid\_i}, \texttt{s\_awready\_o} & & AW, 1, 1 & Write address channel (\texttt{AWPROT} ignored) \\
   \hline
-  \texttt{wb\_s\_dat\_i}      & in  & 64 & Wishbone write data \\
+  \texttt{s\_wdata\_i}, \texttt{s\_wstrb\_i}, \texttt{s\_wvalid\_i}, \texttt{s\_wready\_o} & & 64, 8, 1, 1 & Write data channel; only \texttt{WSTRB}\,=\,\texttt{8'hFF} is executed \\
   \hline
-  \texttt{wb\_s\_dat\_o}      & out & 64 & Wishbone read data \\
+  \texttt{s\_bresp\_o}, \texttt{s\_bvalid\_o}, \texttt{s\_bready\_i} & & 2, 1, 1 & Write response: OKAY or SLVERR \\
   \hline
-  \texttt{wb\_s\_we\_i}       & in  & 1  & Wishbone write enable \\
+  \texttt{s\_araddr\_i}, \texttt{s\_arvalid\_i}, \texttt{s\_arready\_o} & & AW, 1, 1 & Read address channel (\texttt{ARPROT} ignored) \\
   \hline
-  \texttt{wb\_s\_sel\_i}      & in  & 8  & Wishbone byte select (all bytes must be selected) \\
+  \texttt{s\_rdata\_o}, \texttt{s\_rresp\_o}, \texttt{s\_rvalid\_o}, \texttt{s\_rready\_i} & & 64, 2, 1, 1 & Read data channel, registered \\
   \hline
-  \texttt{wb\_s\_stb\_i}      & in  & 1  & Wishbone strobe (valid cycle) \\
-  \hline
-  \texttt{wb\_s\_ack\_o}      & out & 1  & Wishbone acknowledge (combinatorial, zero wait state) \\
-  \hline
-  \texttt{wb\_s\_cyc\_i}      & in  & 1  & Wishbone cycle (high for complete bus transaction) \\
-  \hline
-\end{tabularx}
+\end{tabularx}}
 \end{table}
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
@@ -989,23 +991,29 @@ Table \ref{tab:asQspiPer07} shows the internal signals and processes of the QSPI
 \subsubsection{BPI Transfer Timing}
 
 \begin{table}[H]
-\caption{Wishbone Classic Zero-Wait-State Timing}
+\caption{AXI4-Lite BPI Timing (Variant B)}
 \label{tab:asbpi_timing}
 \centering
 \begin{tabularx}{\textwidth}{|l|X|}
   \hline
   Cycle & Description \\
   \hline\hline
-  T0 & Master asserts CYC, STB, ADR, DAT (write) or ADR (read), WE, SEL \\
+  T0 & Write: AWVALID and WVALID high; BPI asserts AWREADY and WREADY,
+       \texttt{wr\_o}\,=\,1. Read: ARVALID high; BPI asserts ARREADY,
+       \texttt{rd\_o}\,=\,1 and registers \texttt{dat\_from\_core\_i}. \\
   \hline
-  T0 & Slave combinatorially asserts ACK. Read data appears on DAT\_O. \\
+  T1 & Register update (write) or pointer advance (RXDATA read) in the top
+       level. BPI asserts BVALID (write) or RVALID with RDATA (read). \\
   \hline
-  T1 & Master samples ACK and DAT\_O on rising clock edge. \\
-  \hline
-  T1 & Master deasserts STB (and CYC for single transfers). \\
+  T1+ & BVALID/RVALID stay high until BREADY/RREADY; the next transaction is
+       accepted after the response handshake. \\
   \hline
 \end{tabularx}
 \end{table}
+
+In Variant~A the Wishbone BPI completes the same access in one cycle
+(combinatorial ACK, Section~\ref{subsec:asSlaveBpi}); the kernel-side
+strobes are identical in both cases.
 
 \textbf{Note:} The peripheral register file is clocked (\texttt{always\_ff}),
 so a write takes effect on the posedge of the clock during which \texttt{WR\_O}
@@ -1064,7 +1072,7 @@ All signals are synchronous to \texttt{clk\_i}.
 
 \paragraph{Transaction Sequence:}
 \begin{enumerate}
-  \item Master (Memory Arbiter) asserts \texttt{ARVALID} with address, ID, ARLEN=3, ARSIZE=3, ARBURST=INCR.
+  \item Master (AXI4 interconnect) asserts \texttt{ARVALID} with address, ID, ARLEN=3, ARSIZE=3, ARBURST=INCR.
   \item Slave asserts \texttt{ARREADY} when idle; address is latched on the handshake cycle.
   \item Slave initiates a Quad Fast Read (opcode 0x6B) on the NOR-Flash.
   \item Slave returns 4 data beats on the R channel, asserting \texttt{RVALID} per beat and \texttt{RLAST} on beat~4.
@@ -1079,7 +1087,7 @@ All signals are synchronous to \texttt{clk\_i}.
 Table \ref{tab:asQspiPer06} shows the input and outputs of the QSPI Top.
 
 \begin{table}[H]
-\caption{\texttt{as\_qspi\_top} Ports -- System, Wishbone, and SPI}
+\caption{\texttt{as\_qspi\_top} Ports -- System, Bus, and SPI}
 \label{tab:asQspiPer06}
 \centering
 \begin{tabularx}{\textwidth}{|l|l|l|X|}
@@ -1090,7 +1098,11 @@ Table \ref{tab:asQspiPer06} shows the input and outputs of the QSPI Top.
   \hline
   \texttt{clk\_i}       & in  & 1  & System and kernel clock \\
   \hline
-  \multicolumn{4}{|l|}{\textit{Wishbone slave port (configuration):}} \\
+  \multicolumn{4}{|p{0.95\textwidth}|}{\textit{Parameter \texttt{BPI\_TYPE}: \texttt{"AXIL"} (Variant~B) uses the AXI4-Lite
+    port group \texttt{s\_*} of Table~\ref{tab:asQspiPer05}; \texttt{"WB"} (Variant~A) uses the
+    Wishbone port group below. The unused group is tied off.}} \\
+  \hline
+  \multicolumn{4}{|l|}{\textit{Wishbone slave port (configuration, \texttt{BPI\_TYPE = "WB"}):}} \\
   \hline
   \texttt{wbdAddr\_i}   & in  & 64 & Wishbone address (byte offset from QSPI base) \\
   \hline
@@ -1108,7 +1120,9 @@ Table \ref{tab:asQspiPer06} shows the input and outputs of the QSPI Top.
   \hline
   \texttt{wbdCyc\_i}    & in  & 1  & Wishbone cycle \\
   \hline
-  \multicolumn{4}{|l|}{\textit{AXI4 slave port (cache-refill data, AR+R channels only):}} \\
+  \multicolumn{4}{|p{0.95\textwidth}|}{\textit{AXI4 slave port (cache-refill data). Variant~B adds the write channels
+    \texttt{axi\_s\_aw*}, \texttt{axi\_s\_w*}, \texttt{axi\_s\_b*} in the AXI4 slave BPI;
+    every write is answered with \texttt{BRESP}\,=\,SLVERR, the kernel is not involved:}} \\
   \hline
   \texttt{axi\_s\_arvalid\_i} & in  & 1  & AR valid \\
   \hline
@@ -1182,9 +1196,10 @@ The details will be shown in section \ref{subsub:IRQRegs}.
 \paragraph{Block Architecture} -:
 The block architecture is like:
 \begin{verbatim}
-Wishbone (config)      AXI4 AR+R (data / cache-refill)
+AXI4-Lite (config)     AXI4 (data / cache-refill)
        |                          |
-  WB Slave BPI             AXI4 Slave BPI
+  AXI4-Lite Slave BPI      AXI4 Slave BPI
+  (Wishbone BPI in Var. A)        |
        |                          |
 Register File + IRQ Logic (SRB)   |
        \__________________________|
@@ -1443,7 +1458,7 @@ down-counter reaches zero, a timeout error is raised. Set to 0 to disable.
 
 \paragraph{\asqspiTxdataRegExt} -:
 Writing to this register pushes data into the TX FIFO. If the TX FIFO is full,
-the write is silently discarded; the Wishbone ACK is still asserted.
+the write is silently discarded; the bus response is still OKAY.
 Reading returns 0.
 \asregkopf{TX data register (write pushes to TX FIFO)}{$0000000000000000_H$}
 \asregfourxsixteen{\multicolumn{16}{|c|}{TX\_DATA[63:48]}}

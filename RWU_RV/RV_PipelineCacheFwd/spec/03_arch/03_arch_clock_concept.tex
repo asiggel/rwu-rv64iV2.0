@@ -44,7 +44,7 @@ There is no PLL: every derived clock is an integer division of \texttt{clk\_i}.
   \hline
   \texttt{clk\_core\_o} & \texttt{clk\_core\_div} = 80 &
     CPU core, GPIO0, UART0, ICU0, Scratchpad, D-/I-Cache, CGU register interface &
-    Functional clock for the CPU and all Wishbone slaves
+    Functional clock for the CPU, the AXI4 interconnect and all peripheral slaves
     (as \texttt{clk\_div\_s}, Section~\ref{subsubsec:cguRegClock}) \\
   \hline
   \texttt{clk\_bus1\_o} & \texttt{clk\_bus1\_div} = 80 & Reserved & Not currently consumed in \texttt{as\_top\_mem} \\
@@ -63,7 +63,7 @@ There is no PLL: every derived clock is an integer division of \texttt{clk\_i}.
 \textbf{The divider ratios are fixed at RTL compile time, not run-time
 configurable.}
 Unlike the QSPI and UART peripherals (which expose a genuine \texttt{CLKDIV}
-Wishbone register), the CGU implements only a read/write peripheral
+peripheral register), the CGU implements only a read/write peripheral
 \textbf{ID register}; the four divider ratios above are SystemVerilog
 \texttt{localparam}s in \texttt{as\_pack.sv} and take effect unconditionally.
 Changing a divider therefore requires an RTL/constant change and a full
@@ -71,7 +71,7 @@ re-synthesis -- it cannot be adjusted by software or by writing a register.
 
 \subsubsection{Scan-Test Clock Bypass}
 
-During normal operation the CPU and Wishbone peripherals are clocked by
+During normal operation the CPU and the peripherals are clocked by
 \texttt{clk\_div\_s}, which is generated in \texttt{as\_top\_mem} as:
 \begin{verbatim}
 assign clk_div_s = dr_cap_s ? clk_i : clk_core_s;
@@ -93,7 +93,7 @@ The CGU dividers (\texttt{as\_cgucore}) always run on the undivided
 the divider counters, \texttt{clk\_wb\_i} the slave BPI and the ID
 register. Both variants connect \texttt{clk\_wb\_i} to
 \texttt{clk\_div\_s}, so the CGU register interface is in the clock
-domain of the CPU and the other Wishbone slaves. Up to 2026-11-25 the ID
+domain of the CPU and the other peripheral slaves. Up to 2026-11-25 the ID
 register was clocked by \texttt{clk\_i}; a CPU write then crossed into
 the \texttt{clk\_i} domain (found by the first XH018 STA of Variant~A).
 
