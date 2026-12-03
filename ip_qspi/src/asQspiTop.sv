@@ -3,12 +3,15 @@
 // asQspiTop.sv  –  QSPI Peripheral Top Level  (v3)
 // =============================================================================
 // Dual-port architecture:
-//   Wishbone B4 Classic slave  → configuration registers, TX/RX FIFO, interrupts
-//   AXI4 read-only slave       → cache-refill data (Memory Arbiter → QSPI)
+//   Configuration slave → configuration registers, TX/RX FIFO, interrupts;
+//     BPI_TYPE "WB": Wishbone B4 Classic (Variant A),
+//     BPI_TYPE "AXIL": AXI4-Lite (Variant B). Only the BPI differs.
+//   AXI4 slave          → cache-refill data (AXI4 interconnect → QSPI)
 //
 // AXI4 port parameters (fixed by architecture):
 //   ARLEN=3  (4 beats), ARSIZE=3 (8 B/beat), ARBURST=INCR
-//   Only AR and R channels exist; AW/W/B channels are absent.
+//   The Flash is read-only: a write is accepted (AW, all W beats up to
+//   WLAST) and answered with BRESP = SLVERR, the kernel is not involved.
 //
 // AXI4 cache-refill sequence:
 //   One 32-byte cache line = 4 sequential 8-byte kernel transactions.
@@ -47,6 +50,9 @@ module as_qspi_top #(
   parameter int QSPI_ADDR_WIDTH = 64,
   parameter int QSPI_DATA_WIDTH = 64,
   parameter int FIFO_DEPTH      = 16
+,
+  // "WB": Wishbone slave BPI (Variant A), "AXIL": AXI4-Lite slave BPI (Variant B)
+  parameter string BPI_TYPE = "WB"
 )(
   input  logic                       rst_i,
   input  logic                       clk_i,
@@ -61,9 +67,26 @@ module as_qspi_top #(
   input  logic                       wbdStb_i,
   output logic                       wbdAck_o,
   input  logic                       wbdCyc_i,
+  // AXI4-Lite slave side (BPI_TYPE = "AXIL"); unused with "WB"
+  input  logic [QSPI_ADDR_WIDTH-1:0] s_awaddr_i,
+  input  logic                 s_awvalid_i,
+  output logic                 s_awready_o,
+  input  logic [reg_width-1:0] s_wdata_i,
+  input  logic [wbdSel-1:0]    s_wstrb_i,
+  input  logic                 s_wvalid_i,
+  output logic                 s_wready_o,
+  output logic [1:0]           s_bresp_o,
+  output logic                 s_bvalid_o,
+  input  logic                 s_bready_i,
+  input  logic [QSPI_ADDR_WIDTH-1:0] s_araddr_i,
+  input  logic                 s_arvalid_i,
+  output logic                 s_arready_o,
+  output logic [reg_width-1:0] s_rdata_o,
+  output logic [1:0]           s_rresp_o,
+  output logic                 s_rvalid_o,
+  input  logic                 s_rready_i,
   // -------------------------------------------------------------------------
-  // AXI4 slave port (cache-refill data, read-only: AR + R channels)
-  // AW / W / B channels present in interface but not used; tied to safe idle.
+  // AXI4 slave port (cache-refill data; writes are answered with SLVERR)
   // -------------------------------------------------------------------------
   as_axi4_if.slave                   axi4_if,
   // -------------------------------------------------------------------------
@@ -133,6 +156,13 @@ module as_qspi_top #(
     AXI_RESP     // Drive R channel beats from axi_buf[]
   } axi_st_t;
 
+  // AXI4 write path of the data port: the Flash is read-only
+  typedef enum logic [1:0] {
+    WIDLE_ST = 2'b00,   // AWREADY=1
+    WDATA_ST = 2'b01,   // WREADY=1 until WLAST
+    WRESP_ST = 2'b10    // BVALID=1, BRESP=SLVERR
+  } axi_wr_state_t;
+
   // ===========================================================================
   // 2. Signal declarations
   // ===========================================================================
@@ -194,6 +224,10 @@ module as_qspi_top #(
   logic        axi_start_s;    // high for exactly one cycle (AXI_KICK)
   logic        axi_rxpop_s;
 
+  // AXI4 write path (SLVERR responder)
+  axi_wr_state_t axi_wr_state_s, axi_wr_nextstate_s;
+  logic [3:0]    axi_awid_r;
+
   // Kernel interface
   logic [31:0] kernel_addr_s;
   logic [15:0] kernel_len_s;
@@ -232,12 +266,12 @@ module as_qspi_top #(
   assign axi_start_s = (axi_st == AXI_KICK);
   assign axi_rxpop_s = (axi_st == AXI_RXPOP) && !rx_empty_s;
 
-  // AW / W / B channels: read-only slave → safe idle
-  assign axi4_if.awready = 1'b0;
-  assign axi4_if.wready  = 1'b0;
-  assign axi4_if.bvalid  = 1'b0;
-  assign axi4_if.bid     = '0;
-  assign axi4_if.bresp   = 2'b00;
+  // AW / W / B channels: the Flash is read-only, every write gets SLVERR
+  assign axi4_if.awready = (axi_wr_state_s == WIDLE_ST);
+  assign axi4_if.wready  = (axi_wr_state_s == WDATA_ST);
+  assign axi4_if.bvalid  = (axi_wr_state_s == WRESP_ST);
+  assign axi4_if.bid     = axi_awid_r;
+  assign axi4_if.bresp   = 2'b10;
 
   // ARREADY: high when idle and kernel is not busy from Wishbone side
   assign axi4_if.arready = (axi_st == AXI_IDLE) && !stat_busy_s;
@@ -275,7 +309,21 @@ module as_qspi_top #(
     | (64'(tx_level_s));
 
   // ===========================================================================
-  // 4. always_comb: Wishbone read multiplexer
+  // 4. always_comb blocks
+  // ===========================================================================
+  // FSM block: input logic (AXI4 write path)
+  always_comb begin
+    axi_wr_nextstate_s = axi_wr_state_s;
+    case (axi_wr_state_s)
+      WIDLE_ST: if (axi4_if.awvalid)                  axi_wr_nextstate_s = WDATA_ST;
+      WDATA_ST: if (axi4_if.wvalid && axi4_if.wlast)  axi_wr_nextstate_s = WRESP_ST;
+      WRESP_ST: if (axi4_if.bready)                   axi_wr_nextstate_s = WIDLE_ST;
+      default:                                        axi_wr_nextstate_s = WIDLE_ST;
+    endcase
+  end
+
+  // ===========================================================================
+  // Register read multiplexer (kernel side of the BPI)
   // ===========================================================================
   always_comb begin
     case (addr_s)
@@ -300,6 +348,15 @@ module as_qspi_top #(
   // ===========================================================================
   // 5. always_ff blocks
   // ===========================================================================
+  // FSM block: delay (AXI4 write path)
+  always_ff @(posedge clk_i, posedge rst_i)
+    if (rst_i) axi_wr_state_s <= WIDLE_ST;
+    else       axi_wr_state_s <= axi_wr_nextstate_s;
+
+  always_ff @(posedge clk_i, posedge rst_i)
+    if (rst_i)                                                   axi_awid_r <= '0;
+    else if ((axi_wr_state_s == WIDLE_ST) && axi4_if.awvalid)    axi_awid_r <= axi4_if.awid;
+
   // Configuration registers
   always_ff @(posedge clk_i, posedge rst_i)
     if (rst_i) id_reg_s <= RST_ID;
@@ -439,23 +496,65 @@ module as_qspi_top #(
   // ===========================================================================
   // 7. Module instantiations
   // ===========================================================================
-  as_slave_bpi #(QSPI_ADDR_WIDTH, QSPI_DATA_WIDTH) u_bpi (
-    .rst_i          (rst_i),
-    .clk_i          (clk_i),
-    .addr_o         (addr_s),
-    .dat_from_core_i(data_rd_s),
-    .dat_to_core_o  (data_wr_s),
-    .wr_o           (wr_s),
-    .rd_o           (rd_s),
-    .wb_s_addr_i    (wbdAddr_i),
-    .wb_s_dat_i     (wbdDat_i),
-    .wb_s_dat_o     (wbdDat_o),
-    .wb_s_we_i      (wbdWe_i),
-    .wb_s_sel_i     (wbdSel_i),
-    .wb_s_stb_i     (wbdStb_i),
-    .wb_s_ack_o     (wbdAck_o),
-    .wb_s_cyc_i     (wbdCyc_i)
-  );
+  // Bus change only in the BPI: both BPIs drive the same kernel-side signals.
+  generate
+    if (BPI_TYPE == "AXIL") begin : g_axil_bpi
+      cc_axil_slave_bpi #(.AW(QSPI_ADDR_WIDTH)) u_bpi (
+        .rst_i          (rst_i),
+        .clk_i          (clk_i),
+        .addr_o         (addr_s),
+        .dat_from_core_i(data_rd_s),
+        .dat_to_core_o  (data_wr_s),
+        .wr_o           (wr_s),
+        .rd_o           (rd_s),
+        .s_awaddr_i     (s_awaddr_i),
+        .s_awvalid_i    (s_awvalid_i),
+        .s_awready_o    (s_awready_o),
+        .s_wdata_i      (s_wdata_i),
+        .s_wstrb_i      (s_wstrb_i),
+        .s_wvalid_i     (s_wvalid_i),
+        .s_wready_o     (s_wready_o),
+        .s_bresp_o      (s_bresp_o),
+        .s_bvalid_o     (s_bvalid_o),
+        .s_bready_i     (s_bready_i),
+        .s_araddr_i     (s_araddr_i),
+        .s_arvalid_i    (s_arvalid_i),
+        .s_arready_o    (s_arready_o),
+        .s_rdata_o      (s_rdata_o),
+        .s_rresp_o      (s_rresp_o),
+        .s_rvalid_o     (s_rvalid_o),
+        .s_rready_i     (s_rready_i)
+      );
+      assign wbdDat_o = '0;
+      assign wbdAck_o = 1'b0;
+    end else begin : g_wb_bpi
+    as_slave_bpi #(QSPI_ADDR_WIDTH, QSPI_DATA_WIDTH) u_bpi (
+      .rst_i          (rst_i),
+      .clk_i          (clk_i),
+      .addr_o         (addr_s),
+      .dat_from_core_i(data_rd_s),
+      .dat_to_core_o  (data_wr_s),
+      .wr_o           (wr_s),
+      .rd_o           (rd_s),
+      .wb_s_addr_i    (wbdAddr_i),
+      .wb_s_dat_i     (wbdDat_i),
+      .wb_s_dat_o     (wbdDat_o),
+      .wb_s_we_i      (wbdWe_i),
+      .wb_s_sel_i     (wbdSel_i),
+      .wb_s_stb_i     (wbdStb_i),
+      .wb_s_ack_o     (wbdAck_o),
+      .wb_s_cyc_i     (wbdCyc_i)
+    );
+      assign s_awready_o = 1'b0;
+      assign s_wready_o  = 1'b0;
+      assign s_bresp_o   = 2'b00;
+      assign s_bvalid_o  = 1'b0;
+      assign s_arready_o = 1'b0;
+      assign s_rdata_o   = '0;
+      assign s_rresp_o   = 2'b00;
+      assign s_rvalid_o  = 1'b0;
+    end
+  endgenerate
 
   as_fifo #(.DATA_WIDTH(64), .FIFO_DEPTH(FIFO_DEPTH)) u_txfifo (
     .rst_i         (rst_i),

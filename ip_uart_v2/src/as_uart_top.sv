@@ -28,6 +28,9 @@ module as_uart_top #(
   parameter int UART_ADDR_WIDTH = 8,
   parameter int UART_DATA_WIDTH = 64,
   parameter int FIFO_DEPTH      = 16
+,
+  // "WB": Wishbone slave BPI (Variant A), "AXIL": AXI4-Lite slave BPI (Variant B)
+  parameter string BPI_TYPE = "WB"
 )(
   input  logic                       clk_i,
   input  logic                       rst_i,
@@ -39,6 +42,24 @@ module as_uart_top #(
   input  logic                       wbdStb_i,
   output logic                       wbdAck_o,
   input  logic                       wbdCyc_i,
+  // AXI4-Lite slave side (BPI_TYPE = "AXIL"); unused with "WB"
+  input  logic [UART_ADDR_WIDTH-1:0] s_awaddr_i,
+  input  logic                 s_awvalid_i,
+  output logic                 s_awready_o,
+  input  logic [reg_width-1:0] s_wdata_i,
+  input  logic [wbdSel-1:0]    s_wstrb_i,
+  input  logic                 s_wvalid_i,
+  output logic                 s_wready_o,
+  output logic [1:0]           s_bresp_o,
+  output logic                 s_bvalid_o,
+  input  logic                 s_bready_i,
+  input  logic [UART_ADDR_WIDTH-1:0] s_araddr_i,
+  input  logic                 s_arvalid_i,
+  output logic                 s_arready_o,
+  output logic [reg_width-1:0] s_rdata_o,
+  output logic [1:0]           s_rresp_o,
+  output logic                 s_rvalid_o,
+  input  logic                 s_rready_i,
   output logic                       tx_o,
   input  logic                       rx_i,
   output logic                       uart_irq_o
@@ -565,23 +586,65 @@ module as_uart_top #(
   // Module instantiations
   // ===========================================================================
 
-  as_slave_bpi #(UART_ADDR_WIDTH, UART_DATA_WIDTH) u_bpi (
-    .rst_i          (rst_i),
-    .clk_i          (clk_i),
-    .addr_o         (addr_s),
-    .dat_from_core_i(data_rd_s),
-    .dat_to_core_o  (data_wr_s),
-    .wr_o           (wr_s),
-    .rd_o           (rd_s),
-    .wb_s_addr_i    (wbdAddr_i),
-    .wb_s_dat_i     (wbdDat_i),
-    .wb_s_dat_o     (wbdDat_o),
-    .wb_s_we_i      (wbdWe_i),
-    .wb_s_sel_i     (wbdSel_i),
-    .wb_s_stb_i     (wbdStb_i),
-    .wb_s_ack_o     (wbdAck_o),
-    .wb_s_cyc_i     (wbdCyc_i)
-  );
+  // Bus change only in the BPI: both BPIs drive the same kernel-side signals.
+  generate
+    if (BPI_TYPE == "AXIL") begin : g_axil_bpi
+      cc_axil_slave_bpi #(.AW(UART_ADDR_WIDTH)) u_bpi (
+        .rst_i          (rst_i),
+        .clk_i          (clk_i),
+        .addr_o         (addr_s),
+        .dat_from_core_i(data_rd_s),
+        .dat_to_core_o  (data_wr_s),
+        .wr_o           (wr_s),
+        .rd_o           (rd_s),
+        .s_awaddr_i     (s_awaddr_i),
+        .s_awvalid_i    (s_awvalid_i),
+        .s_awready_o    (s_awready_o),
+        .s_wdata_i      (s_wdata_i),
+        .s_wstrb_i      (s_wstrb_i),
+        .s_wvalid_i     (s_wvalid_i),
+        .s_wready_o     (s_wready_o),
+        .s_bresp_o      (s_bresp_o),
+        .s_bvalid_o     (s_bvalid_o),
+        .s_bready_i     (s_bready_i),
+        .s_araddr_i     (s_araddr_i),
+        .s_arvalid_i    (s_arvalid_i),
+        .s_arready_o    (s_arready_o),
+        .s_rdata_o      (s_rdata_o),
+        .s_rresp_o      (s_rresp_o),
+        .s_rvalid_o     (s_rvalid_o),
+        .s_rready_i     (s_rready_i)
+      );
+      assign wbdDat_o = '0;
+      assign wbdAck_o = 1'b0;
+    end else begin : g_wb_bpi
+    as_slave_bpi #(UART_ADDR_WIDTH, UART_DATA_WIDTH) u_bpi (
+      .rst_i          (rst_i),
+      .clk_i          (clk_i),
+      .addr_o         (addr_s),
+      .dat_from_core_i(data_rd_s),
+      .dat_to_core_o  (data_wr_s),
+      .wr_o           (wr_s),
+      .rd_o           (rd_s),
+      .wb_s_addr_i    (wbdAddr_i),
+      .wb_s_dat_i     (wbdDat_i),
+      .wb_s_dat_o     (wbdDat_o),
+      .wb_s_we_i      (wbdWe_i),
+      .wb_s_sel_i     (wbdSel_i),
+      .wb_s_stb_i     (wbdStb_i),
+      .wb_s_ack_o     (wbdAck_o),
+      .wb_s_cyc_i     (wbdCyc_i)
+    );
+      assign s_awready_o = 1'b0;
+      assign s_wready_o  = 1'b0;
+      assign s_bresp_o   = 2'b00;
+      assign s_bvalid_o  = 1'b0;
+      assign s_arready_o = 1'b0;
+      assign s_rdata_o   = '0;
+      assign s_rresp_o   = 2'b00;
+      assign s_rvalid_o  = 1'b0;
+    end
+  endgenerate
 
   as_irq_peripheral #(
     .addr_width     (UART_ADDR_WIDTH),

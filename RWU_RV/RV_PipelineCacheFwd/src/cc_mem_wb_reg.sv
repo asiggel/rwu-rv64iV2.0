@@ -21,6 +21,7 @@ module cc_mem_wb_reg (
     input  logic [iaddr_width-1:0]  ex_mem_pc_i,
     input  logic                    ex_mem_regWr_i,
     input  logic                    ex_mem_dMemRd_i,
+    input  logic                    ex_mem_dMemWr_i,
     input  result_src_t             ex_mem_resultSrc_i,
     input  logic                    ex_mem_trap_illegal_i,
     input  logic                    ex_mem_trap_icfault_i,
@@ -109,7 +110,8 @@ module cc_mem_wb_reg (
       resultSrc_r       <= ex_mem_resultSrc_i;
       trap_illegal_r    <= ex_mem_trap_illegal_i;
       trap_icfault_r    <= ex_mem_trap_icfault_i;
-      trap_dcfault_r    <= ex_mem_valid_i && ex_mem_dMemRd_i && (dc_err_buf_i || dc_err_i);
+      trap_dcfault_r    <= ex_mem_valid_i && (ex_mem_dMemRd_i || ex_mem_dMemWr_i) &&
+                           (dc_err_buf_i || dc_err_i);
       trap_misaligned_r <= ex_mem_trap_misaligned_i;
       aluRes_r          <= ex_mem_aluRes_i;
       memData_r         <= dc_rdata_buf_valid_i ? dc_rdata_buf_i : dc_rdata_i;

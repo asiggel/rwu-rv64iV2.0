@@ -74,6 +74,7 @@ set(SOURCES_SV
 
     ${PROJECT_ROOT}/src/asMBpi.sv
     ${PROJECT_ROOT}/src/asSBpi.sv
+    ${IP_ROOT}/ip_axi/src/cc_axil_slave_bpi.sv
 
     ${IP_ROOT}/ip_gpio/src/asGpio.sv
     ${IP_ROOT}/ip_irqper/src/as_irq_peripheral.sv

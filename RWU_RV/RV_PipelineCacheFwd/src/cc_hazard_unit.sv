@@ -55,6 +55,7 @@ module cc_hazard_unit (
     input  logic [iaddr_width-1:0]  ex_mem_pc_i,
     input  logic                    ex_mem_regWr_i,
     input  logic                    ex_mem_dMemRd_i,
+    input  logic                    ex_mem_dMemWr_i,
     input  logic                    ex_mem_trap_misaligned_i,
     input  result_src_t             ex_mem_resultSrc_i,
     input  logic [reg_width-1:0]    ex_mem_aluRes_i,
@@ -103,8 +104,10 @@ module cc_hazard_unit (
 
   assign icache_stall_s = !ibuf_valid_i && !ic_rvalid_i && !ic_err_i;
 
-  // A misaligned load sends no dc_req, so it must not wait for rvalid.
-  assign dcache_stall_s = ex_mem_valid_i && ex_mem_dMemRd_i && !ex_mem_trap_misaligned_i
+  // A store waits too: the uncached port completes it only with the AXI4 B
+  // response. A misaligned access sends no dc_req, so it must not wait.
+  assign dcache_stall_s = ex_mem_valid_i && (ex_mem_dMemRd_i || ex_mem_dMemWr_i) &&
+                          !ex_mem_trap_misaligned_i
                           && !dc_rvalid_i && !dc_rdata_buf_valid_i
                           && !dc_err_i && !dc_err_buf_i;
 

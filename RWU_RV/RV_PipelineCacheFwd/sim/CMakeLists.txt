@@ -47,6 +47,7 @@ set(SOURCES_SV
     ${NP_ROOT}/src/asInstrDecode.sv
     ${NP_ROOT}/src/asDecode.sv
     ${NP_ROOT}/src/asSBpi.sv
+    ${IP_ROOT}/ip_axi/src/cc_axil_slave_bpi.sv
 
     # JTAG IP
     ${IP_ROOT}/ip_jtag/src/tap_fsm.sv
@@ -94,8 +95,11 @@ set(SOURCES_SV
     ${IP_ROOT}/ip_dcache/src/asDCache.sv
     ${IP_ROOT}/ip_scratch/src/as_sram_sp64.sv
     ${IP_ROOT}/ip_scratch/src/asScratch.sv
-    ${IP_ROOT}/ip_memarb/src/asMemArb.sv
-    ${IP_ROOT}/ip_memsyst/src/asMemTop.sv
+    ${IP_ROOT}/ip_axi/src/cc_axil_if.sv
+    ${IP_ROOT}/ip_axi/src/cc_axi4_uncached.sv
+    ${IP_ROOT}/ip_axi/src/cc_axi4_ic.sv
+    ${IP_ROOT}/ip_axi/src/cc_axi4_axil_bridge.sv
+    ${PROJECT_ROOT}/src/cc_memtop_axi.sv
 
     # Pipeline CPU RTL with EX/MEM + MEM/WB forwarding
     ${IP_ROOT}/ip_trapcsr/src/cc_trap_csr.sv

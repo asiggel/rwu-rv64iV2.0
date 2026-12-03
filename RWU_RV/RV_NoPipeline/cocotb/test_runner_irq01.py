@@ -48,6 +48,7 @@ VERILOG_SOURCES = [
     IP_ROOT / "ip_jtag" / "src" / "jtag.sv",
     SRC_DIR / "src" / "asMBpi.sv",
     SRC_DIR / "src" / "asSBpi.sv",
+    IP_ROOT / "ip_axi" / "src" / "cc_axil_slave_bpi.sv",
     IP_ROOT / "ip_gpio" / "src" / "asGpio.sv",
     IP_ROOT / "ip_irqper" / "src" / "as_irq_peripheral.sv",
     IP_ROOT / "ip_gpio" / "src" / "asGpioTop.sv",

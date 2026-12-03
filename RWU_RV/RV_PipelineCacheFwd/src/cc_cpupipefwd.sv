@@ -53,6 +53,8 @@
 //   store that carries an exception never sends dc_req, and no younger
 //   instruction in MEM sends dc_req in the cycle WB traps -- so a trapping or
 //   squashed instruction leaves memory untouched.
+//   Loads and stores wait in MEM for dc_rvalid or dc_err; dc_err raises a
+//   load access fault (5) or a store/AMO access fault (7) in WB.
 //   An interrupt is taken on the instruction in WB BEFORE it commits
 //   (squashed, mepc = its own PC), except for a load/store: its memory access
 //   in MEM has already happened, so it commits and the interrupt is taken on
@@ -76,9 +78,7 @@ module cc_cpupipefwd #(parameter logic [63:0] HART_ID = 64'd0) (
     /* verilator lint_on UNUSEDSIGNAL */
     as_icache_if.cpu                       icpu_if,
     as_dcache_if.cpu                       dcpu_if,
-    /* verilator lint_off UNUSEDSIGNAL */ // only bit 7 (ICU output -> mip.MEIP) implemented
-    input  logic [irq_total_num_ext_c-1:0] irq_ext_i,
-    /* verilator lint_on UNUSEDSIGNAL */
+    input  logic                           irq_ext_i,      // ICU0 icu_irq_o -> mip.MEIP
     input  logic                           irq_m_soft_i,   // CLINT msip -> mip.MSIP
     input  logic                           irq_m_timer_i   // CLINT mtip -> mip.MTIP
 );
@@ -366,6 +366,7 @@ module cc_cpupipefwd #(parameter logic [63:0] HART_ID = 64'd0) (
     .ex_mem_pc_i             (ex_mem_pc_r),
     .ex_mem_regWr_i          (ex_mem_regWr_r),
     .ex_mem_dMemRd_i         (ex_mem_dMemRd_r),
+    .ex_mem_dMemWr_i         (ex_mem_dMemWr_r),
     .ex_mem_resultSrc_i      (ex_mem_resultSrc_r),
     .ex_mem_trap_illegal_i   (ex_mem_trap_illegal_r),
     .ex_mem_trap_icfault_i   (ex_mem_trap_icfault_r),
@@ -507,6 +508,7 @@ module cc_cpupipefwd #(parameter logic [63:0] HART_ID = 64'd0) (
     .ex_mem_pc_i             (ex_mem_pc_r),
     .ex_mem_regWr_i          (ex_mem_regWr_r),
     .ex_mem_dMemRd_i         (ex_mem_dMemRd_r),
+    .ex_mem_dMemWr_i         (ex_mem_dMemWr_r),
     .ex_mem_trap_misaligned_i(ex_mem_trap_misaligned_r),
     .ex_mem_resultSrc_i      (ex_mem_resultSrc_r),
     .ex_mem_aluRes_i         (ex_mem_aluRes_r),
@@ -536,7 +538,7 @@ module cc_cpupipefwd #(parameter logic [63:0] HART_ID = 64'd0) (
   trap_csr (
     .clk_i        (clk_i),
     .rst_i        (rst_i),
-    .irq_m_ext_i  (irq_ext_i[7]),
+    .irq_m_ext_i  (irq_ext_i),
     .irq_m_soft_i (irq_m_soft_i),
     .irq_m_timer_i(irq_m_timer_i),
     .rd_instr_i   (id_ex_instr_r),

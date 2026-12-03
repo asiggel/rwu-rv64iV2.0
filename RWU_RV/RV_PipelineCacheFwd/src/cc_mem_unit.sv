@@ -5,7 +5,8 @@
 //   dc_req one-shot    one request per instruction while the pipe is stalled
 //   read-data buffer   keeps dc_rdata / dc_err until the pipe advances
 //
-// The D-cache answers a load with a 1-cycle dc_rvalid or dc_err pulse.
+// The memory side answers a load or store with a 1-cycle dc_rvalid or
+// dc_err pulse.
 // While global_stall_i is held by another cause (e.g. a concurrent I-cache
 // miss) the MEM/WB register does not load, so the pulse would be lost:
 // it is latched here and released when the pipe advances.
@@ -89,10 +90,10 @@ module cc_mem_unit (
       if (!global_stall_i) begin
         rdata_buf_valid_r <= 1'b0;
         err_buf_r         <= 1'b0;
-      end else if (dc_rvalid_i && valid_i && dMemRd_i && !rdata_buf_valid_r) begin
+      end else if (dc_rvalid_i && valid_i && (dMemRd_i || dMemWr_i) && !rdata_buf_valid_r) begin
         rdata_buf_r       <= dc_rdata_i;
         rdata_buf_valid_r <= 1'b1;
-      end else if (dc_err_i && valid_i && dMemRd_i &&
+      end else if (dc_err_i && valid_i && (dMemRd_i || dMemWr_i) &&
                    !rdata_buf_valid_r && !err_buf_r) begin
         err_buf_r <= 1'b1;
       end

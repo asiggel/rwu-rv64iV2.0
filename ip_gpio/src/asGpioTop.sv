@@ -8,7 +8,10 @@ import as_pack::*;
 // Wishbone slave: GPIO
 //-----------------------------------------------
 module as_gpio_top #( parameter gpioaddr_width = 64,
-                      parameter	gpiodata_width = 64 )
+                      parameter	gpiodata_width = 64 ,
+  // "WB": Wishbone slave BPI (Variant A), "AXIL": AXI4-Lite slave BPI (Variant B)
+  parameter string BPI_TYPE = "WB"
+)
                    ( input  logic                  rst_i,
                      input  logic                  clk_i,
                      // wishbone side
@@ -20,6 +23,24 @@ module as_gpio_top #( parameter gpioaddr_width = 64,
                      input  logic                      wbdStb_i, // valid cycle
                      output logic                      wbdAck_o, // normal transaction
                      input  logic                      wbdCyc_i, // high for complete bus cycle
+                     // AXI4-Lite slave side (BPI_TYPE = "AXIL"); unused with "WB"
+                     input  logic [gpioaddr_width-1:0] s_awaddr_i,
+                     input  logic                 s_awvalid_i,
+                     output logic                 s_awready_o,
+                     input  logic [reg_width-1:0] s_wdata_i,
+                     input  logic [wbdSel-1:0]    s_wstrb_i,
+                     input  logic                 s_wvalid_i,
+                     output logic                 s_wready_o,
+                     output logic [1:0]           s_bresp_o,
+                     output logic                 s_bvalid_o,
+                     input  logic                 s_bready_i,
+                     input  logic [gpioaddr_width-1:0] s_araddr_i,
+                     input  logic                 s_arvalid_i,
+                     output logic                 s_arready_o,
+                     output logic [reg_width-1:0] s_rdata_o,
+                     output logic [1:0]           s_rresp_o,
+                     output logic                 s_rvalid_o,
+                     input  logic                 s_rready_i,
                      //output logic [nr_gpios-1:0]       gpio_irq_o, // GPIO IRQ; input changed
                      output logic        gpio_irq_o, // GPIO IRQ; input changed
                      // I/O
@@ -49,23 +70,65 @@ module as_gpio_top #( parameter gpioaddr_width = 64,
   //--------------------------------------------
   // Slave BPI
   //--------------------------------------------
-  as_slave_bpi #(gpioaddr_width, gpiodata_width) 
-                            sGpioBpi(.rst_i(rst_i),
-                                     .clk_i(clk_i),
-                                     .addr_o(addr_s),            // address from BPI; for kernel usage
-                                     .dat_from_core_i(dataob_s), // data from kernel; should be mapped onto the wb-bus
-                                     .dat_to_core_o(data_s),     // data to kernel; for kernel usage
-                                     .wr_o(en_s),                // signal to kernel; for kernel usage
-                                     .rd_o(),
-                                     .wb_s_addr_i(wbdAddr_i),
-                                     .wb_s_dat_i(wbdDat_i),
-                                     .wb_s_dat_o(wbdDat_o),
-                                     .wb_s_we_i(wbdWe_i),
-                                     .wb_s_sel_i(wbdSel_i),
-                                     .wb_s_stb_i(wbdStb_i),
-                                     .wb_s_ack_o(wbdAck_o),
-                                     .wb_s_cyc_i(wbdCyc_i)
-                                    );
+  // Bus change only in the BPI: both BPIs drive the same kernel-side signals.
+  generate
+    if (BPI_TYPE == "AXIL") begin : g_axil_bpi
+      cc_axil_slave_bpi #(.AW(gpioaddr_width)) sGpioBpi (
+        .rst_i          (rst_i),
+        .clk_i          (clk_i),
+        .addr_o         (addr_s),
+        .dat_from_core_i(dataob_s),
+        .dat_to_core_o  (data_s),
+        .wr_o           (en_s),
+        .rd_o           (),
+        .s_awaddr_i     (s_awaddr_i),
+        .s_awvalid_i    (s_awvalid_i),
+        .s_awready_o    (s_awready_o),
+        .s_wdata_i      (s_wdata_i),
+        .s_wstrb_i      (s_wstrb_i),
+        .s_wvalid_i     (s_wvalid_i),
+        .s_wready_o     (s_wready_o),
+        .s_bresp_o      (s_bresp_o),
+        .s_bvalid_o     (s_bvalid_o),
+        .s_bready_i     (s_bready_i),
+        .s_araddr_i     (s_araddr_i),
+        .s_arvalid_i    (s_arvalid_i),
+        .s_arready_o    (s_arready_o),
+        .s_rdata_o      (s_rdata_o),
+        .s_rresp_o      (s_rresp_o),
+        .s_rvalid_o     (s_rvalid_o),
+        .s_rready_i     (s_rready_i)
+      );
+      assign wbdDat_o = '0;
+      assign wbdAck_o = 1'b0;
+    end else begin : g_wb_bpi
+    as_slave_bpi #(gpioaddr_width, gpiodata_width) 
+                              sGpioBpi(.rst_i(rst_i),
+                                       .clk_i(clk_i),
+                                       .addr_o(addr_s),            // address from BPI; for kernel usage
+                                       .dat_from_core_i(dataob_s), // data from kernel; should be mapped onto the wb-bus
+                                       .dat_to_core_o(data_s),     // data to kernel; for kernel usage
+                                       .wr_o(en_s),                // signal to kernel; for kernel usage
+                                       .rd_o(),
+                                       .wb_s_addr_i(wbdAddr_i),
+                                       .wb_s_dat_i(wbdDat_i),
+                                       .wb_s_dat_o(wbdDat_o),
+                                       .wb_s_we_i(wbdWe_i),
+                                       .wb_s_sel_i(wbdSel_i),
+                                       .wb_s_stb_i(wbdStb_i),
+                                       .wb_s_ack_o(wbdAck_o),
+                                       .wb_s_cyc_i(wbdCyc_i)
+                                      );
+      assign s_awready_o = 1'b0;
+      assign s_wready_o  = 1'b0;
+      assign s_bresp_o   = 2'b00;
+      assign s_bvalid_o  = 1'b0;
+      assign s_arready_o = 1'b0;
+      assign s_rdata_o   = '0;
+      assign s_rresp_o   = 2'b00;
+      assign s_rvalid_o  = 1'b0;
+    end
+  endgenerate
 
   //--------------------------------------------
   // Peripheral kernel

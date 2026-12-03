@@ -8,6 +8,7 @@ set(RV_ROOT ${PROJECT_ROOT}/../RWU_RV/RV_NoPipeline)
 set(SOURCES_SV
     ${RV_ROOT}/src/as_pack.sv
     ${RV_ROOT}/src/asSBpi.sv
+    ${PROJECT_ROOT}/../ip_axi/src/cc_axil_slave_bpi.sv
     ${PROJECT_ROOT}/../ip_fifo/src/as_fifo.sv
     ${PROJECT_ROOT}/../ip_irqper/src/as_irq_peripheral.sv
     ${PROJECT_ROOT}/src/as_qspi.sv

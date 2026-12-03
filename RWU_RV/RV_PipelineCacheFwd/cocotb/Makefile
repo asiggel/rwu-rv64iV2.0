@@ -38,6 +38,7 @@ VERILOG_SOURCES := \
   $(abspath $(NP_ROOT)/src/asInstrDecode.sv)        \
   $(abspath $(NP_ROOT)/src/asDecode.sv)             \
   $(abspath $(NP_ROOT)/src/asSBpi.sv)               \
+  $(abspath $(IP_ROOT)/ip_axi/src/cc_axil_slave_bpi.sv) \
   $(abspath $(IP_ROOT)/ip_jtag/src/tap_fsm.sv)      \
   $(abspath $(IP_ROOT)/ip_jtag/src/ir_cell.sv)      \
   $(abspath $(IP_ROOT)/ip_jtag/src/dr_cell.sv)      \
@@ -69,8 +70,11 @@ VERILOG_SOURCES := \
   $(abspath $(IP_ROOT)/ip_dcache/src/asDCache.sv)   \
   $(abspath $(IP_ROOT)/ip_scratch/src/as_sram_sp64.sv) \
   $(abspath $(IP_ROOT)/ip_scratch/src/asScratch.sv) \
-  $(abspath $(IP_ROOT)/ip_memarb/src/asMemArb.sv)   \
-  $(abspath $(IP_ROOT)/ip_memsyst/src/asMemTop.sv)  \
+  $(abspath $(IP_ROOT)/ip_axi/src/cc_axil_if.sv)    \
+  $(abspath $(IP_ROOT)/ip_axi/src/cc_axi4_uncached.sv) \
+  $(abspath $(IP_ROOT)/ip_axi/src/cc_axi4_ic.sv)    \
+  $(abspath $(IP_ROOT)/ip_axi/src/cc_axi4_axil_bridge.sv) \
+  $(abspath ../src/cc_memtop_axi.sv)                \
   $(abspath $(IP_ROOT)/ip_trapcsr/src/cc_trap_csr.sv) \
   $(abspath ../src/cc_fetch_unit.sv)                 \
   $(abspath ../src/cc_id_unit.sv)                    \

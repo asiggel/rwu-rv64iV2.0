@@ -42,6 +42,7 @@ set RTL_FILES [list \
   "$DESIGN_PATH/ip_jtag/src/jtag.sv" \
   "$DESIGN_PATH/RWU_RV/RV_NoPipeline/src/asMBpi.sv" \
   "$DESIGN_PATH/RWU_RV/RV_NoPipeline/src/asSBpi.sv" \
+  "$DESIGN_PATH/ip_axi/src/cc_axil_slave_bpi.sv" \
   "$DESIGN_PATH/ip_gpio/src/asGpio.sv" \
   "$DESIGN_PATH/ip_irqper/src/as_irq_peripheral.sv" \
   "$DESIGN_PATH/ip_gpio/src/asGpioTop.sv" \

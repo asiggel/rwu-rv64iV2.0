@@ -25,8 +25,8 @@ module tb_cpupipefwd_cachefault;
   initial clk_i = 0;
   always #(CLK_PERIOD/2) clk_i = ~clk_i;
 
-  logic [irq_total_num_ext_c-1:0] irq_ext_i;
-  assign irq_ext_i = '0;
+  logic irq_ext_i;
+  assign irq_ext_i = 1'b0;
 
   as_icache_if icpu_if_s (.clk_i(clk_i), .rst_i(rst_i));
   as_dcache_if dcpu_if_s (.clk_i(clk_i), .rst_i(rst_i));

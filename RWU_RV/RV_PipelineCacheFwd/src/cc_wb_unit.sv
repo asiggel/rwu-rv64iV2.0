@@ -131,7 +131,7 @@ module cc_wb_unit (
       else                                 exc_cause_s = 4'd0;
       exc_tval_s  = aluRes_i;
     end else if (trap_dcfault_i) begin
-      exc_cause_s = 4'd5;                 // load access fault
+      exc_cause_s = (instr_i[6:0] == 7'b0100011) ? 4'd7 : 4'd5;
       exc_tval_s  = aluRes_i;
     end else if (is_ecall_s)
       exc_cause_s = 4'd11;

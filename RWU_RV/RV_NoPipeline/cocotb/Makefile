@@ -55,6 +55,7 @@ VERILOG_SOURCES := \
   $(abspath $(IP_ROOT)/ip_jtag/src/jtag.sv)         \
   $(abspath ../src/asMBpi.sv)              \
   $(abspath ../src/asSBpi.sv)              \
+  $(abspath $(IP_ROOT)/ip_axi/src/cc_axil_slave_bpi.sv) \
   $(abspath $(IP_ROOT)/ip_gpio/src/asGpio.sv)       \
   $(abspath $(IP_ROOT)/ip_irqper/src/as_irq_peripheral.sv)    \
   $(abspath $(IP_ROOT)/ip_gpio/src/asGpioTop.sv)    \
