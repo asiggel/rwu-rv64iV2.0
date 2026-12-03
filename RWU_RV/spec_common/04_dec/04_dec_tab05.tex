@@ -155,7 +155,7 @@ mret\textsuperscript{(1)} & 1110011 & 000 & - & 3 & 0 & 0 & - & - & 0 & 0 & 0 & 
 \end{longtable}
 \noindent\footnotesize\textsuperscript{(1)}\,\texttt{ecall}, \texttt{ebreak},
 and \texttt{mret} are indistinguishable from one another at the
-\texttt{instr\_opcode\_i}/\texttt{instr\_func3\_i} granularity this table
+\texttt{instr\_opcode\_i}\slash\texttt{instr\_func3\_i} granularity this table
 is keyed on (all three: op=1110011, f3=000); \texttt{as\_instr\_decode}
 does not need to tell them apart (all three get the same, shown, control
 signals). The CPU top level distinguishes them by inspecting
@@ -163,8 +163,8 @@ signals). The CPU top level distinguishes them by inspecting
 \texttt{ebreak}=\texttt{0x001}, \texttt{mret}=\texttt{0x302}); see
 Section~\ref{subsec:irqconcept}. Columns marked ``-'' hold their
 module-default value, which is never consumed for that instruction (e.g.\
-\texttt{mux\_aluSrcA\_o}/\texttt{mux\_aluSrcB\_o}/\texttt{alu\_op\_o} for
-\texttt{jal}/\texttt{jalr}/SYSTEM: the register write-back value comes
-from \texttt{RES\_PC4}/\texttt{RES\_CSR}, not the main ALU, and the
+\texttt{mux\_aluSrcA\_o}\slash\texttt{mux\_aluSrcB\_o}\slash\texttt{alu\_op\_o} for
+\texttt{jal}\slash\texttt{jalr}/SYSTEM: the register write-back value comes
+from \texttt{RES\_PC4}\slash\texttt{RES\_CSR}, not the main ALU, and the
 branch-target address is computed by a separate adder gated by
 \texttt{mux\_jump\_o}, not by \texttt{alu\_op\_o}).\normalsize

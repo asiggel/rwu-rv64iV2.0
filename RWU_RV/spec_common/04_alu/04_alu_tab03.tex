@@ -1,29 +1,43 @@
-Table \ref{tab:asAlu01} shows the input and outputs of the ALU0. This are all primary inputs and outputs. There is no bi-directional, tristate or open drain pin. All pins are high-active except the pins with a \_n\_ in its name.
+Table \ref{tab:asAlu01} and Table \ref{tab:asAlu01b} show the inputs and
+outputs of ALUa and ALUb. These are all primary inputs and outputs. There
+is no bi-directional, tristate or open drain pin. Both modules are purely
+combinational: no \texttt{clk\_i}, no \texttt{rst\_i}, no state.
 \begin{table}[H]
-\caption{ALU0 I/O}
+\caption{ALUa I/O (\texttt{as\_alu})}
 \label{tab:asAlu01}
-%\begin{table}[ht]
 \centering
 \begin{tabularx}{\textwidth}{|l |l |l |X|}
   \hline
   Pin & Dir. & Wd. & Explanation \\
   \hline
   \hline
-  data01\_i & in & 64 & Source data input. Comes either from the register file or the program conter (PC). Swiched by signal ``aluSrcA''. Source one for all ALU operators. \\
+  data01\_i & in & 64 & Source A. Register rs1, the PC or zero, selected by \texttt{mux\_aluSrcA} (\texttt{mux\_a\_t}). \\
   \hline
-  data02\_i & in & 64 & Source data input. Comes either from the register file or the immediate generator. Swiched by signal ``aluSrcB''. Source two for all ALU operators. \\
+  data02\_i & in & 64 & Source B. Register rs2 or the immediate, selected by \texttt{mux\_aluSrcB}. Bits [5:0] / [4:0] are the shift amount. \\
   \hline
-  aluSel\_i & in & 5 & Selects the ALU operator. \\
+  alu\_op\_i & in & 6 & \texttt{alu\_op\_t}; selects the operation (Table~\ref{tab:asAluOp}). \\
   \hline
-  aluZero\_o & out & 1 & Zero flag of the ALU. Not buffered. \\
+  aluResult\_o & out & 64 & Result of the operation. Not buffered. Used as register write data and as data-bus address. \\
   \hline
-  aluNega\_o & out & 1 & Negative flag of the ALU. Not buffered. \\
+\end{tabularx}
+\end{table}
+
+\begin{table}[H]
+\caption{ALUb I/O (\texttt{as\_alu\_branch})}
+\label{tab:asAlu01b}
+\centering
+\begin{tabularx}{\textwidth}{|l |l |l |X|}
   \hline
-  aluCarr\_o & out & 1 & Carry flag of the ALU. Not buffered. \\
+  Pin & Dir. & Wd. & Explanation \\
   \hline
-  aluOver\_o & out & 1 & Overflow flag of the ALU. Not buffered. \\
   \hline
-  aluResult\_o & out & 64 & The result of each ALU operation.  \\
+  data01\_i & in & 64 & Source A (rs1 for branches). \\
+  \hline
+  data02\_i & in & 64 & Source B (rs2 for branches). \\
+  \hline
+  br\_op\_i & in & 3 & \texttt{br\_op\_t}; selects the comparison (Table~\ref{tab:asBrOp}). \\
+  \hline
+  take\_o & out & 1 & 1\,=\,branch or jump taken. Not buffered. \onlyA{Goes to the controller, which loads the branch target into the PC.}\onlyB{Redirects the fetch to the branch target and flushes IF/ID.} \\
   \hline
 \end{tabularx}
 \end{table}

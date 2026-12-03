@@ -38,6 +38,17 @@
     role of Variant~B as next step after Variant~A; cache data arrays one
     SRAM macro per way (MEM-08) (CC) \\
   \hline
+  Bus Concept & 2026-12-03 & RTL of the bus migration done (BUS-01\ldots05):
+    \texttt{cc\_axi4\_ic}, \texttt{cc\_axi4\_axil\_bridge},
+    \texttt{cc\_axi4\_uncached}, \texttt{cc\_axil\_slave\_bpi},
+    \texttt{BPI\_TYPE} in the peripheral tops; the AXI4-Lite BPI ignores
+    \texttt{WSTRB} like the Wishbone path (\texttt{SEL} always \texttt{8'hFF});
+    stores wait for their response (store access fault on SLVERR/DECERR) (CC) \\
+  \hline
+  Interrupt Concept, Interrupt Map & 2026-12-03 & ICU0 $\to$ CPU with one
+    interrupt line: \texttt{irq\_ext\_i} of \texttt{cc\_cpupipefwd} reduced
+    from 8 bits (only bit~7 used) to 1 bit; Variant~A unchanged (CC) \\
+  \hline
   QSPI, Bus Concept & 2026-12-03 & QSPI configuration port on AXI4-Lite;
     bus change confined to the BPIs (kernel-side contract, parameter
     \texttt{BPI\_TYPE}); kernels unchanged (CC) \\

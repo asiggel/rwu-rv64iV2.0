@@ -1,15 +1,17 @@
 \begin{table}[H]
-\caption{ALU0 Feature Set}
+\caption{ALUa/ALUb Feature Set}
 \label{tab:asCoreALU01}
 \centering
 \begin{tabularx}{\textwidth}{|l |l |X|}
   \hline
-   & Generic GPIO Feature Set & Details \\
+   & Generic ALU Feature Set & Details \\
   \hline
   \hline
   no & Seperate Kernel Clock & not needed \\
   \hline
   no & FIFO Data Buffering & not needed \\
+  \hline
+  no & Status flags & not provided (no zero, negative, carry, overflow output); branches use ALUb \\
   \hline
 \end{tabularx}
 \end{table}

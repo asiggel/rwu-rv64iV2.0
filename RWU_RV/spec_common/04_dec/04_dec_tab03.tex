@@ -1,15 +1,15 @@
 Table \ref{tab:asDec01} shows the input and outputs of the Instruction
 Decoder (\texttt{as\_instr\_decode}), matching
 \texttt{RWU\_RV/RV\_NoPipeline/src/asInstrDecode.sv}. This is a purely
-combinational module: no \texttt{clk\_i}/\texttt{rst\_i}, no internal
+combinational module: no \texttt{clk\_i}\slash\texttt{rst\_i}, no internal
 state, all outputs are a function of the current inputs only. There is no
 bi-directional, tristate or open drain pin.
 \begin{table}[H]
-\caption{InstrDec0 I/O}
+\caption{InstrDec0 I/O (part 1 of 2: instruction fields and datapath control)}
 \label{tab:asDec01}
 %\begin{table}[ht]
 \centering
-\begin{tabularx}{\textwidth}{|l |l |l |X|}
+\begin{tabularx}{\textwidth}{|l |l |p{1 cm} |X|}
   \hline
   Pin & Dir. & Wd. & Explanation \\
   \hline
@@ -34,15 +34,27 @@ bi-directional, tristate or open drain pin.
   \hline
   en\_regWr\_o & out & 1 & Register file write enable. \\
   \hline
+\end{tabularx}
+\end{table}
+
+\begin{table}[H]
+\caption{InstrDec0 I/O (part 2 of 2: immediate, ALU selection and trap)}
+\label{tab:asDec01b}
+\centering
+\begin{tabularx}{\textwidth}{|l |l |p{1 cm} |X|}
+  \hline
+  Pin & Dir. & Wd. & Explanation \\
+  \hline
+  \hline
   mux\_jump\_o & out & 1 & Branch-target-adder source-A select: 0\,=\,PC (JAL/branches), 1\,=\,register rs1 (JALR). \\
   \hline
   sel\_immSrc\_o & out & 3 & \texttt{imm\_src\_t} enum (\texttt{IMM\_NONE}=0, \texttt{IMM\_I}=1, \texttt{IMM\_S}=2, \texttt{IMM\_B}=3, \texttt{IMM\_U}=4, \texttt{IMM\_J}=5). Selects the immediate-generation format. \\
   \hline
-  alu\_op\_o & out & 6 (declared); 15 values used & \texttt{alu\_op\_t} enum: \texttt{ALU\_ADD}=0, \texttt{ALU\_SUB}=1, \texttt{ALU\_AND}=2, \texttt{ALU\_OR}=3, \texttt{ALU\_XOR}=4, \texttt{ALU\_SLT}=5, \texttt{ALU\_SLTU}=6, \texttt{ALU\_SLL}=7, \texttt{ALU\_SRL}=8, \texttt{ALU\_SRA}=9, \texttt{ALU\_ADDW}=10, \texttt{ALU\_SUBW}=11, \texttt{ALU\_SLLW}=12, \texttt{ALU\_SRLW}=13, \texttt{ALU\_SRAW}=14. Selects the operation of the algorithmic ALU. \\
+  alu\_op\_o & out & 6 & \texttt{alu\_op\_t} enum, 15 of 64 codes used (Table~\ref{tab:asAluOp}). Selects the operation of ALUa. \\
   \hline
-  br\_op\_o & out & 3 & \texttt{br\_op\_t} enum: \texttt{BR\_NONE}=0, \texttt{BR\_EQ}=1, \texttt{BR\_NE}=2, \texttt{BR\_LT}=3, \texttt{BR\_GE}=4, \texttt{BR\_LTU}=5, \texttt{BR\_GEU}=6, \texttt{BR\_ALWAYS}=7 (unconditional: JAL/JALR). Selects the operation of the branch ALU. \\
+  br\_op\_o & out & 3 & \texttt{br\_op\_t} enum (Table~\ref{tab:asBrOp}); \texttt{BR\_ALWAYS} for JAL/JALR. Selects the comparison of ALUb. \\
   \hline
-  trap\_illegal\_instr\_o & out & 1 & Asserted (combinationally) for any \texttt{instr\_opcode\_i}/\texttt{instr\_func3\_i} combination that is not a valid RV64I encoding. The CPU's synchronous illegal-instruction exception (\texttt{mcause}\,=\,2) is sourced directly from this signal; see Section~\ref{subsec:irqconcept} and Table~\ref{tab:asDecPer02} (HW Interfaces). \\
+  trap\_illegal\_instr\_o & out & 1 & Asserted (combinationally) for any \texttt{instr\_opcode\_i}\slash\texttt{instr\_func3\_i} combination that is not a valid RV64I encoding. The CPU's synchronous illegal-instruction exception (\texttt{mcause}\,=\,2) is sourced directly from this signal; see Section~\ref{subsec:irqconcept} and Table~\ref{tab:asDecPer02} (HW Interfaces). \\
   \hline
 \end{tabularx}
 \end{table}
@@ -50,8 +62,8 @@ bi-directional, tristate or open drain pin.
 iteration no longer exist on \texttt{as\_instr\_decode}: \texttt{opcode\_i},
 \texttt{func3\_i}, \texttt{func7b5\_i} (renamed to the \texttt{instr\_*}
 forms above), \texttt{zero\_i} (branch-taken detection now lives entirely
-in the branch ALU / \texttt{br\_op\_o} path, not the decoder),
+in ALUb\,/\,the \texttt{br\_op\_o} path, not the decoder),
 \texttt{PCSrc\_o} (superseded by \texttt{br\_op\_o}\,=\,\texttt{BR\_ALWAYS}
-plus the branch ALU's own \texttt{take\_o}), \texttt{aluSel\_o} (renamed
-and widened to \texttt{alu\_op\_o}), \texttt{branch\_s\_o}/\texttt{jump\_s\_o}
+plus \texttt{take\_o} of ALUb), \texttt{aluSel\_o} (renamed
+and widened to \texttt{alu\_op\_o}), \texttt{branch\_s\_o}\slash\texttt{jump\_s\_o}
 (folded into \texttt{br\_op\_o}).\normalsize

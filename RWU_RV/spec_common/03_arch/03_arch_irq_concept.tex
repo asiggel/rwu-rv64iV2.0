@@ -73,7 +73,7 @@ Figure~\ref{fig:archirq01} shows the complete path. This section describes the
 interrupt registers inside each peripheral. ICU0 (Section~\ref{sec:icufunc01})
 collects one line per peripheral (source 0\,=\,GPIO0, 1\,=\,UART0\onlyB{, 2\,=\,QSPI0})
 and drives the machine external interrupt of the CPU
-(\texttt{irq\_ext\_i[7]}, Section~\ref{subsec:irqconcept}).
+(\onlyA{\texttt{irq\_ext\_i[7]}}\onlyB{\texttt{irq\_ext\_i}}, Section~\ref{subsec:irqconcept}).
 \textbf{ICU0 latches the rising edge} of each peripheral line; this is
 important for the interrupt flow (Section~\ref{subsec:archirqflow}).
 
@@ -91,7 +91,7 @@ important for the interrupt flow (Section~\ref{subsec:archirqflow}).
   \draw[->] (k2) -- node[above,font=\scriptsize]{7 pulses} (s2);
   \draw[->] (s1) -- node[above,font=\scriptsize]{gpio\_irq\_o} (icu.west |- s1);
   \draw[->] (s2) -- node[above,font=\scriptsize]{uart\_irq\_o} (icu.west |- s2);
-  \draw[->] (icu) -- node[above,font=\scriptsize]{irq\_ext\_i[7]} (cpu);
+  \draw[->] (icu) -- node[above,font=\scriptsize]{\onlyA{irq\_ext\_i[7]}\onlyB{irq\_ext\_i}} (cpu);
 \end{tikzpicture}
 \caption{Interrupt Path on Chip Level}
 \label{fig:archirq01}

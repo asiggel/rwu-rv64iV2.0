@@ -1,5 +1,5 @@
 \begin{table}[H]
-\caption{HW Interfaces of Module ALU0}
+\caption{HW Interfaces of ALUa and ALUb}
 \label{tab:asAluPer02}
 \centering
 \begin{tabularx}{\textwidth}{|l |l |X|}
@@ -19,14 +19,15 @@
   \hline
   External Signals & - & - \\
   \hline
-  Others & data01\_i(63:0) & srcA\_s(63:0) \\
+  Others (ALUa) & data01\_i(63:0) & srcA\_s(63:0) \\
          & data02\_i(63:0) & srcB\_s(63:0) \\
-         & aluSel\_i(4:0) & aluSel\_s(4:0) \\
-         & aluZero\_o & zero\_s \\
-         & aluNega\_o & nega\_s \\
-         & aluCarr\_o & carry\_s \\
-         & aluOver\_o & overflow\_s \\
-         & aluResult\_o(63:0) & dBusAddr\_s(63:0) \\
+         & alu\_op\_i(5:0) & \onlyA{aluSela\_s(5:0)}\onlyB{aluOp\_i(5:0)} \\
+         & aluResult\_o(63:0) & aluRes\_s(63:0) \\
+  \hline
+  Others (ALUb) & data01\_i(63:0) & srcA\_s(63:0) \\
+         & data02\_i(63:0) & srcB\_s(63:0) \\
+         & br\_op\_i(2:0) & \onlyA{aluSelb\_s(2:0)}\onlyB{brOp\_i(2:0)} \\
+         & take\_o & take\_s \\
   \hline
 \end{tabularx}
 \end{table}

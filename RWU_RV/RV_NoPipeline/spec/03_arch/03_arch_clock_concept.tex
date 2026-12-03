@@ -79,10 +79,14 @@ During normal operation the CPU and Wishbone peripherals are clocked by
 \texttt{clk\_div\_s}. In \texttt{as\_top\_mem} it is selected by a clock
 multiplexer from the CGU output and a gated TCK:
 \begin{verbatim}
-cc_clk_gate scan_ckgate (.clk_i(tck_i), .en_i(sc01_clock_s), .te_i(1'b0),
+cc_clk_gate scan_ckgate (.clk_i(tck_i),
+                         .en_i(sc01_clock_s),
+                         .te_i(1'b0),
                          .gclk_o(tck_scan_s));
-cc_clk_mux2 core_ckmux  (.clk0_i(clk_core_s), .clk1_i(tck_scan_s),
-                         .sel_i(sc01_mode_s), .clk_o(clk_div_s));
+cc_clk_mux2 core_ckmux  (.clk0_i(clk_core_s),
+                         .clk1_i(tck_scan_s),
+                         .sel_i(sc01_mode_s),
+                         .clk_o(clk_div_s));
 \end{verbatim}
 \begin{itemize}
   \item \texttt{sc01\_mode\_s} is 1 while the JTAG instruction register holds

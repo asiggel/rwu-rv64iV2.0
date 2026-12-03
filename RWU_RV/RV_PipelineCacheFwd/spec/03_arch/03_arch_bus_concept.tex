@@ -179,8 +179,7 @@ the AXI4 system; in Variant~C it becomes the data TCM.
     AW/W/B available for the uncached port now and for DMA and shared
     SRAM in Variant~C \\
   \hline
-  Error handling & \texttt{ERR\_O} not driven; a partial (non-64-bit)
-    access is never acknowledged and hangs the bus &
+  Error handling & \texttt{ERR\_O} not driven; no error response at all &
     SLVERR/DECERR; mapped to load/store access faults \\
   \hline
   Read side effects & read strobe active for the whole bus cycle; the
@@ -267,8 +266,9 @@ the AXI4 system; in Variant~C it becomes the data TCM.
   Outstanding    & 1 per master and direction & no reordering, no interleaving \\
   \hline
   Write data     & \texttt{WSTRB} from the store width & sub-word stores keep their byte
-                                             strobes; peripherals accept only
-                                             full 64-bit writes
+                                             strobes; peripheral BPIs ignore
+                                             them and write the full 64-bit
+                                             register
                                              (Section~\ref{subsec:asAxilBpi}) \\
   \hline
 \end{tabularx}}
@@ -379,7 +379,7 @@ is identical for both buses. Both BPIs fulfil the same kernel-side contract
   \hline
   \texttt{dat\_to\_core\_o} & out & 64-bit write data; valid while \texttt{wr\_o} is high \\
   \hline
-  \texttt{wr\_o} & out & one-cycle pulse per write; only full 64-bit writes \\
+  \texttt{wr\_o} & out & one-cycle pulse per write; always a full 64-bit write \\
   \hline
   \texttt{rd\_o} & out & one-cycle pulse per read \\
   \hline
@@ -415,10 +415,16 @@ Wishbone slave interface is to be read as \texttt{cc\_axil\_slave\_bpi}.
     (FIFO pop, clear-on-read) therefore happen exactly once per read; the
     delay register of the UART RX path is no longer needed but does no
     harm.
-  \item \textbf{Width:} only full 64-bit writes reach the kernel
-    (\texttt{WSTRB}\,=\,\texttt{8'hFF}), as with \texttt{as\_slave\_bpi}.
-    A write with another strobe pattern is not executed and is answered
-    with SLVERR (store access fault in the CPU) instead of hanging the bus.
+  \item \textbf{Width:} \texttt{WSTRB} is ignored; every write updates
+    the full 64-bit register and is answered with OKAY. This is the
+    behaviour of the Wishbone path as well: the Wishbone master BPI
+    (\texttt{asMBpi}) always drives \texttt{SEL}\,=\,\texttt{8'hFF}, so
+    \texttt{as\_slave\_bpi} sees only full writes. Firmware relies on it,
+    e.g.\ the \texttt{sb} checkpoint writes to GPIO0 in the regression
+    programs. A sub-word store to a register therefore writes the
+    unselected bytes as well (with the lane-placed store data); registers
+    are to be written with \texttt{sd} or with a store whose value fits
+    the low bytes of an 8-byte-aligned register.
     Reads always return the full 64-bit register; the CPU selects the
     bytes of a sub-word load.
 \end{itemize}
@@ -461,29 +467,31 @@ the kernel-side signals and as the description of the current
   ID & Item \\
   \hline
   \hline
-  BUS-01 & \texttt{as\_axi4\_if}: add AW, W, B; 33-bit address. \\
+  BUS-01 & \emph{Done 2026-12-03:} \texttt{as\_axi4\_if}: add AW, W, B; 33-bit address. \\
   \hline
-  BUS-02 & \texttt{cc\_axi4\_ic} (parametric interconnect, DECERR default
+  BUS-02 & \emph{Done 2026-12-03:} \texttt{cc\_axi4\_ic} (parametric interconnect, DECERR default
            slave, \texttt{FIXED}/\texttt{ROUND\_ROBIN}); replaces
            \texttt{asMemArb}. \\
   \hline
-  BUS-03 & Uncached CPU port as AXI4 master (replaces \texttt{asMBpi});
+  BUS-03 & \emph{Done 2026-12-03:} Uncached CPU port as AXI4 master (replaces \texttt{asMBpi});
            access faults on SLVERR/DECERR (\texttt{mcause} 5/7). \\
   \hline
-  BUS-04 & \texttt{cc\_axi4\_axil\_bridge} with burst splitting and the
+  BUS-04 & \emph{Done 2026-12-03:} \texttt{cc\_axi4\_axil\_bridge} with burst splitting and the
            AXI4-Lite address decoder. \\
   \hline
-  BUS-05 & \texttt{cc\_axil\_slave\_bpi} and the parameter
+  BUS-05 & \emph{Done 2026-12-03:} \texttt{cc\_axil\_slave\_bpi} and the parameter
            \texttt{BPI\_TYPE} in the peripheral tops (GPIO0, CGU, UART0, ICU0,
            QSPI0): generate block selects the BPI; default \texttt{"WB"} keeps
            Variant~A unchanged. No change behind the kernel-side signals
            (Table~\ref{tab:asBpiContract}). QSPI0: write channels in the AXI4
            data-port BPI (SLVERR). \\
   \hline
-  BUS-06 & Verification: AXI4/AXI4-Lite protocol checker in cocotb, block
-           tests for interconnect, bridge and BPI (error responses,
-           partial writes, read side effects), full xsim and cocotb
-           regression of Variant~B on the new bus. \\
+  BUS-06 & Verification. \emph{Done 2026-12-03:} full xsim (70/70) and
+           cocotb regression of Variant~B on the new bus; Variant~A unchanged
+           (\texttt{BPI\_TYPE}\,=\,\texttt{"WB"}).
+           \emph{Open:} AXI4/AXI4-Lite protocol checker in cocotb, block
+           tests for interconnect, bridge and BPI (error responses DECERR/SLVERR,
+           sub-word writes, read side effects, bursts through the bridge). \\
   \hline
   BUS-07 & \emph{Done 2026-12-03 (specification):} QSPI chapter on
            AXI4-Lite/AXI4; the shared peripheral chapters (GPIO, UART, ICU,

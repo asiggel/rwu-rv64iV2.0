@@ -696,12 +696,13 @@ Table~\ref{tab:asBpiContract}; \texttt{as\_qspi\_top} selects the BPI with
 the parameter \texttt{BPI\_TYPE}. Nothing behind the BPI depends on the bus.
 
 \paragraph{Write:}
-The BPI accepts AW and W in the same cycle (both valid,
-\texttt{WSTRB}\,=\,\texttt{8'hFF}) and drives \texttt{wr\_o} for one cycle
-with \texttt{addr\_o} and \texttt{dat\_to\_core\_o}. The top level routes the
-write to the addressed register. \texttt{BRESP}\,=\,OKAY follows in the next
-cycle. A write with another strobe pattern does not reach the top level and
-is answered with SLVERR.
+The BPI accepts AW and W in the same cycle (both valid) and drives
+\texttt{wr\_o} for one cycle with \texttt{addr\_o} and
+\texttt{dat\_to\_core\_o}. The top level routes the write to the addressed
+register. \texttt{BRESP}\,=\,OKAY follows in the next cycle.
+\texttt{WSTRB} is ignored: every write updates the full 64-bit register,
+as on the Wishbone path, where \texttt{SEL} is always \texttt{8'hFF}
+(Section~\ref{subsec:asAxilBpi}).
 
 \paragraph{Read:}
 On the AR handshake the BPI drives \texttt{rd\_o} for one cycle. The top level
@@ -955,7 +956,7 @@ configuration BPI. The kernel-side signals are those of \texttt{as\_slave\_bpi}
   \hline
   \texttt{s\_awaddr\_i}, \texttt{s\_awvalid\_i}, \texttt{s\_awready\_o} & & AW, 1, 1 & Write address channel (\texttt{AWPROT} ignored) \\
   \hline
-  \texttt{s\_wdata\_i}, \texttt{s\_wstrb\_i}, \texttt{s\_wvalid\_i}, \texttt{s\_wready\_o} & & 64, 8, 1, 1 & Write data channel; only \texttt{WSTRB}\,=\,\texttt{8'hFF} is executed \\
+  \texttt{s\_wdata\_i}, \texttt{s\_wstrb\_i}, \texttt{s\_wvalid\_i}, \texttt{s\_wready\_o} & & 64, 8, 1, 1 & Write data channel; \texttt{WSTRB} is ignored (full 64-bit write) \\
   \hline
   \texttt{s\_bresp\_o}, \texttt{s\_bvalid\_o}, \texttt{s\_bready\_i} & & 2, 1, 1 & Write response: OKAY or SLVERR \\
   \hline

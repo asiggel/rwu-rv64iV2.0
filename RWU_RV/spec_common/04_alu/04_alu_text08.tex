@@ -1,4 +1,86 @@
-The ALU calculates a result (aluResult\_o) and the corresponding flags zero (aluZero\_o), negative (aluNega\_o), carry (asCarr\_o) and overflow (asOver\_o). Table \ref{tab:asAlu05} and table \ref{tab:asAlu06} are describing the function of the ALU for each instruction.
+ALUa calculates the result \texttt{aluResult\_o} selected by
+\texttt{alu\_op\_i} (Table~\ref{tab:asAluOp}); ALUb calculates the branch
+decision \texttt{take\_o} selected by \texttt{br\_op\_i}
+(Table~\ref{tab:asBrOp}). Both enums are defined in \texttt{as\_pack.sv} and
+driven by the instruction decoder (Section~\ref{sec:decfunc01}).
+Table~\ref{tab:asAlu05} and Table~\ref{tab:asAlu06} list the instructions.
 
-The zero flag is not only a zero flag but also the control for all branch instruction.
+\begin{table}[H]
+\caption{ALUa operations (\texttt{alu\_op\_t})}
+\label{tab:asAluOp}
+\centering
+{\small
+\begin{tabularx}{\textwidth}{|l |l |X |X|}
+  \hline
+  Code & Name & aluResult\_o & Instructions \\
+  \hline
+  \hline
+  0  & ALU\_ADD  & A + B & ADD, ADDI, loads, stores, JALR, AUIPC, LUI \\
+  \hline
+  1  & ALU\_SUB  & A $-$ B & SUB \\
+  \hline
+  2  & ALU\_AND  & A \& B & AND, ANDI \\
+  \hline
+  3  & ALU\_OR   & A $|$ B & OR, ORI \\
+  \hline
+  4  & ALU\_XOR  & A $\oplus$ B & XOR, XORI \\
+  \hline
+  5  & ALU\_SLT  & (A $<$ B) signed, zero extended & SLT, SLTI \\
+  \hline
+  6  & ALU\_SLTU & (A $<$ B) unsigned, zero extended & SLTU, SLTIU \\
+  \hline
+  7  & ALU\_SLL  & A $\ll$ B[5:0] & SLL, SLLI \\
+  \hline
+  8  & ALU\_SRL  & A $\gg$ B[5:0], logical & SRL, SRLI \\
+  \hline
+  9  & ALU\_SRA  & A $\gg$ B[5:0], arithmetic & SRA, SRAI \\
+  \hline
+  10 & ALU\_ADDW & sx32(A[31:0] + B[31:0]) & ADDW, ADDIW \\
+  \hline
+  11 & ALU\_SUBW & sx32(A[31:0] $-$ B[31:0]) & SUBW \\
+  \hline
+  12 & ALU\_SLLW & sx32(A[31:0] $\ll$ B[4:0]) & SLLW, SLLIW \\
+  \hline
+  13 & ALU\_SRLW & zx32(A[31:0] $\gg$ B[4:0]) & SRLW, SRLIW \\
+  \hline
+  14 & ALU\_SRAW & sx32(A[31:0] $\gg$ B[4:0], arithmetic) & SRAW, SRAIW \\
+  \hline
+  others & -- & 0 & -- \\
+  \hline
+\end{tabularx}
+}
+\end{table}
 
+\noindent\textcolor{red}{Note: ALU\_SRLW zero-extends the 32\,bit result.
+RV64I requires sign extension of bit 31 (relevant for a shift amount of 0
+with A[31]\,=\,1). To be checked against \texttt{asAlu.sv}.}
+
+\begin{table}[H]
+\caption{ALUb operations (\texttt{br\_op\_t})}
+\label{tab:asBrOp}
+\centering
+{\small
+\begin{tabularx}{\textwidth}{|l |l |X |X|}
+  \hline
+  Code & Name & take\_o & Instructions \\
+  \hline
+  \hline
+  0 & BR\_NONE   & 0 & all non-branch instructions \\
+  \hline
+  1 & BR\_EQ     & A = B & BEQ \\
+  \hline
+  2 & BR\_NE     & A $\neq$ B & BNE \\
+  \hline
+  3 & BR\_LT     & A $<$ B, signed & BLT \\
+  \hline
+  4 & BR\_GE     & A $\geq$ B, signed & BGE \\
+  \hline
+  5 & BR\_LTU    & A $<$ B, unsigned & BLTU \\
+  \hline
+  6 & BR\_GEU    & A $\geq$ B, unsigned & BGEU \\
+  \hline
+  7 & BR\_ALWAYS & 1 & JAL, JALR \\
+  \hline
+\end{tabularx}
+}
+\end{table}

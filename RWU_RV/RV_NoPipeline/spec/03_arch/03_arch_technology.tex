@@ -31,7 +31,7 @@ Variant~A runs at a low core clock
 
 \paragraph{Why a bit-write macro for the D-Mem.}
 The D-Mem must support byte, halfword, word and doubleword stores
-(\texttt{SB}/\texttt{SH}/\texttt{SW}/\texttt{SD}). \texttt{asDMemCore} already
+(\texttt{SB}\slash\texttt{SH}\slash\texttt{SW}\slash\texttt{SD}). \texttt{asDMemCore} already
 generates an 8-bit byte enable \texttt{byteEn\_i[7:0]}.
 A macro with only one write enable would need either eight 8-bit-wide macros
 or a read-modify-write cycle for every partial store.
@@ -107,7 +107,7 @@ As with the SRAM wrappers, \texttt{`define XFAB\_PADS} selects the
 IO\_CELLS\_3V cells; the cell names come from the local path file
 (\texttt{\$XFAB\_PATHS}, NDA). Without the define the wrappers are
 behavioural, and \texttt{cc\_chip\_top} also serves as FPGA top with the old
-pin names. The NAND-tree test chain of the pad cells (\texttt{PI}/\texttt{PO})
+pin names. The NAND-tree test chain of the pad cells (\texttt{PI}\slash\texttt{PO})
 is not used.
 The tri-state drivers moved out of the core into the pads: the GPIO driver
 from \texttt{as\_gpio} into the bidirectional pads (\texttt{as\_top\_mem}
@@ -292,13 +292,13 @@ metal and the row rails of the standard cells
 (\texttt{scripts/02a\_rv64\_power.tcl}); the supply pads are routed to the
 core ring. \texttt{VDDO} only exists in the pad ring, which is closed by
 abutment of pads, corner cells and IO fillers. The SRAM macros hang on
-\texttt{VDD}/\texttt{GND}.
+\texttt{VDD}\slash\texttt{GND}.
 
 \begin{table}[H]
 \caption{Variant A -- Supply Nets}
 \label{tab:asPowerNetsA}
 \centering
-\begin{tabularx}{\textwidth}{|l |l |l |l |X|}
+\begin{tabularx}{\textwidth}{|l |l |l |X |X|}
   \hline
   Net & Voltage & Pads & Limit per pad & Supplies \\
   \hline
@@ -328,7 +328,7 @@ supply cell metal plus at most 0.2\,$\Omega$ bond wire; there is no
 lead frame. Worst case, all 54\,mA through one ground pad, gives
 about 22\,mV; with the current shared by four ground pads it is below
 10\,mV. The ring itself adds about 0.03\,$\Omega$ per pad cell on
-\texttt{VDDO}/\texttt{GND}. The DC budget is met with a wide margin.
+\texttt{VDDO}\slash\texttt{GND}. The DC budget is met with a wide margin.
 On chip, Voltus confirms this for the final layout (2026-12-01, static
 analysis, default toggle rate 0.2): 2.6\,mW in total (1.8\,mW on
 \texttt{VDD}, 0.8\,mW on \texttt{VDDO}), 3.3\,mW in the fast corner and
@@ -373,7 +373,7 @@ instance \texttt{core/bscan}) sits at the port boundary of
 \texttt{cc\_chip\_top} and the core logic; at that level the existing
 testbenches and the TAP signals are available without new ports.
 It is the TAP data register selected with \texttt{sel\_tdo} = 2
-(\texttt{bs\_tdi}/\texttt{bs\_tdo}) and clocked by \texttt{tck\_i}.
+(\texttt{bs\_tdi}\slash\texttt{bs\_tdo}) and clocked by \texttt{tck\_i}.
 Board test tools get the structure from the BSDL file
 \texttt{bsdl/cc\_chip\_top.bsd}.
 
@@ -483,7 +483,7 @@ pin numbers.
   \hline
   TECH-06 & \emph{Closed 2026-11-30:} supply pads after the IO\_CELLS\_3V
             user guide: option ``minimum supply pads'', nets
-            \texttt{VDD}/\texttt{VDDO}/\texttt{GND} (one common ground),
+            \texttt{VDD}\slash\texttt{VDDO}\slash\texttt{GND} (one common ground),
             2+2+4 pads, one supply pair per side; pin plan with bond pad
             coordinates (Table~\ref{tab:asPinPlanA}) in the floorplan
             script and the BSDL pin map; power concept

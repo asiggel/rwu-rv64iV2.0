@@ -89,3 +89,24 @@
 
 \newcommand{\oiint}{\bigcirc \hspace{-0.55cm} \int \hspace{-0.35cm} \int}
 \newcommand{\oiintx}{\circ \hspace{-0.35cm} \int \hspace{-0.25cm} \int}
+
+% Line breaks in identifiers: the T1 Courier of \texttt (package times) has
+% hyphenation switched off, so long names like ip_icu/DUMMY_ICU/... overflow.
+% \_ therefore allows a line break after the underscore (no hyphen is added,
+% so the identifier stays readable). Use \- for names without underscores.
+\makeatletter
+\DeclareRobustCommand{\_}{\ifmmode\nfss@text{\textunderscore}\else\textunderscore\discretionary{}{}{}\fi}
+\makeatother
+\pdfstringdefDisableCommands{\def\_{\textunderscore}}
+\setlength{\emergencystretch}{3em}
+% Same for paths: a line break is allowed after every "/" inside \texttt.
+\ExplSyntaxOn
+\tl_new:N \l__as_tt_tl
+\NewCommandCopy \__as_texttt_orig:n \texttt
+\RenewDocumentCommand \texttt { m }
+  {
+    \tl_set:Nn \l__as_tt_tl {#1}
+    \tl_replace_all:Nnn \l__as_tt_tl { / } { /\allowbreak }
+    \exp_args:NV \__as_texttt_orig:n \l__as_tt_tl
+  }
+\ExplSyntaxOff

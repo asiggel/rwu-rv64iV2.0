@@ -56,7 +56,8 @@ three-digit sequence number.
 \caption{UART Requirements -- Frame Format}
 \label{tab:asUartReqFR}
 \centering
-\begin{tabularx}{\textwidth}{|l |X |X|}
+{\small
+\begin{tabularx}{\textwidth}{|l |>{\hsize=1.3\hsize}X |>{\hsize=0.7\hsize}X|}
   \hline
   ID & Requirement & Notes / Rationale \\
   \hline
@@ -91,6 +92,7 @@ three-digit sequence number.
     Break ends when LCR[5] is cleared. \\
   \hline
 \end{tabularx}
+}
 \end{table}
 
 %--------------------------------------------------------------
@@ -101,7 +103,8 @@ three-digit sequence number.
 \caption{UART Requirements -- Baud Rate and Oversampling}
 \label{tab:asUartReqBR}
 \centering
-\begin{tabularx}{\textwidth}{|l |X |X|}
+{\small
+\begin{tabularx}{\textwidth}{|l |>{\hsize=1.3\hsize}X |>{\hsize=0.7\hsize}X|}
   \hline
   ID & Requirement & Notes / Rationale \\
   \hline
@@ -131,6 +134,7 @@ three-digit sequence number.
     Centre sampling maximises noise margin relative to both edges. \\
   \hline
 \end{tabularx}
+}
 \end{table}
 
 \textbf{Note on the actual $f_{clk}$
@@ -162,7 +166,8 @@ rate) and never relies on the reset default.
 \caption{UART Requirements -- Transmitter}
 \label{tab:asUartReqTX}
 \centering
-\begin{tabularx}{\textwidth}{|l |X |X|}
+{\small
+\begin{tabularx}{\textwidth}{|l |>{\hsize=1.3\hsize}X |>{\hsize=0.7\hsize}X|}
   \hline
   ID & Requirement & Notes / Rationale \\
   \hline
@@ -191,7 +196,13 @@ rate) and never relies on the reset default.
     LCR[5] is cleared, overriding normal FIFO operation. &
     See UART-FR-004. \\
   \hline
+  UART-TX-005 &
+    While LCR[5]\,=\,1 the TX FIFO content \textit{shall} be kept;
+    transmission continues with the next entry after LCR[5] is cleared. &
+    UART-OI-02, fixed. \\
+  \hline
 \end{tabularx}
+}
 \end{table}
 
 %--------------------------------------------------------------
@@ -202,7 +213,8 @@ rate) and never relies on the reset default.
 \caption{UART Requirements -- Receiver}
 \label{tab:asUartReqRX}
 \centering
-\begin{tabularx}{\textwidth}{|l |X |X|}
+{\small
+\begin{tabularx}{\textwidth}{|l |>{\hsize=1.3\hsize}X |>{\hsize=0.7\hsize}X|}
   \hline
   ID & Requirement & Notes / Rationale \\
   \hline
@@ -240,7 +252,13 @@ rate) and never relies on the reset default.
     bypassing the external \texttt{rx\_i} pin. &
     Enables SW self-test without external hardware. \\
   \hline
+  UART-RX-006 &
+    A received character of N\,$<$\,8 data bits \textit{shall} be stored
+    right-aligned (bits [N$-$1:0], upper bits 0). &
+    UART-OI-01, fixed. \\
+  \hline
 \end{tabularx}
+}
 \end{table}
 
 %--------------------------------------------------------------
@@ -248,10 +266,11 @@ rate) and never relies on the reset default.
 %--------------------------------------------------------------
 
 \begin{table}[H]
-\caption{UART Requirements -- FIFOs}
+\caption{UART Requirements -- FIFOs (part 1 of 2: FI-001 to FI-005)}
 \label{tab:asUartReqFI}
 \centering
-\begin{tabularx}{\textwidth}{|l |X |X|}
+{\small
+\begin{tabularx}{\textwidth}{|l |>{\hsize=1.3\hsize}X |>{\hsize=0.7\hsize}X|}
   \hline
   ID & Requirement & Notes / Rationale \\
   \hline
@@ -265,9 +284,9 @@ rate) and never relies on the reset default.
   \hline
   UART-FI-002 &
     Each FIFO \textit{shall} provide the following status signals to the
-    register block: full, empty, half-full (level\,>\,FIFO\_DEPTH/2),
-    and current fill level as a $\lceil\log_2(\text{FIFO\_DEPTH}+1)\rceil$-bit
-    integer. &
+    register block: full, empty, half (RX: level\,$\geq$\,FIFO\_DEPTH/2;
+    TX: level\,$<$\,FIFO\_DEPTH/2), and the current fill level as a
+    $(\log_2(\text{FIFO\_DEPTH})+1)$-bit integer. &
     Required for FIFOSTAT register (UART-SW-001). \\
   \hline
   UART-FI-003 &
@@ -286,6 +305,20 @@ rate) and never relies on the reset default.
     The bit \textit{shall} auto-clear on the next clock cycle. &
     Used to discard stale receive data after a configuration change. \\
   \hline
+\end{tabularx}
+}
+\end{table}
+
+\begin{table}[H]
+\caption{UART Requirements -- FIFOs (part 2 of 2: FI-006 to FI-010)}
+\label{tab:asUartReqFIb}
+\centering
+{\small
+\begin{tabularx}{\textwidth}{|l |>{\hsize=1.3\hsize}X |>{\hsize=0.7\hsize}X|}
+  \hline
+  ID & Requirement & Notes / Rationale \\
+  \hline
+  \hline
   UART-FI-006 &
     The RX interrupt threshold \textit{shall} be configurable via
     \textbf{UART0\_RXTHRES}[4:0] (valid range: 1\ldots FIFO\_DEPTH;
@@ -295,7 +328,32 @@ rate) and never relies on the reset default.
     Allows SW to tune the interrupt rate vs.\ latency trade-off without
     code changes in the driver. \\
   \hline
+  UART-FI-007 &
+    A write to \textbf{UART0\_DATA} while the TX FIFO is full
+    \textit{shall} be discarded without changing the FIFO. &
+    No bus error; SW checks TX\_FULL or uses tx\_ready. \\
+  \hline
+  UART-FI-008 &
+    A read of \textbf{UART0\_DATA} while the RX FIFO is empty
+    \textit{shall} return 0 and \textit{shall} not change the FIFO. &
+    SW distinguishes a received 0x00 by RX\_EMPTY. \\
+  \hline
+  UART-FI-009 &
+    Each bus read of \textbf{UART0\_DATA} \textit{shall} pop exactly one
+    RX FIFO entry, independent of the number of clock cycles of the bus
+    access, and \textit{shall} return the entry that is popped. &
+    Read side effect must not depend on master timing
+    (UART-OI-03, fixed). \\
+  \hline
+  UART-FI-010 &
+    Both FIFOs \textit{shall} be flip-flop based with show-ahead read
+    (\texttt{as\_fifo}); push and pop in the same cycle \textit{shall} be
+    allowed and keep the level. &
+    Zero-wait-state register read of the FIFO head; no SRAM macro needed
+    for 16 bytes. \\
+  \hline
 \end{tabularx}
+}
 \end{table}
 
 %--------------------------------------------------------------
@@ -306,7 +364,8 @@ rate) and never relies on the reset default.
 \caption{UART Requirements -- Error Detection}
 \label{tab:asUartReqER}
 \centering
-\begin{tabularx}{\textwidth}{|l |X |X|}
+{\small
+\begin{tabularx}{\textwidth}{|l |>{\hsize=1.3\hsize}X |>{\hsize=0.7\hsize}X|}
   \hline
   ID & Requirement & Notes / Rationale \\
   \hline
@@ -353,6 +412,7 @@ rate) and never relies on the reset default.
     Allows driver to classify the error without reading STATUS separately. \\
   \hline
 \end{tabularx}
+}
 \end{table}
 
 %--------------------------------------------------------------
@@ -360,24 +420,26 @@ rate) and never relies on the reset default.
 %--------------------------------------------------------------
 
 \begin{table}[H]
-\caption{UART Requirements -- Interrupts}
+\caption{UART Requirements -- Interrupts (part 1 of 2: IR-001 to IR-005)}
 \label{tab:asUartReqIR}
 \centering
-\begin{tabularx}{\textwidth}{|l |X |X|}
+{\small
+\begin{tabularx}{\textwidth}{|l |>{\hsize=1.3\hsize}X |>{\hsize=0.7\hsize}X|}
   \hline
   ID & Requirement & Notes / Rationale \\
   \hline
   \hline
   UART-IR-001 &
     The UART \textit{shall} provide an \textbf{rx\_ready} interrupt source
-    (RIS[0]) asserted when the RX FIFO fill level is $\geq$
-    \textbf{UART0\_RXTHRES}. &
+    (RIS[0]) set when the RX FIFO fill level becomes $\geq$
+    \textbf{UART0\_RXTHRES} (rising edge of the condition, sticky). &
     Primary trigger for the receive interrupt service routine. \\
   \hline
   UART-IR-002 &
     The UART \textit{shall} provide a \textbf{tx\_ready} interrupt source
-    (RIS[1]) asserted when the TX FIFO fill level falls below
-    \textbf{UART0\_RXTHRES} (space available for writing). &
+    (RIS[1]) set when the TX FIFO fill level falls below
+    \textbf{UART0\_RXTHRES} (rising edge of the condition, sticky;
+    also once after reset). &
     Allows SW to refill the TX FIFO in an interrupt-driven transmit loop
     without polling. \\
   \hline
@@ -401,6 +463,20 @@ rate) and never relies on the reset default.
     \textit{shall} equal the bitwise OR of all (RIS\,\&\,IMSC) bits:
     \texttt{uart\_irq\_o}\,=\,\texttt{|}\,(RIS\,\&\,IMSC). &
     One-IRQ-line model consistent with GPIO0\onlyB{ and QSPI0}. \\
+  \hline
+\end{tabularx}
+}
+\end{table}
+
+\begin{table}[H]
+\caption{UART Requirements -- Interrupts (part 2 of 2: IR-006 to IR-009)}
+\label{tab:asUartReqIRb}
+\centering
+{\small
+\begin{tabularx}{\textwidth}{|l |>{\hsize=1.3\hsize}X |>{\hsize=0.7\hsize}X|}
+  \hline
+  ID & Requirement & Notes / Rationale \\
+  \hline
   \hline
   UART-IR-006 &
     Any bit in RIS \textit{shall} be clearable by writing\;1 to the
@@ -429,6 +505,7 @@ rate) and never relies on the reset default.
     the same block with \texttt{irqs\_yes\_no}\,=\,1). \\
   \hline
 \end{tabularx}
+}
 \end{table}
 
 %--------------------------------------------------------------
@@ -439,7 +516,8 @@ rate) and never relies on the reset default.
 \caption{UART Requirements -- Software Interface}
 \label{tab:asUartReqSW}
 \centering
-\begin{tabularx}{\textwidth}{|l |X |X|}
+{\small
+\begin{tabularx}{\textwidth}{|l |>{\hsize=1.3\hsize}X |>{\hsize=0.7\hsize}X|}
   \hline
   ID & Requirement & Notes / Rationale \\
   \hline
@@ -481,6 +559,7 @@ rate) and never relies on the reset default.
     Consistent with all other Wishbone slaves in the system. \\
   \hline
 \end{tabularx}
+}
 \end{table}
 
 %--------------------------------------------------------------
@@ -491,7 +570,8 @@ rate) and never relies on the reset default.
 \caption{UART Requirements -- Hardware Interface}
 \label{tab:asUartReqHW}
 \centering
-\begin{tabularx}{\textwidth}{|l |X |X|}
+{\small
+\begin{tabularx}{\textwidth}{|l |>{\hsize=1.3\hsize}X |>{\hsize=0.7\hsize}X|}
   \hline
   ID & Requirement & Notes / Rationale \\
   \hline
@@ -523,6 +603,7 @@ rate) and never relies on the reset default.
     the note after Table~\ref{tab:asUartReqBR}. \\
   \hline
 \end{tabularx}
+}
 \end{table}
 
 %=============================================================
@@ -553,7 +634,7 @@ rate) and never relies on the reset default.
 \caption{UART0 Section History}
 \label{tab:uarthistory01}
 \centering
-\begin{tabularx}{\textwidth}{|X |X |X|}
+\begin{tabularx}{\textwidth}{|l |l |X|}
   \hline
   Date & Name & Content Changes \\
   \hline
@@ -569,14 +650,17 @@ rate) and never relies on the reset default.
   \hline
   2026-11-06 & A. Siggelkow, Claude & Interrupt registers moved to the shared block \texttt{as\_irq\_peripheral}; new register ISR (0x60); set wins over clear (UART-IR-007\ldots009) \\
   \hline
+  \multicolumn{3}{|l|}{Version of this document: V0.4} \\
+  \hline
+  2026-12-03 & Claude & Chapter completed from the RTL: functional and structural overview, kernel (baud generation, TX, RX, FIFOs, error detection, interrupt events), all register bit fields; FIFO requirements extended; RTL fixes UART-OI-01\ldots03 (5\ldots7-bit RX alignment, TX FIFO kept during break, one RX pop per read) \\
+  \hline
 \end{tabularx}
 \end{table}
 
 %------------------------
 \subsubsection{Functional Configuration of UART0}
-\textcolor{red}{This section should describe the product-specific instantiation of this module's feature set.}
 
-The standard features of the UART peripheral are described in its functional
+The features of the UART peripheral are described in its functional
 description in Section~\ref{subsec:uartfunc01}.
 Generic features for UART0 are listed in
 Table~\ref{tab:asUartPer01a}.
@@ -590,7 +674,8 @@ Table~\ref{tab:asUartPer01a}.
    & Generic UART Feature Set & Details \\
   \hline
   \hline
-  yes & Separate Kernel Clock         & \texttt{clk\_core\_s} (CGU $\div$ 80); \onlyA{1.25\;MHz recommended (Section~\ref{subsec:clockReqNoPipeline})} \\
+  no  & Separate Kernel Clock         & One clock \texttt{clk\_i} for bus side and kernel: \texttt{clk\_div\_s}
+    (CGU \texttt{clk\_core}, $\div$\,80)\onlyA{, 1.25\;MHz recommended (Section~\ref{subsec:clockReqNoPipeline})} \\
   \hline
   yes & Configurable Data Bits        & 5, 6, 7, 8 bits via LCR \\
   \hline
@@ -601,11 +686,11 @@ Table~\ref{tab:asUartPer01a}.
   yes & Programmable Baud Rate        & $f_{baud} = f_{clk} / (16 \times \text{CLKDIV})$; see the note after
     Table~\ref{tab:asUartReqBR} regarding the reset value \\
   \hline
-  yes & TX FIFO                       & 16 entries $\times$ 8\;bit \\
+  yes & TX FIFO                       & \texttt{FIFO\_DEPTH}\,=\,16 entries $\times$ 8\;bit, flip-flops (\texttt{as\_fifo}) \\
   \hline
-  yes & RX FIFO                       & 16 entries $\times$ 8\;bit \\
+  yes & RX FIFO                       & \texttt{FIFO\_DEPTH}\,=\,16 entries $\times$ 8\;bit, flip-flops (\texttt{as\_fifo}) \\
   \hline
-  yes & RX FIFO Threshold             & Configurable 1\ldots16, reset: 8 \\
+  yes & FIFO Threshold                & RXTHRES, 1\ldots16, reset: 8; used for rx\_ready and tx\_ready \\
   \hline
   yes & Loopback Mode                 & CTRL[0] \\
   \hline
@@ -623,9 +708,9 @@ Table~\ref{tab:asUartPer01a}.
   \hline
   yes & RX Timeout Interrupt          & RIS[2], after 4 character times of FIFO inactivity \\
   \hline
-  yes & Interrupt Generation          & 7 sources, maskable via IMSC \\
+  yes & Interrupt Generation          & 7 sources, maskable via IMSC, one output \texttt{uart\_irq\_o} \\
   \hline
-  yes & FIFO Flush                    & tx\_flush / rx\_flush in CTRL \\
+  yes & FIFO Flush                    & TX\_FLUSH / RX\_FLUSH in CTRL \\
   \hline
   no  & 9-bit Data Words              & Not required \\
   \hline
@@ -634,6 +719,8 @@ Table~\ref{tab:asUartPer01a}.
   no  & Hardware Flow Control (RTS/CTS) & Not required \\
   \hline
   no  & Modem Control Signals         & Not required \\
+  \hline
+  no  & DMA                           & Not required \\
   \hline
 \end{tabularx}
 \end{table}
@@ -653,11 +740,14 @@ The following table lists all hardware interfaces relevant for normal operation.
   \hline
   Supply &  &  \\
   \hline
-  Clock & clk\_i & clk\_i \\
+  Clock & clk\_i & clk\_div\_s \\
   \hline
-  Bus & Wishbone slave & Wishbone B4 Classic \\
+  Reset & rst\_i & rst\_core\_s (\texttt{rst\_i} after the reset synchroniser) \\
   \hline
-  Interrupt & uart\_irq\_o & uart0\_irq\_s \\
+  Bus & \onlyA{wbd*\_i/o (Wishbone slave)}\onlyB{s\_*\_i/o (AXI4-Lite slave)} &
+    \onlyA{Wishbone B4 Classic data bus, base 0x1\_0000\_0600}\onlyB{AXI4-Lite port 3 of \texttt{cc\_axi4\_axil\_bridge}, base 0x1\_0000\_0600} \\
+  \hline
+  Interrupt & uart\_irq\_o & irq\_uart\_s $\rightarrow$ ICU0 source 1 (\texttt{irq\_src\_i[1]}) \\
   \hline
   DMA & None & - \\
   \hline
@@ -672,12 +762,21 @@ The following table lists all hardware interfaces relevant for normal operation.
 The UART controller exposes one bus interface:
 
 \begin{description}
+\onlyA{
   \item[Wishbone Slave (configuration port)] Provides software access to all
     configuration registers, the TX/RX FIFOs, and the interrupt registers.
-    Implemented by \texttt{as\_slave\_bpi}.
+    Implemented by \texttt{as\_slave\_bpi} (\texttt{BPI\_TYPE}\,=\,\texttt{"WB"}).
     Protocol: Wishbone B4 Classic, zero-wait-state, 64-bit data width.
-    See Section~\ref{subsec:asSlaveBpi} (Architecture Concepts: Bus Concept).
+    See Section~\ref{subsec:asSlaveBpi} (Architecture Concepts: Bus Concept).}
+\onlyB{
+  \item[AXI4-Lite Slave (configuration port)] Provides software access to all
+    configuration registers, the TX/RX FIFOs, and the interrupt registers.
+    Implemented by \texttt{cc\_axil\_slave\_bpi} (\texttt{BPI\_TYPE}\,=\,\texttt{"AXIL"}).
+    64-bit data width; \texttt{WSTRB} is ignored (Section~\ref{subsec:asAxilBpi}).}
 \end{description}
+Every write updates a full 64-bit register. The CPU may use any load width;
+a sub-word store to DATA pushes bits [7:0] of the lane-placed store data,
+so DATA is written with \texttt{sb} or \texttt{sd} to offset 0x28.
 
 %------------------------
 \subsubsection{Registers}
@@ -686,57 +785,56 @@ The UART controller exposes one bus interface:
 \caption{Register List of Module UART0}
 \label{tab:asUartPer03}
 \centering
+{\small
 \begin{tabularx}{\textwidth}{|l |l |l |l |X|}
   \hline
   Offset & External Name & Internal Name & Mode & Description \\
   \hline
   \hline
-  0x00 & \textbf{UART0\_ID}       & id\_reg\_s       & ro   & Peripheral identification \\
+  0x00 & \textbf{UART0\_ID}       & id\_reg\_s       & ro   & Peripheral identification (0x20) \\
   \hline
   0x08 & \textbf{UART0\_LCR}      & lcr\_reg\_s      & rw   & Line Control: data bits, parity, stop bits, break \\
   \hline
   0x10 & \textbf{UART0\_CLKDIV}   & clkdiv\_reg\_s   & rw   & Baud rate divisor (16-bit) \\
   \hline
-  0x18 & \textbf{UART0\_CTRL}     & ctrl\_reg\_s     & rw   & Control: loopback, tx\_flush, rx\_flush \\
+  0x18 & \textbf{UART0\_CTRL}     & ctrl\_reg\_s     & rw   & Control: loopback, TX/RX FIFO flush \\
   \hline
   0x20 & \textbf{UART0\_STATUS}   & status\_reg\_s   & ro   & TX/RX busy flags; sticky error flags \\
   \hline
-  0x28 & \textbf{UART0\_DATA}     & data\_reg\_s     & rw   & Write: push TX FIFO; Read: pop RX FIFO \\
+  0x28 & \textbf{UART0\_DATA}     & u\_txfifo, u\_rxfifo & rw & Write: push TX FIFO; Read: pop RX FIFO \\
   \hline
   0x30 & \textbf{UART0\_FIFOSTAT} & fifostat\_reg\_s & ro   & TX/RX FIFO level, full, half, empty \\
   \hline
-  0x38 & \textbf{UART0\_RXTHRES}  & rxthres\_reg\_s  & rw   & RX FIFO interrupt threshold (1\ldots16) \\
+  0x38 & \textbf{UART0\_RXTHRES}  & rxthres\_reg\_s  & rw   & FIFO interrupt threshold (1\ldots16) \\
   \hline
   0x40 & \textbf{UART0\_RIS}      & u\_irq.ris\_s      & ro   & Raw Interrupt Status \\
   \hline
   0x48 & \textbf{UART0\_IMSC}     & u\_irq.imsc\_r     & rw   & Interrupt Mask Control \\
   \hline
-  0x50 & \textbf{UART0\_MIS}      & u\_irq.mis\_s      & ro   & Masked Interrupt Status (= RIS\,\&\,IMSC) \\
+  0x50 & \textbf{UART0\_MIS}      & u\_irq.mis\_s      & ro   & Masked Interrupt Status \\
   \hline
-  0x58 & \textbf{UART0\_ICR}      & u\_irq.wr\_icr\_s  & wo   & Interrupt Clear (write-1-to-clear RIS bits; strobe, not stored) \\
+  0x58 & \textbf{UART0\_ICR}      & u\_irq.wr\_icr\_s  & wo   & Interrupt Clear (w1c strobe) \\
   \hline
-  0x60 & \textbf{UART0\_ISR}      & u\_irq.wr\_isr\_s  & wo   & Interrupt Set (write-1-to-set RIS bits; strobe, not stored) \\
+  0x60 & \textbf{UART0\_ISR}      & u\_irq.wr\_isr\_s  & wo   & Interrupt Set (w1s strobe) \\
   \hline
 \end{tabularx}
+}
 \end{table}
+Reads of unused offsets within the 256-byte window return 0; writes to
+them are ignored.
 
 %------------------------
 \subsubsection{Related Sections of this Spec}
 \begin{itemize}
-  \item UART functional description starting with Section~\ref{subsec:uartfunc01}.
+  \item UART functional description starting with Section~\ref{subsec:uartfunc01};
+    kernel in Section~\ref{subsec:uartfunc02}, FIFOs in Section~\ref{subsubsec:uartfifo}.
   \item Interrupt Concept, Section~\ref{sec:archirq} (Architecture Concepts); UART0 is the case ``different IRQs'', Section~\ref{subsubsec:archirqdiff}.
-  \item Peripheral Architecture Concept in Chapter ``Architecture Concepts'':
-  \begin{itemize}
-    \item Slave WB (Wishbone) BPI.
-    \item Peripheral ID Registers.
-    \item Peripheral Clocking Concept.
-    \item Interrupt Register Structure, Section~\ref{subsec:archirqstruct}.
-    \item Interrupt Flow, Section~\ref{subsec:archirqflow}, and Register Description, Section~\ref{subsec:archirqregs}.
-    \item Synchronization Block.
-    \item Standardized Flip-Flop based FIFO.
-    \item TX-FIFO Registers.
-    \item RX-FIFO Registers.
-  \end{itemize}
+  \item Interrupt Register Structure, Section~\ref{subsec:archirqstruct};
+    Interrupt Flow, Section~\ref{subsec:archirqflow}; Register Description, Section~\ref{subsec:archirqregs}.
+  \item ICU0, Section~\ref{sec:icufunc01} (UART0 is source 1).
+  \item Bus Concept: \onlyA{Slave Wishbone BPI, Section~\ref{subsec:asSlaveBpi}}\onlyB{AXI4-Lite slave BPI, Section~\ref{subsec:asAxilBpi}}.
+  \item Clock concept: \texttt{clk\_div\_s}\onlyA{, Section~\ref{subsec:clockReqNoPipeline}}.
+  \item Simulation tests: Section~\ref{subsec:uartsimtest}.
   \item Requirements: Section~\ref{subsec:uartreq01}.
 \end{itemize}
 
@@ -754,10 +852,10 @@ The UART controller exposes one bus interface:
   \multicolumn{3}{|l|}{History} \\
   \hline
   \multicolumn{1}{|l}{Target Spec.} &
-  \multicolumn{1}{l}{Current version: 0.3, 2026-11-06} &
+  \multicolumn{1}{l}{Current version: 0.4, 2026-12-03} &
   \multicolumn{1}{l|}{Author: A. Siggelkow} \\
   \multicolumn{1}{|l}{ } &
-  \multicolumn{1}{l}{Previous version: 0.2, 2026-06-05} &
+  \multicolumn{1}{l}{Previous version: 0.3, 2026-11-06} &
   \multicolumn{1}{l|}{ } \\
   \hline
   \hline
@@ -776,6 +874,10 @@ The UART controller exposes one bus interface:
   \hline
   \ref{tab:asUartReqIR} & \ref{tab:asUartISR} / 2026-11-06 & Shared interrupt block \texttt{as\_irq\_peripheral}; new ISR register; set-wins rule (AS, Claude) \\
   \hline
+  \multicolumn{3}{|l|}{Chapter Version: C0.4; Date: 2026-12-03} \\
+  \hline
+  -- & \ref{subsec:uartfunc02} / 2026-12-03 & Completed from the RTL; new requirements; RTL fixes UART-OI-01\ldots03 (CC) \\
+  \hline
 \end{tabularx}
 \end{table}
 
@@ -784,35 +886,139 @@ The UART controller exposes one bus interface:
 %=============================================================
 \subsection{Functional Overview}
 \label{subsec:uartfunc01}
-\textcolor{red}{To be written.}
 
-The UART peripheral provides standard asynchronous serial communication in
-half- or full-duplex mode.
-It interfaces to the system via a Wishbone B4 Classic slave bus and
-forwards received bytes to software via an RX FIFO and interrupts.
+UART0 is a full-duplex asynchronous serial interface (one TX line, one RX
+line, no flow control) in the style of the 16550. Software configures the
+frame format and the baud rate, writes bytes into a 16-entry TX FIFO and
+reads received bytes from a 16-entry RX FIFO through one data register.
+Seven interrupt sources (FIFO levels, RX timeout, four receive errors) are
+combined into one interrupt line to ICU0.
+
+All logic of the peripheral -- bus interface, registers, transmitter,
+receiver, FIFOs and interrupt registers -- runs on one clock,
+\texttt{clk\_div\_s}. The baud rate is derived from this clock by an
+integer divider with 16-fold oversampling.
 
 \paragraph{General Features:}
 \begin{itemize}
-  \item Configurable frame format (data bits, parity, stop bits)
-  \item Programmable baud rate
-  \item TX and RX FIFOs
-  \item RX input synchroniser (metastability protection)
-  \item Frame, parity, overrun, and break error detection
-  \item RX timeout interrupt
-  \item Loopback mode for self-test
-  \item Interrupt generation (7 sources, maskable)
+  \item Frame format: 5\ldots8 data bits, no/odd/even parity, 1 or 2 stop bits
+  \item Baud rate $f_{clk}/(16\cdot\text{CLKDIV})$, CLKDIV 1\ldots65535
+  \item TX and RX FIFO, 16 $\times$ 8\;bit each, flush per FIFO, fill level
+    and flags readable in FIFOSTAT
+  \item One threshold (RXTHRES) for the rx\_ready and tx\_ready interrupts
+  \item RX input synchroniser (metastability protection), centre sampling,
+    glitch rejection on the start bit, back-to-back frames
+  \item Frame, parity, overrun and break error detection; sticky flags
+  \item RX timeout interrupt (4 character times)
+  \item Break generation, loopback mode for self-test
+  \item Interrupt registers RIS/IMSC/MIS/ICR/ISR of the shared block
+    \texttt{as\_irq\_peripheral}
 \end{itemize}
 
 %=============================================================
 % Structural Overview
 %=============================================================
 \subsection{Structural Overview}
-\textcolor{red}{To be written.}
+\label{subsec:uartstruct}
 
-%\subsubsection{I/O of the UART Kernel}
-%\subsubsection{I/O of the UART BPI}
-%\subsubsection{Internals of the UART BPI}
-%\subsubsection{I/O of the UART Top}
+Unlike GPIO0 and ICU0, UART0 has no separate kernel module: the module
+\texttt{as\_uart\_top} (\texttt{ip\_uart\_v2/src/as\_uart\_top.sv})
+contains the register block, the baud-rate generators, the TX and RX
+state machines and the error and interrupt event logic. It instantiates
+four sub-blocks (Table~\ref{tab:asUartSub}).
+
+{\scriptsize
+\begin{verbatim}
+          +----------------------------------------------+
+bus <-->  | u_bpi <--> register block                    |
+          | DATA write --> u_txfifo --> TX FSM --+----------> tx_o
+          |                                      |       |
+          |                             loopback v       |
+rx_i ---> | 2-FF sync -----------------------> mux       |
+          |                                      |       |
+          | DATA read <-- u_rxfifo <-- RX FSM <--+       |
+          | levels, timeout, errors --> u_irq --------------> uart_irq_o
+          +----------------------------------------------+
+\end{verbatim}
+}
+
+\begin{table}[H]
+\caption{UART Sub-blocks}
+\label{tab:asUartSub}
+\centering
+\begin{tabularx}{\textwidth}{|l |l |X|}
+  \hline
+  Instance & Module & Function \\
+  \hline
+  \hline
+  u\_bpi & \onlyA{as\_slave\_bpi}\onlyB{cc\_axil\_slave\_bpi} &
+    Bus protocol interface, selected by \texttt{BPI\_TYPE}. Delivers
+    \texttt{addr\_s}, \texttt{data\_wr\_s}, the write strobe \texttt{wr\_s}
+    and the read strobe \texttt{rd\_s}; returns \texttt{data\_rd\_s}. \\
+  \hline
+  u\_txfifo & as\_fifo & TX FIFO, 8\;bit $\times$ \texttt{FIFO\_DEPTH}
+    (Section~\ref{subsubsec:uartfifo}). \\
+  \hline
+  u\_rxfifo & as\_fifo & RX FIFO, 8\;bit $\times$ \texttt{FIFO\_DEPTH}. \\
+  \hline
+  u\_irq & as\_irq\_peripheral & RIS, IMSC, MIS, ICR, ISR;
+    \texttt{irqs\_yes\_no}\,=\,0, \texttt{nr\_other\_irqs}\,=\,7, input
+    \texttt{irq\_other\_i}\,=\,\texttt{irq\_ev\_s[6:0]}; drives
+    \texttt{uart\_irq\_o}. \\
+  \hline
+\end{tabularx}
+\end{table}
+
+\begin{table}[H]
+\caption{UART Top (\texttt{as\_uart\_top}) Parameters}
+\label{tab:asUartParam}
+\centering
+\begin{tabularx}{\textwidth}{|l |l |X|}
+  \hline
+  Parameter & Default & Explanation \\
+  \hline
+  \hline
+  UART\_ADDR\_WIDTH & 8 & Register offset width; UART0 uses 8 (256-byte window). \\
+  \hline
+  UART\_DATA\_WIDTH & 64 & Bus data width. \\
+  \hline
+  FIFO\_DEPTH & 16 & Entries per FIFO; power of 2. Level fields are
+    $\log_2(\text{FIFO\_DEPTH})+1$ bits wide; FIFOSTAT and RXTHRES are laid
+    out for 16. \\
+  \hline
+  BPI\_TYPE & \texttt{"WB"} & \texttt{"WB"}: Wishbone BPI (Variant~A);
+    \texttt{"AXIL"}: AXI4-Lite BPI (Variant~B). \\
+  \hline
+\end{tabularx}
+\end{table}
+
+\begin{table}[H]
+\caption{UART Top (\texttt{as\_uart\_top}) I/O}
+\label{tab:asUartIO}
+\centering
+\begin{tabularx}{\textwidth}{|l |l |l |X|}
+  \hline
+  Pin & Dir. & Width & Explanation \\
+  \hline
+  \hline
+  clk\_i & in & 1 & Clock of bus side and kernel (\texttt{clk\_div\_s}). \\
+  \hline
+  rst\_i & in & 1 & Asynchronous reset, active high (\texttt{rst\_core\_s}). \\
+  \hline
+  wbd*\_i/o & & & Wishbone slave port, as GPIO0 (Table~\ref{tab:asGpioPer06});
+    used with \texttt{BPI\_TYPE}\,=\,\texttt{"WB"}. \\
+  \hline
+  s\_*\_i/o & & & AXI4-Lite slave port (AW, W, B, AR, R); used with
+    \texttt{BPI\_TYPE}\,=\,\texttt{"AXIL"}\onlyA{, tied off in Variant~A}. \\
+  \hline
+  tx\_o & out & 1 & Serial output; 1 when idle. \\
+  \hline
+  rx\_i & in & 1 & Serial input, asynchronous to \texttt{clk\_i}. \\
+  \hline
+  uart\_irq\_o & out & 1 & Interrupt, $|$(RIS\,\&\,IMSC), combinational. \\
+  \hline
+\end{tabularx}
+\end{table}
 
 %=============================================================
 % Service Requests
@@ -820,6 +1026,8 @@ forwards received bytes to software via an RX FIFO and interrupts.
 \subsection{Service Requests of the UART}
 
 Table~\ref{tab:asUartPer06b} shows the interrupt service requests of UART0.
+All seven RIS bits are sticky: a one-cycle event sets the bit, only a
+write to ICR clears it (Section~\ref{subsubsec:uartirqev}).
 
 \begin{table}[H]
 \caption{UART0 Service Requests}
@@ -827,22 +1035,22 @@ Table~\ref{tab:asUartPer06b} shows the interrupt service requests of UART0.
 \centering
 \begin{tabularx}{\textwidth}{|l |l |l |X|}
   \hline
-  Service Request & RIS Bit & IRQ & Explanation \\
+  Service Request & RIS Bit & IRQ & Explanation (event that sets the bit) \\
   \hline
   \hline
-  rx\_ready    & RIS[0] & uart0\_irq\_s & RX FIFO level $\geq$ RXTHRES. \\
+  rx\_ready    & RIS[0] & irq\_uart\_s & RX FIFO level reaches RXTHRES (level $\geq$ RXTHRES becomes true). \\
   \hline
-  tx\_ready    & RIS[1] & uart0\_irq\_s & TX FIFO level $<$ RXTHRES (space available). \\
+  tx\_ready    & RIS[1] & irq\_uart\_s & TX FIFO level falls below RXTHRES (level $<$ RXTHRES becomes true). Set once after reset. \\
   \hline
-  rx\_timeout  & RIS[2] & uart0\_irq\_s & Data in RX FIFO; no new byte for $\geq$ 4 character times. \\
+  rx\_timeout  & RIS[2] & irq\_uart\_s & Data in RX FIFO; no new byte for 4 character times. \\
   \hline
-  frame\_err   & RIS[3] & uart0\_irq\_s & Stop bit received as logic\;0. \\
+  frame\_err   & RIS[3] & irq\_uart\_s & Stop bit received as logic\;0. \\
   \hline
-  parity\_err  & RIS[4] & uart0\_irq\_s & Received parity bit differs from computed parity. \\
+  parity\_err  & RIS[4] & irq\_uart\_s & Received parity bit differs from computed parity. \\
   \hline
-  overrun\_err & RIS[5] & uart0\_irq\_s & RX FIFO full; incoming byte discarded. \\
+  overrun\_err & RIS[5] & irq\_uart\_s & Frame completed while RX FIFO full; byte discarded. \\
   \hline
-  break\_det   & RIS[6] & uart0\_irq\_s & rx\_i held low for $\geq$ 1 full character time. \\
+  break\_det   & RIS[6] & irq\_uart\_s & Frame error with all data bits 0. \\
   \hline
 \end{tabularx}
 \end{table}
@@ -852,13 +1060,342 @@ Table~\ref{tab:asUartPer06b} shows the interrupt service requests of UART0.
 %=============================================================
 \subsection{The UART Peripheral Kernel}
 \label{subsec:uartfunc02}
-\textcolor{red}{To be written.}
+
+%------------------------
+\subsubsection{Baud-Rate Generation}
+\label{subsubsec:uartbaud}
+
+Two 16-bit counters run on \texttt{clk\_i} and produce a one-cycle tick
+every CLKDIV clock cycles (16 ticks per bit):
+\begin{itemize}
+  \item \texttt{baud16\_s} from \texttt{baud\_cnt\_r}: free running; clocks
+    the transmitter and the RX timeout counter.
+  \item \texttt{rx\_baud16\_s} from \texttt{rx\_baud\_cnt\_r}: reset to 0 by a
+    falling edge on the receive line in RX\_IDLE\_ST, so that the receiver's
+    tick phase is aligned to the start bit.
+\end{itemize}
+Both counters compare with $\geq$\,CLKDIV$-$1, so that a smaller CLKDIV
+written while the counter is above it takes effect at once instead of after
+a 65\,536-cycle wrap. Bit time: $T_{bit} = 16\cdot\text{CLKDIV}\cdot T_{clk}$.
+Because the TX tick is free running, the first bit of a frame (start bit)
+can be up to one tick ($T_{bit}/16$) shorter than nominal.
+
+%------------------------
+\subsubsection{Transmitter}
+\label{subsubsec:uarttx}
+
+The TX FSM (3-block style, Table~\ref{tab:asUartTxFsm}) counts 16 ticks of
+\texttt{baud16\_s} per bit in \texttt{tx\_subcnt\_r}; \texttt{tx\_bit\_done\_s}
+marks the last tick of a bit.
+
+\begin{table}[H]
+\caption{UART TX FSM}
+\label{tab:asUartTxFsm}
+\centering
+\begin{tabularx}{\textwidth}{|l |l |X|}
+  \hline
+  State & tx\_o & Transition \\
+  \hline
+  \hline
+  TX\_IDLE\_ST   & 1 & TX FIFO not empty and no break: load the FIFO head into
+    \texttt{tx\_shift\_r}, pop it, precompute the parity bit
+    (\texttt{tx\_parity\_r}) $\rightarrow$ TX\_START\_ST \\
+  \hline
+  TX\_START\_ST  & 0 & after one bit $\rightarrow$ TX\_DATA\_ST \\
+  \hline
+  TX\_DATA\_ST   & \texttt{tx\_shift\_r[0]} & shift right once per bit; after
+    5\ldots8 bits (LCR[1:0]) $\rightarrow$ TX\_PARITY\_ST if parity on, else TX\_STOP1\_ST \\
+  \hline
+  TX\_PARITY\_ST & \texttt{tx\_parity\_r} & after one bit $\rightarrow$ TX\_STOP1\_ST \\
+  \hline
+  TX\_STOP1\_ST  & 1 & after one bit $\rightarrow$ TX\_STOP2\_ST if LCR[4], else TX\_IDLE\_ST \\
+  \hline
+  TX\_STOP2\_ST  & 1 & after one bit $\rightarrow$ TX\_IDLE\_ST \\
+  \hline
+\end{tabularx}
+\end{table}
+
+Data bits are sent LSB first; for fewer than 8 data bits the upper bits of
+the FIFO entry are ignored. The parity bit is the XOR of the data bits
+(even) or its complement (odd). LCR[5] (break) forces \texttt{tx\_o}\,=\,0
+in every state and keeps the FSM in TX\_IDLE\_ST once the current frame has
+ended. STATUS[0] (TX\_BUSY) is 1 in every state except TX\_IDLE\_ST; the
+transmitter has finished when TX\_EMPTY\,=\,1 and TX\_BUSY\,=\,0.
+
+%------------------------
+\subsubsection{Receiver}
+\label{subsubsec:uartrx}
+
+\paragraph{Input path.} \texttt{rx\_i} passes a 2-stage synchroniser
+(\texttt{rx\_sync\_r}, reset value 11). In loopback (CTRL[0]\,=\,1) the
+receiver input \texttt{rx\_in\_s} is the internal TX output
+\texttt{tx\_o\_s} instead; \texttt{tx\_o} keeps driving the pin. A falling
+edge (\texttt{rx\_fall\_s}) is detected against the previous value
+\texttt{rx\_prev\_r}.
+
+\paragraph{FSM.} Table~\ref{tab:asUartRxFsm}. Each bit lasts 16 ticks of
+\texttt{rx\_baud16\_s}; the input is sampled at the centre tick
+(\texttt{rx\_subcnt\_r}\,=\,7, i.e.\ the 8th tick).
+
+\begin{table}[H]
+\caption{UART RX FSM}
+\label{tab:asUartRxFsm}
+\centering
+\begin{tabularx}{\textwidth}{|l |X|}
+  \hline
+  State & Action and transition \\
+  \hline
+  \hline
+  RX\_IDLE\_ST   & Falling edge (or a pending edge, see below): reset the RX
+    tick counter $\rightarrow$ RX\_START\_ST \\
+  \hline
+  RX\_START\_ST  & Centre sample must be 0 (\texttt{rx\_valid\_start\_r});
+    at the end of the bit $\rightarrow$ RX\_DATA\_ST, or back to RX\_IDLE\_ST
+    for a glitch \\
+  \hline
+  RX\_DATA\_ST   & Centre sample shifted into \texttt{rx\_shift\_r} and XORed
+    into \texttt{rx\_parity\_r}; after 5\ldots8 bits $\rightarrow$
+    RX\_PARITY\_ST if parity on, else RX\_STOP\_ST \\
+  \hline
+  RX\_PARITY\_ST & Centre sample compared with \texttt{rx\_parity\_r}
+    $\rightarrow$ \texttt{rx\_parity\_err\_r}; $\rightarrow$ RX\_STOP\_ST \\
+  \hline
+  RX\_STOP\_ST   & Centre sample $\rightarrow$ \texttt{rx\_stop\_ok\_r}. At the
+    end of the stop bit (\texttt{rx\_wr\_s}): byte into the RX FIFO, error
+    events; $\rightarrow$ RX\_IDLE\_ST \\
+  \hline
+\end{tabularx}
+\end{table}
+
+The receiver checks one stop bit; a second stop bit is idle time for it.
+A falling edge that arrives while the FSM is still in RX\_STOP\_ST (the
+next start bit of a back-to-back frame, after the stop-bit centre) is kept
+in \texttt{rx\_fall\_pending\_r} and starts the next frame as soon as
+RX\_IDLE\_ST is reached. STATUS[1] (RX\_BUSY) is 1 in every state except
+RX\_IDLE\_ST.
+
+Data bits are shifted in at the MSB of \texttt{rx\_shift\_r}
+(\texttt{\{rx\_in\_s, rx\_shift\_r[7:1]\}}), so after N data bits the
+character sits in bits [7:8$-$N]. The value pushed into the RX FIFO is
+\texttt{rx\_shift\_r >> (8$-$N)}, with 8$-$N\,=\,\textasciitilde LCR[1:0];
+characters of 5\ldots7 bits are therefore stored right-aligned with the
+upper bits 0 (UART-RX-006, fixed 2026-12-03, UART-OI-01).
+
+%------------------------
+\subsubsection{FIFOs}
+\label{subsubsec:uartfifo}
+
+Both FIFOs are instances of the generic synchronous FIFO \texttt{as\_fifo}
+(\texttt{ip\_fifo/src/as\_fifo.sv}\onlyB{, also used by QSPI0}) with
+\texttt{DATA\_WIDTH}\,=\,8 and \texttt{FIFO\_DEPTH}\,=\,16.
+
+\paragraph{Structure of \texttt{as\_fifo}.}
+\begin{itemize}
+  \item Storage: \texttt{FIFO\_DEPTH} words in flip-flops
+    (synthesis attribute \texttt{ram\_style} set to \texttt{registers}), no SRAM macro.
+  \item Write pointer \texttt{wr\_ptr\_r}, read pointer \texttt{rd\_ptr\_r}
+    ($\log_2$\,\texttt{FIFO\_DEPTH} bits, wrap around) and a fill counter
+    \texttt{cnt\_r} (0\ldots\texttt{FIFO\_DEPTH}, one bit wider).
+  \item Show-ahead (first-word fall-through) read: \texttt{data\_rd\_o}\,=
+    \texttt{mem[rd\_ptr\_r]} combinationally, i.e.\ the oldest entry is
+    visible before it is popped. \texttt{rd\_en\_i} only advances the read
+    pointer at the next clock edge.
+  \item A write is accepted when the FIFO is not full, or when a read
+    happens in the same cycle; a read is accepted when the FIFO is not
+    empty, or when a write happens in the same cycle. Simultaneous push and
+    pop keep the level. A write to a full FIFO without a read and a read
+    of an empty FIFO without a write have no effect.
+  \item \texttt{flush\_i}: synchronous; pointers and counter to 0 at the
+    next clock edge (the stored data is not cleared, it is unreachable).
+  \item Reset: asynchronous, active high, same effect as flush.
+  \item Parameter check at elaboration: \texttt{FIFO\_DEPTH} must be a
+    power of 2 and $\geq$\,2 (simulation only, \texttt{initial} block between
+    \texttt{translate\_off/on}).
+\end{itemize}
+
+\begin{table}[H]
+\caption{\texttt{as\_fifo} Status Outputs}
+\label{tab:asFifoFlags}
+\centering
+\begin{tabularx}{\textwidth}{|l |l |X|}
+  \hline
+  Output & Condition & Use in UART0 \\
+  \hline
+  \hline
+  full\_o         & cnt\,=\,FIFO\_DEPTH & TX\_FULL, RX\_FULL; blocks DATA writes and RX pushes \\
+  \hline
+  empty\_o        & cnt\,=\,0 & TX\_EMPTY (starts the transmitter), RX\_EMPTY \\
+  \hline
+  half\_full\_o   & cnt $\geq$ FIFO\_DEPTH/2 & RX\_HALF (FIFOSTAT[22]) \\
+  \hline
+  half\_empty\_o  & cnt $<$ FIFO\_DEPTH/2 & TX\_HALF (FIFOSTAT[6]) \\
+  \hline
+  almost\_full\_o & cnt $>$ AF\_LEVEL (default 3/4\,$\cdot$\,depth) & not used \\
+  \hline
+  almost\_empty\_o& cnt $<$ AE\_LEVEL (default 1/4\,$\cdot$\,depth) & not used \\
+  \hline
+  level\_o        & cnt (5 bit for depth 16) & TX\_LEVEL, RX\_LEVEL; rx\_ready/tx\_ready comparison \\
+  \hline
+\end{tabularx}
+\end{table}
+
+\paragraph{TX FIFO (\texttt{u\_txfifo}).}
+\begin{itemize}
+  \item Push: write to DATA (\texttt{wr\_data\_s}) while not full; bits
+    [7:0] of the write data. A write to a full TX FIFO is discarded without
+    any indication -- software checks TX\_FULL (or uses tx\_ready) before
+    writing (UART-FI-007).
+  \item Pop: by the transmitter in TX\_IDLE\_ST whenever the FIFO is not
+    empty (\texttt{tx\_rd\_s}); the head is copied into \texttt{tx\_shift\_r}
+    in the same cycle. A byte written into an empty FIFO starts its frame
+    one cycle later.
+    While LCR[5] (break) is set there is no pop: the FSM stays in
+    TX\_IDLE\_ST and the FIFO keeps its content; transmission continues with
+    the oldest byte when LCR[5] is cleared (UART-TX-005, fixed 2026-12-03,
+    UART-OI-02).
+  \item Flush: CTRL[1] (TX\_FLUSH). A frame already in \texttt{tx\_shift\_r}
+    is still sent completely.
+\end{itemize}
+
+\paragraph{RX FIFO (\texttt{u\_rxfifo}).}
+\begin{itemize}
+  \item Push: at the end of the stop bit (\texttt{rx\_wr\_s}) while not full,
+    also for a frame with frame or parity error (the error is reported in
+    RIS/STATUS, not per byte). A frame completed while the FIFO is full is
+    discarded and raises overrun\_err; the FIFO content is kept.
+  \item Read: a read of DATA returns \{56'b0, head\} combinationally in the
+    bus read cycle; with an empty FIFO it returns 0 and does not pop
+    (UART-FI-008). Software distinguishes a received 0x00 from ``empty'' by
+    RX\_EMPTY or RX\_LEVEL.
+  \item Pop: once per DATA read, in the cycle after the read strobe
+    \texttt{rd\_data\_s} ends:
+    \texttt{rx\_pop\_s}\,=\,\texttt{rd\_data\_r \&\& !rd\_data\_s \&\& !rx\_empty\_s}
+    (\texttt{rd\_data\_r} is \texttt{rd\_data\_s} delayed by one clock).
+    The head therefore stays valid for the whole access, however long the
+    strobe is: \onlyA{the Variant~A Wishbone master holds STB for four
+    \texttt{clk\_div\_s} cycles per load and the CPU captures the data in
+    EXECLD\_ST (Section~\ref{subsubsec:rxfifobug})}\onlyB{the AXI4-Lite
+    BPI registers the data in the cycle of \texttt{rd\_o}, the pop follows
+    one cycle later}. Two DATA reads need at least one cycle without strobe
+    between them, which both bus masters guarantee (UART-FI-009, fixed
+    2026-12-03, UART-OI-03).
+  \item Flush: CTRL[2] (RX\_FLUSH); a frame being received is still pushed
+    at its end.
+\end{itemize}
+
+\paragraph{Status.} FIFOSTAT (Table~\ref{tab:asUartFIFOSTAT}) shows level,
+empty, half and full of both FIFOs live. Note the asymmetric half flags:
+TX\_HALF means ``at most half full'' (level\,$<$\,8, room for at least 9
+bytes), RX\_HALF means ``at least half full'' (level\,$\geq$\,8).
+
+%------------------------
+\subsubsection{Error Detection}
+\label{subsubsec:uarterr}
+
+All four error events are one-cycle pulses in the cycle \texttt{rx\_wr\_s}
+at the end of the stop bit:
+\begin{itemize}
+  \item \texttt{ev\_frame\_err\_s}: stop-bit centre sample was 0.
+  \item \texttt{ev\_break\_det\_s}: frame error and all data bits 0
+    (\texttt{rx\_shift\_r}\,=\,0). A break therefore also raises
+    frame\_err, and a 0x00 byte is pushed into the RX FIFO. A break longer
+    than one frame is reported once; the next frame starts at the next
+    falling edge after the line has returned to 1.
+  \item \texttt{ev\_parity\_err\_s}: parity enabled and parity-bit sample
+    wrong.
+  \item \texttt{ev\_overrun\_err\_s}: RX FIFO full at \texttt{rx\_wr\_s}.
+\end{itemize}
+The events set RIS[6:3]; STATUS[7:4] is a copy of RIS[6:3], so the error
+flags are sticky and cleared only through ICR[6:3].
+
+%------------------------
+\subsubsection{Interrupt Events}
+\label{subsubsec:uartirqev}
+
+\texttt{irq\_ev\_s[6:0]} feeds \texttt{irq\_other\_i} of \texttt{u\_irq};
+each bit is a one-cycle pulse that sets the sticky RIS bit
+(Table~\ref{tab:asUartIrqEv}). The three level conditions are converted to
+pulses on their rising edge (\texttt{*\_d} registers), so a condition that
+stays true does not set RIS again after an ICR write; it has to become
+false and true again.
+
+\begin{table}[H]
+\caption{UART Interrupt Events}
+\label{tab:asUartIrqEv}
+\centering
+\begin{tabularx}{\textwidth}{|l |l |X|}
+  \hline
+  RIS bit & Event & Condition \\
+  \hline
+  \hline
+  0 & rx\_ready rises & \texttt{rx\_level\_s} $\geq$ RXTHRES[4:0] \\
+  \hline
+  1 & tx\_ready rises & \texttt{tx\_level\_s} $<$ RXTHRES[4:0]. True after reset
+    (level 0 $<$ 8): RIS[1] is set in the first cycles after reset;
+    software clears it via ICR before enabling IMSC[1]. \\
+  \hline
+  2 & rx\_timeout rises & RX FIFO not empty and \texttt{rx\_timeout\_cnt\_r}
+    $\geq$ 768 ticks of \texttt{baud16\_s} (= 48 bit times = 4 characters of
+    12 bits) since the last RX push. The counter is cleared by every RX push
+    and while the FIFO is empty, not by reads; it stops at 768. \\
+  \hline
+  3\ldots6 & error events & Section~\ref{subsubsec:uarterr} \\
+  \hline
+\end{tabularx}
+\end{table}
+
+RXTHRES\,=\,0 makes rx\_ready permanently true and tx\_ready never true;
+values above 16 make rx\_ready never true. Software uses 1\ldots16.
+
+%------------------------
+\subsubsection{Timing Summary}
+\begin{itemize}
+  \item Register access: zero-wait-state\onlyA{ Wishbone access, combinational ACK}\onlyB{; AXI4-Lite R/B one cycle after the handshake}.
+  \item DATA write to start bit: 1 cycle (empty FIFO, idle transmitter),
+    plus up to one tick of \texttt{baud16\_s}.
+  \item End of stop bit to RX\_EMPTY\,=\,0 and RX\_LEVEL updated: 1 cycle.
+  \item Event to RIS/\texttt{uart\_irq\_o}: 1 cycle (RIS is registered in
+    \texttt{u\_irq}, MIS and \texttt{uart\_irq\_o} are combinational).
+  \item No clock-domain crossing inside UART0 except \texttt{rx\_i}
+    (2-FF synchroniser).
+\end{itemize}
+
+%------------------------
+\subsubsection{Closed Items}
+\label{subsubsec:uartoi}
+
+The following RTL deviations were found while completing this chapter and
+fixed on the same day. The block testbench
+\texttt{ip\_uart\_v2/tb/tb\_uart\_top.sv} checks them in T13\ldots T15;
+all three tests fail with the previous RTL.
+
+\begin{table}[H]
+\caption{UART0 Closed Items (RTL deviations, found and fixed 2026-12-03)}
+\label{tab:asUartOI}
+\centering
+\begin{tabularx}{\textwidth}{|l |X |l|}
+  \hline
+  ID & Deviation (before the fix) & Requirement / test \\
+  \hline
+  \hline
+  UART-OI-01 & 5\ldots7 data bits: received character left-aligned in
+    \texttt{rx\_shift\_r}; block simulation: 0x15 with 5 bits reads as
+    0xA8, 0x55 with 7 bits as 0xAA. & UART-RX-006 / T13 \\
+  \hline
+  UART-OI-02 & Break with non-empty TX FIFO: the TX FIFO is drained
+    without sending; block simulation: 3 bytes gone after 20 cycles. & UART-TX-005 / T14 \\
+  \hline
+  UART-OI-03 & One DATA read pops one entry per cycle of the read strobe;
+    Variant~A: up to 4 bytes per \texttt{ld}. & UART-FI-009 / T15 \\
+  \hline
+\end{tabularx}
+\end{table}
 
 %=============================================================
 % Registers
 %=============================================================
 \subsection{Registers}
-\textcolor{red}{To be written -- detailed bit-field descriptions.}
+\label{subsec:uartregs}
 
 \subsubsection{UART Register Overview}
 
@@ -866,32 +1403,36 @@ Table~\ref{tab:asUartPer06b} shows the interrupt service requests of UART0.
 \caption{UART Register List}
 \label{tab:asUartRegList}
 \centering
-\begin{tabularx}{\textwidth}{|l |X |l |l|}
+{\small
+\begin{tabularx}{\textwidth}{|p{2.2cm} |X |l |l |l|}
   \hline
-  Register Group & Register Name & Symbol & Offset \\
+  Register Group & Register Name & Symbol & Offset & Reset \\
   \hline
   \hline
-  System Registers  & Identification Register     & \textbf{UART0\_ID}       & 0x00 \\
+  System Registers  & Identification Register     & \textbf{UART0\_ID}       & 0x00 & 0x20 \\
   \hline
-  Configuration     & Line Control Register       & \textbf{UART0\_LCR}      & 0x08 \\
-                    & Baud Rate Divisor Register  & \textbf{UART0\_CLKDIV}   & 0x10 \\
-                    & Control Register            & \textbf{UART0\_CTRL}     & 0x18 \\
+  Configuration     & Line Control Register       & \textbf{UART0\_LCR}      & 0x08 & 0x03 \\
+                    & Baud Rate Divisor Register  & \textbf{UART0\_CLKDIV}   & 0x10 & 0x08 \\
+                    & Control Register            & \textbf{UART0\_CTRL}     & 0x18 & 0x00 \\
   \hline
-  Status            & Status Register             & \textbf{UART0\_STATUS}   & 0x20 \\
-                    & FIFO Status Register        & \textbf{UART0\_FIFOSTAT} & 0x30 \\
+  Status            & Status Register             & \textbf{UART0\_STATUS}   & 0x20 & 0x00 \\
+                    & FIFO Status Register        & \textbf{UART0\_FIFOSTAT} & 0x30 & 0x0020\_0060 \\
   \hline
-  Data              & Data Register (TX/RX)       & \textbf{UART0\_DATA}     & 0x28 \\
+  Data              & Data Register (TX/RX)       & \textbf{UART0\_DATA}     & 0x28 & -- \\
   \hline
-  Threshold         & RX Threshold Register       & \textbf{UART0\_RXTHRES}  & 0x38 \\
+  Threshold         & FIFO Threshold Register     & \textbf{UART0\_RXTHRES}  & 0x38 & 0x08 \\
   \hline
-  Interrupt         & Raw Interrupt Status        & \textbf{UART0\_RIS}      & 0x40 \\
-  Registers         & Interrupt Mask Control      & \textbf{UART0\_IMSC}     & 0x48 \\
-                    & Masked Interrupt Status     & \textbf{UART0\_MIS}      & 0x50 \\
-                    & Interrupt Clear Register    & \textbf{UART0\_ICR}      & 0x58 \\
-                    & Interrupt Set Register      & \textbf{UART0\_ISR}      & 0x60 \\
+  Interrupt         & Raw Interrupt Status        & \textbf{UART0\_RIS}      & 0x40 & 0x00$^{1)}$ \\
+  Registers         & Interrupt Mask Control      & \textbf{UART0\_IMSC}     & 0x48 & 0x00 \\
+                    & Masked Interrupt Status     & \textbf{UART0\_MIS}      & 0x50 & 0x00 \\
+                    & Interrupt Clear Register    & \textbf{UART0\_ICR}      & 0x58 & -- \\
+                    & Interrupt Set Register      & \textbf{UART0\_ISR}      & 0x60 & -- \\
   \hline
 \end{tabularx}
+}
 \end{table}
+\noindent{\footnotesize $^{1)}$ RIS[1] (tx\_ready) is set in the first
+cycles after reset, see Table~\ref{tab:asUartIrqEv}.}
 
 \subsubsection{Read-Write Features}
 \begin{itemize}
@@ -899,7 +1440,27 @@ Table~\ref{tab:asUartPer06b} shows the interrupt service requests of UART0.
   \item \textbf{r}: readable by SW
   \item \textbf{h}: set by HW only
   \item \textbf{w1c}: write-1-to-clear
+  \item \textbf{w1s}: write-1-to-set
 \end{itemize}
+LCR, CLKDIV, CTRL[63:3], RXTHRES and IMSC store all 64 written bits and
+read them back, including the reserved bits; software writes 0 to reserved
+bits.
+
+\subsubsection{ID -- Identification Register (offset 0x00, ro)}
+
+\begin{table}[H]
+\caption{UART0\_ID Bit Fields}
+\label{tab:asUartID}
+\centering
+\begin{tabularx}{\textwidth}{|l |l |l |X|}
+  \hline
+  Bits & Name & Mode & Description \\
+  \hline
+  \hline
+  [63:0] & ID & r & Peripheral identification, constant 0x0000\_0000\_0000\_0020. Writes are ignored. \\
+  \hline
+\end{tabularx}
+\end{table}
 
 \subsubsection{LCR -- Line Control Register (offset 0x08, rw)}
 
@@ -916,14 +1477,37 @@ Table~\ref{tab:asUartPer06b} shows the interrupt service requests of UART0.
     00\,=\,5\;bit, 01\,=\,6\;bit, 10\,=\,7\;bit, 11\,=\,8\;bit (reset). \\
   \hline
   [3:2] & PARITY   & rw & Parity mode:
-    00\,=\,none (reset), 01\,=\,odd, 10\,=\,even, 11\,=\,reserved. \\
+    00\,=\,none (reset), 01\,=\,odd, 10\,=\,even. 11 is reserved: the frame
+    then contains a parity bit that is always sent as 0 and never checked. \\
   \hline
-  [4]   & STOPBITS & rw & Stop bit count:
+  [4]   & STOPBITS & rw & Stop bit count (TX):
     0\,=\,1 stop bit (reset), 1\,=\,2 stop bits. \\
   \hline
-  [5]   & BREAK    & rw & Force break: 0\,=\,normal (reset), 1\,=\,TX held low. \\
+  [5]   & BREAK    & rw & Force break: 0\,=\,normal (reset), 1\,=\,\texttt{tx\_o} held low. \\
   \hline
-  [63:6] & --      & r  & Reserved; reads as 0. \\
+  [63:6] & --      & rw & Reserved; write 0. \\
+  \hline
+\end{tabularx}
+\end{table}
+A change of LCR takes effect immediately, also in the middle of a frame;
+software changes it only while TX\_BUSY\,=\,RX\_BUSY\,=\,0.
+
+\subsubsection{CLKDIV -- Baud Rate Divisor Register (offset 0x10, rw)}
+
+\begin{table}[H]
+\caption{UART0\_CLKDIV Bit Fields}
+\label{tab:asUartCLKDIV}
+\centering
+\begin{tabularx}{\textwidth}{|l |l |l |X|}
+  \hline
+  Bits & Name & Mode & Description \\
+  \hline
+  \hline
+  [15:0] & CLKDIV & rw & Baud divisor, $f_{baud} = f_{clk}/(16\cdot\text{CLKDIV})$,
+    reset 8. A write with [15:0]\,=\,0 is ignored completely (the whole
+    register keeps its value, UART-BR-002). \\
+  \hline
+  [63:16] & -- & rw & Reserved; write 0. \\
   \hline
 \end{tabularx}
 \end{table}
@@ -939,13 +1523,13 @@ Table~\ref{tab:asUartPer06b} shows the interrupt service requests of UART0.
   Bits & Name & Mode & Description \\
   \hline
   \hline
-  [0]    & LOOPBACK & rw & 0\,=\,normal (reset), 1\,=\,loopback (TX connected internally to RX). \\
+  [0]    & LOOPBACK & rw & 0\,=\,normal (reset), 1\,=\,loopback (internal TX output to RX input; \texttt{tx\_o} still driven). \\
   \hline
-  [1]    & TX\_FLUSH & w  & Write\;1 to flush TX FIFO; auto-clears after one clock cycle. \\
+  [1]    & TX\_FLUSH & w  & Write\;1: TX FIFO emptied at the next clock edge. Not stored, reads 0. \\
   \hline
-  [2]    & RX\_FLUSH & w  & Write\;1 to flush RX FIFO; auto-clears after one clock cycle. \\
+  [2]    & RX\_FLUSH & w  & Write\;1: RX FIFO emptied at the next clock edge. Not stored, reads 0. \\
   \hline
-  [63:3] & --        & r  & Reserved; reads as 0. \\
+  [63:3] & --        & rw & Reserved; write 0. \\
   \hline
 \end{tabularx}
 \end{table}
@@ -961,24 +1545,47 @@ Table~\ref{tab:asUartPer06b} shows the interrupt service requests of UART0.
   Bits & Name & Mode & Description \\
   \hline
   \hline
-  [0]    & TX\_BUSY    & rh  & 1 while TX shift register is active. \\
+  [0]    & TX\_BUSY    & rh  & 1 while the TX FSM is not in TX\_IDLE\_ST (frame being sent). \\
   \hline
-  [1]    & RX\_BUSY    & rh  & 1 while RX shift register is active (frame in progress). \\
+  [1]    & RX\_BUSY    & rh  & 1 while the RX FSM is not in RX\_IDLE\_ST (frame being received). \\
   \hline
-  [3:2]  & --          & r   & Reserved. \\
+  [3:2]  & --          & r   & Reserved; reads as 0. \\
   \hline
-  [4]    & FRAME\_ERR  & rh  & Sticky: frame error detected. Cleared by ICR[3]. \\
+  [4]    & FRAME\_ERR  & rh  & Copy of RIS[3]. Sticky, cleared by ICR[3]. \\
   \hline
-  [5]    & PARITY\_ERR & rh  & Sticky: parity error detected. Cleared by ICR[4]. \\
+  [5]    & PARITY\_ERR & rh  & Copy of RIS[4]. Sticky, cleared by ICR[4]. \\
   \hline
-  [6]    & OVERRUN\_ERR & rh & Sticky: overrun error. Cleared by ICR[5]. \\
+  [6]    & OVERRUN\_ERR & rh & Copy of RIS[5]. Sticky, cleared by ICR[5]. \\
   \hline
-  [7]    & BREAK\_DET  & rh  & Sticky: break condition detected. Cleared by ICR[6]. \\
+  [7]    & BREAK\_DET  & rh  & Copy of RIS[6]. Sticky, cleared by ICR[6]. \\
   \hline
   [63:8] & --          & r   & Reserved; reads as 0. \\
   \hline
 \end{tabularx}
 \end{table}
+
+\subsubsection{DATA -- Data Register (offset 0x28, rw)}
+
+\begin{table}[H]
+\caption{UART0\_DATA Bit Fields}
+\label{tab:asUartDATA}
+\centering
+\begin{tabularx}{\textwidth}{|l |l |l |X|}
+  \hline
+  Bits & Name & Mode & Description \\
+  \hline
+  \hline
+  [7:0]  & TXDATA & w & Write: byte pushed into the TX FIFO; discarded if TX\_FULL\,=\,1. For 5\ldots7 data bits only the low bits are sent. \\
+  \hline
+  [7:0]  & RXDATA & r & Read: oldest byte of the RX FIFO, which is then popped; 0 and no pop if RX\_EMPTY\,=\,1. \\
+  \hline
+  [63:8] & --     & r & Reads as 0; ignored on write. \\
+  \hline
+\end{tabularx}
+\end{table}
+DATA is not a storage register: write and read access different FIFOs.
+Reading DATA has a side effect (pop); debuggers and polling loops read
+FIFOSTAT, not DATA.
 
 \subsubsection{FIFOSTAT -- FIFO Status Register (offset 0x30, ro)}
 
@@ -991,25 +1598,44 @@ Table~\ref{tab:asUartPer06b} shows the interrupt service requests of UART0.
   Bits & Name & Mode & Description \\
   \hline
   \hline
-  [4:0]  & TX\_LEVEL & rh & TX FIFO fill level (0\ldots FIFO\_DEPTH). \\
+  [4:0]  & TX\_LEVEL & rh & TX FIFO fill level (0\ldots16). \\
   \hline
-  [5]    & TX\_EMPTY & rh & 1 when TX FIFO contains no entries. \\
+  [5]    & TX\_EMPTY & rh & 1 when the TX FIFO contains no entries (reset: 1). \\
   \hline
-  [6]    & TX\_HALF  & rh & 1 when TX FIFO level\,$\leq$\,FIFO\_DEPTH/2. \\
+  [6]    & TX\_HALF  & rh & 1 when TX FIFO level\,$<$\,FIFO\_DEPTH/2 (reset: 1). \\
   \hline
-  [7]    & TX\_FULL  & rh & 1 when TX FIFO is full. \\
+  [7]    & TX\_FULL  & rh & 1 when the TX FIFO is full; DATA writes are discarded. \\
   \hline
-  [15:8] & --        & r  & Reserved. \\
+  [15:8] & --        & r  & Reserved; reads as 0. \\
   \hline
-  [20:16] & RX\_LEVEL & rh & RX FIFO fill level (0\ldots FIFO\_DEPTH). \\
+  [20:16] & RX\_LEVEL & rh & RX FIFO fill level (0\ldots16). \\
   \hline
-  [21]   & RX\_EMPTY & rh & 1 when RX FIFO contains no entries. \\
+  [21]   & RX\_EMPTY & rh & 1 when the RX FIFO contains no entries (reset: 1). \\
   \hline
   [22]   & RX\_HALF  & rh & 1 when RX FIFO level\,$\geq$\,FIFO\_DEPTH/2. \\
   \hline
-  [23]   & RX\_FULL  & rh & 1 when RX FIFO is full. \\
+  [23]   & RX\_FULL  & rh & 1 when the RX FIFO is full; a further frame causes overrun. \\
   \hline
   [63:24] & --        & r  & Reserved; reads as 0. \\
+  \hline
+\end{tabularx}
+\end{table}
+
+\subsubsection{RXTHRES -- FIFO Threshold Register (offset 0x38, rw)}
+
+\begin{table}[H]
+\caption{UART0\_RXTHRES Bit Fields}
+\label{tab:asUartRXTHRES}
+\centering
+\begin{tabularx}{\textwidth}{|l |l |l |X|}
+  \hline
+  Bits & Name & Mode & Description \\
+  \hline
+  \hline
+  [4:0]  & THRES & rw & Threshold, reset FIFO\_DEPTH/2\,=\,8. rx\_ready: RX level $\geq$ THRES;
+    tx\_ready: TX level $<$ THRES. Valid 1\ldots16 (Section~\ref{subsubsec:uartirqev}). \\
+  \hline
+  [63:5] & --    & rw & Reserved; write 0. \\
   \hline
 \end{tabularx}
 \end{table}
@@ -1025,21 +1651,59 @@ Table~\ref{tab:asUartPer06b} shows the interrupt service requests of UART0.
   Bits & Name & Mode & Description \\
   \hline
   \hline
-  [0]    & RX\_READY   & rh  & RX FIFO level\,$\geq$\,RXTHRES. \\
+  [0]    & RX\_READY   & rh  & RX level reached RXTHRES. \\
   \hline
-  [1]    & TX\_READY   & rh  & TX FIFO level\,$<$\,RXTHRES (space available). \\
+  [1]    & TX\_READY   & rh  & TX level fell below RXTHRES. \\
   \hline
-  [2]    & RX\_TIMEOUT & rh  & Data in RX FIFO; no new byte for\,$\geq$\,4 character times. \\
+  [2]    & RX\_TIMEOUT & rh  & Data in RX FIFO, no new byte for 4 character times. \\
   \hline
-  [3]    & FRAME\_ERR  & rh  & Frame error (see UART-ER-001). Cleared by ICR[3]. \\
+  [3]    & FRAME\_ERR  & rh  & Frame error (UART-ER-001). \\
   \hline
-  [4]    & PARITY\_ERR & rh  & Parity error (see UART-ER-002). Cleared by ICR[4]. \\
+  [4]    & PARITY\_ERR & rh  & Parity error (UART-ER-002). \\
   \hline
-  [5]    & OVERRUN\_ERR & rh & Overrun error (see UART-ER-003). Cleared by ICR[5]. \\
+  [5]    & OVERRUN\_ERR & rh & Overrun error (UART-ER-003). \\
   \hline
-  [6]    & BREAK\_DET  & rh  & Break detected (see UART-ER-004). Cleared by ICR[6]. \\
+  [6]    & BREAK\_DET  & rh  & Break detected (UART-ER-004). \\
   \hline
   [63:7] & --           & r   & Reserved; reads as 0. \\
+  \hline
+\end{tabularx}
+\end{table}
+All bits are sticky: set by the event (Table~\ref{tab:asUartIrqEv}) or by
+ISR, cleared only by ICR; set wins over a simultaneous clear.
+
+\subsubsection{IMSC -- Interrupt Mask Control (offset 0x48, rw)}
+
+\begin{table}[H]
+\caption{UART0\_IMSC Bit Fields}
+\label{tab:asUartIMSC}
+\centering
+\begin{tabularx}{\textwidth}{|l |l |l |X|}
+  \hline
+  Bits & Name & Mode & Description \\
+  \hline
+  \hline
+  [6:0]  & IM & rw & 1\,=\,RIS bit enabled for MIS and \texttt{uart\_irq\_o}. Reset 0 (all masked). \\
+  \hline
+  [63:7] & -- & rw & Reserved; write 0 (stored, no effect). \\
+  \hline
+\end{tabularx}
+\end{table}
+
+\subsubsection{MIS -- Masked Interrupt Status (offset 0x50, ro)}
+
+\begin{table}[H]
+\caption{UART0\_MIS Bit Fields}
+\label{tab:asUartMIS}
+\centering
+\begin{tabularx}{\textwidth}{|l |l |l |X|}
+  \hline
+  Bits & Name & Mode & Description \\
+  \hline
+  \hline
+  [6:0]  & MIS & rh & RIS\,\&\,IMSC, combinational. \texttt{uart\_irq\_o}\,=\,$|$MIS. \\
+  \hline
+  [63:7] & --  & r  & Reads as 0. \\
   \hline
 \end{tabularx}
 \end{table}
@@ -1069,7 +1733,7 @@ Table~\ref{tab:asUartPer06b} shows the interrupt service requests of UART0.
   \hline
   [6]    & CLR\_BREAK\_DET   & w1c & Write\;1 clears RIS[6] and STATUS[7]. \\
   \hline
-  [63:7] & --                & --  & Reserved; writes ignored. \\
+  [63:7] & --                & --  & Reserved; writes ignored. Reads as 0. \\
   \hline
 \end{tabularx}
 \end{table}
@@ -1087,7 +1751,7 @@ Table~\ref{tab:asUartPer06b} shows the interrupt service requests of UART0.
   \hline
   [6:0]  & SET\_RIS & w1s & Write\;1 sets the corresponding RIS bit (SW test of the interrupt path). Setting RIS[6:3] also sets STATUS[7:4]. \\
   \hline
-  [63:7] & --       & --  & Reserved; writes ignored. \\
+  [63:7] & --       & --  & Reserved; writes ignored. Reads as 0. \\
   \hline
 \end{tabularx}
 \end{table}

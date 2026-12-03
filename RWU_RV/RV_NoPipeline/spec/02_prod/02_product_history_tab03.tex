@@ -1,6 +1,6 @@
 \begin{table}[H]
 %\begin{table}[ht]
-\caption{History}
+\caption{History (part 1 of 2: up to 2026-07-14)}
 \label{tab:product_history03}
 \centering
 \begin{tabularx}{\textwidth}{|X |X |X |}
@@ -20,14 +20,30 @@
   \hline
   & 2026-07-12 & First draft (AS) \\
   \hline
-  & 2026-07-14 & Documented \texttt{ecall}/\texttt{ebreak} exceptions (mcause 11/3), both variants (AS) \\
+  & 2026-07-14 & Documented \texttt{ecall}\slash\texttt{ebreak} exceptions (mcause 11/3), both variants (AS) \\
+  \hline
+\end{tabularx}
+\end{table}
+
+\begin{table}[H]
+\caption{History (part 2 of 2: from 2026-11-06)}
+\label{tab:product_history03b}
+\centering
+\begin{tabularx}{\textwidth}{|X |X |X |}
+  \hline
+  Paragraph (in previous version) & Paragraph (in current version) / date & Subjects (major changes since last revision) \\
+  \hline
   \hline
   Interrupt Concept & 2026-11-06 & Rewritten for the shared trap/CSR unit \texttt{cc\_trap\_csr}:
     precise traps, MSI/MTI inputs for a CLINT, vectored \texttt{mtvec}, WARL CSRs,
-    \texttt{mscratch}/\texttt{mhartid}/\texttt{misa}/counters, \texttt{wfi},
-    \texttt{mstatus.MIE}\,=\,0 after reset (CC) \\
+    \texttt{mscratch}\slash\texttt{mhartid}\slash\texttt{misa}/counters, \texttt{wfi},
+    \texttt{mstatus.\allowbreak MIE}\,=\,0 after reset (CC) \\
   \hline
   Technology & 2026-11-20 & Variant~A moved to X-FAB XH018 (cost); area budget, XH035 kept for Variant~B (CC) \\
+  \hline
+  Software Architecture, Interprocessor Communication & 2026-12-03 &
+    Toolchain version filled in (GCC~14.2.0, Binutils~2.43.1); QSPI removed,
+    single core, host link via UART0 (CC) \\
   \hline
 \end{tabularx}
 \end{table}

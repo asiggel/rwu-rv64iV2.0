@@ -43,8 +43,12 @@ The chip has two reset pins, both asynchronous and Schmitt-trigger inputs:
 one reset synchronizer \texttt{cc\_rst\_sync} (\texttt{ip\_clkcells}) per
 clock domain in \texttt{as\_top\_mem}:
 \begin{verbatim}
-cc_rst_sync rst_sync_clk  (.clk_i(clk_i),     .rst_i(rst_i), .rst_o(rst_clk_s));
-cc_rst_sync rst_sync_core (.clk_i(clk_div_s), .rst_i(rst_i), .rst_o(rst_sync_s));
+cc_rst_sync rst_sync_clk  (.clk_i(clk_i),
+                           .rst_i(rst_i),
+                           .rst_o(rst_clk_s));
+cc_rst_sync rst_sync_core (.clk_i(clk_div_s),
+                           .rst_i(rst_i),
+                           .rst_o(rst_sync_s));
 assign rst_core_s = rst_sync_s & ~sc01_mode_s;
 \end{verbatim}
 \begin{table}[H]

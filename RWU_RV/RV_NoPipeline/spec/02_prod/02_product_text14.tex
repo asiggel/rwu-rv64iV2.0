@@ -32,7 +32,7 @@ Bit~7 is driven by \textbf{ICU0} (Section~\ref{sec:icufunc01}), a
 Wishbone-addressable interrupt controller that aggregates GPIO0 and UART0 with software-configurable
 priority and per-source masking, plus 5 further source slots reserved for
 future peripherals (Table~\ref{tab:asIcuSrcAssign}). GPIO0's own interrupt
-chain (per-pin change detection $\rightarrow$ \texttt{IRQSS}/\texttt{IRQSM}
+chain (per-pin change detection $\rightarrow$ \texttt{IRQSS}\slash\texttt{IRQSM}
 $\rightarrow$ single-bit \texttt{RIS[0]} $\rightarrow$ \texttt{IMSC[0]}
 $\rightarrow$ \texttt{MIS[0]} $=$ \texttt{gpio\_irq\_o}) collapses all GPIO
 pins onto one line before it ever reaches ICU0; see
@@ -42,7 +42,7 @@ Section~\ref{sec:gpiofunc01} for the full GPIO0 register description.
 Table~\ref{tab:asTrapCsr} lists the CSRs of \texttt{cc\_trap\_csr}. Every
 other CSR address raises an illegal-instruction exception, as does a write
 to a read-only CSR (\texttt{csr[11:10]}\,=\,\texttt{11}).
-\texttt{csrrs}/\texttt{csrrc} (and the immediate forms) with
+\texttt{csrrs}\slash\texttt{csrrc} (and the immediate forms) with
 \texttt{rs1}\,=\,\texttt{x0} (\texttt{uimm}\,=\,0) only read; they do not
 write the CSR. Bits that are not listed as writable are WARL: writes are
 ignored and they read as the fixed value given.
@@ -83,7 +83,7 @@ ignored and they read as the fixed value given.
   0xB02 & \texttt{minstret}  & 0 & Counts retired instructions (not trapping ones); writable. \\
   \hline
   0xC00\newline 0xC02 & \texttt{cycle}\newline \texttt{instret} & -- & Read-only shadows of
-    \texttt{mcycle}/\texttt{minstret}. \\
+    \texttt{mcycle}\slash\texttt{minstret}. \\
   \hline
   0xF11\newline 0xF12\newline 0xF13 & \texttt{mvendorid}\newline \texttt{marchid}\newline \texttt{mimpid} & 0 & Read-only. \\
   \hline
@@ -104,7 +104,7 @@ ignored and they read as the fixed value given.
   \item All three are level-sensitive: \texttt{mip} follows the input
     lines and cannot be changed by software. The handler must remove the
     cause at its source (ICU0\_ICR and the peripheral's clear register;
-    CLINT \texttt{msip}/\texttt{mtimecmp}) before \texttt{mret}, or the
+    CLINT \texttt{msip}\slash\texttt{mtimecmp}) before \texttt{mret}, or the
     interrupt is taken again immediately.
   \item Target address: \texttt{mtvec.BASE} in direct mode; in vectored mode
     \texttt{BASE}\,+\,4\,$\times$\,cause for interrupts (MSI: +0x0C,
@@ -125,7 +125,7 @@ younger one has changed a register, a CSR or memory.
     executed (also directly after a taken branch or jump: then it is the
     branch target).
   \item Exceptions are detected in
-    \texttt{EXEC\_ST}/\texttt{EXECLD\_ST}; the store write enable and the
+    \texttt{EXEC\_ST}\slash\texttt{EXECLD\_ST}; the store write enable and the
     register write are suppressed. Interrupts, exceptions and
     \texttt{mret} redirect the fetch in the following \texttt{FETCH0\_ST},
     before the next instruction is fetched, so no wrong-path instruction

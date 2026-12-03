@@ -1,1 +1,12 @@
-The RISC-V compiler ??? is supported.
+The software is built with the RISC-V GNU toolchain
+(\texttt{riscv-gnu-toolchain}, installed in \texttt{/opt/riscv}):
+\begin{itemize}
+  \item Compiler: \texttt{riscv64-unknown-linux-gnu-gcc}, GCC~14.2.0
+  \item Assembler, linker, \texttt{objcopy}: GNU Binutils~2.43.1
+  \item Target: \texttt{-march=rv64i\_zicsr}, little endian,
+    ELF format \texttt{elf64-littleriscv}
+\end{itemize}
+The test programs are written in assembler (\texttt{rv64Sim/*.asm}).
+\texttt{objcopy -O verilog} converts the linked program into the memory
+image that is loaded into I-Mem0 (simulation: \texttt{\$readmemh}; chip:
+JTAG load, Section~\ref{sec:imemfunc01}).

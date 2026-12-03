@@ -2,8 +2,8 @@ The following list shows the internal signals and per-opcode decode
 behaviour of the Instruction Decoder, matching
 \texttt{RWU\_RV/RV\_NoPipeline/src/asInstrDecode.sv} exactly (a single
 combinational \texttt{case (instr\_opcode\_i)} statement; all outputs
-default to \texttt{ALU\_ADD}/\texttt{BR\_NONE}/0/\texttt{SRC\_REGA}/
-\texttt{IMM\_NONE}/\texttt{RES\_ALU} before the case, so every branch below
+default to \texttt{ALU\_ADD}\slash\texttt{BR\_NONE}/0/\texttt{SRC\_REGA}/
+\texttt{IMM\_NONE}\slash\texttt{RES\_ALU} before the case, so every branch below
 only lists the outputs it changes from that default).
 \begin{itemize}
   \item Signal: \texttt{instr\_opcode\_i}
@@ -13,10 +13,10 @@ only lists the outputs it changes from that default).
     \item Destination: \texttt{case} statement generating all other outputs.
     \item Explanation:
     \begin{itemize}
-      \item opcode=15 (\texttt{0x0F}, \texttt{fence}/\texttt{fence.i}):
+      \item opcode=15 (\texttt{0x0F}, \texttt{fence}\slash\texttt{fence.i}):
       \begin{itemize}
         \item All outputs stay at their default value (no register write,
-          no D-Mem access, \texttt{ALU\_ADD}/\texttt{BR\_NONE},
+          no D-Mem access, \texttt{ALU\_ADD}\slash\texttt{BR\_NONE},
           \texttt{trap\_illegal\_instr\_o}=0). Decoded purely on opcode;
           \texttt{instr\_func3\_i} is not inspected.
       \end{itemize}
@@ -34,7 +34,7 @@ only lists the outputs it changes from that default).
       \item opcode=19 (immediate arithmetic/logic/shift):
       \begin{itemize}
         \item en\_regWr\_o=1; mux\_aluSrcB\_o=1; sel\_immSrc\_o=IMM\_I;
-          alu\_op\_o selected by \texttt{instr\_func3\_i}/\texttt{instr\_func7b5\_i}
+          alu\_op\_o selected by \texttt{instr\_func3\_i}\slash\texttt{instr\_func7b5\_i}
           (see below); \texttt{trap\_illegal\_instr\_o} cannot be set here
           -- all 8 \texttt{func3} values are decoded.
       \end{itemize}
@@ -82,7 +82,7 @@ only lists the outputs it changes from that default).
       \begin{itemize}
         \item sel\_immSrc\_o=IMM\_B; br\_op\_o selected by
           \texttt{instr\_func3\_i} (see below); only \texttt{func3}
-          $\in$ \{000,001,100,101,110,111\} are valid -- 010 and 011 are
+          $\in$ \{000,\allowbreak 001,\allowbreak 100,\allowbreak 101,\allowbreak 110,\allowbreak 111\} are valid -- 010 and 011 are
           reserved and set \texttt{trap\_illegal\_instr\_o}=1.
       \end{itemize}
       \item opcode=103 (jalr):
@@ -96,17 +96,17 @@ only lists the outputs it changes from that default).
           br\_op\_o=BR\_ALWAYS
       \end{itemize}
       \item opcode=115 (\texttt{0x73}, SYSTEM -- CSR/\texttt{mret}/
-        \texttt{ecall}/\texttt{ebreak}):
+        \texttt{ecall}\slash\texttt{ebreak}):
       \begin{itemize}
         \item mux\_resultSrc\_o=RES\_CSR always; en\_regWr\_o=1 unless
-          \texttt{instr\_func3\_i}=000 (\texttt{mret}/\texttt{ecall}/
+          \texttt{instr\_func3\_i}=000 (\texttt{mret}\slash\texttt{ecall}/
           \texttt{ebreak} do not write \texttt{rd}). The decoder does not
           further distinguish \texttt{mret}, \texttt{ecall}, and
           \texttt{ebreak} from one another (all three are legal,
           \texttt{func3}=000, differing only in \texttt{instr[31:20]}) --
           that distinction, and the CSR address decode for the six
           \texttt{csrr*} variants, happens outside this module in the CPU
-          top level (\texttt{as\_cpux}/\texttt{cc\_cpupipefwd}); see
+          top level (\texttt{as\_cpux}\slash\texttt{cc\_cpupipefwd}); see
           Section~\ref{subsec:irqconcept}.
       \end{itemize}
       \item default (any other opcode):
@@ -170,7 +170,7 @@ only lists the outputs it changes from that default).
     \item Destination: WB-stage result mux (ALU result / D-Mem load data /
       PC+4 / CSR read value $\to$ register file write data).
     \item Explanation: \texttt{RES\_ALU}=0 (default, most instructions),
-      \texttt{RES\_MEM}=1 (loads), \texttt{RES\_PC4}=2 (\texttt{jal}/\texttt{jalr}),
+      \texttt{RES\_MEM}=1 (loads), \texttt{RES\_PC4}=2 (\texttt{jal}\slash\texttt{jalr}),
       \texttt{RES\_CSR}=3 (opcode 115, SYSTEM).
   \end{itemize}
   \item Signal: \texttt{en\_dMemWr\_o}
@@ -241,7 +241,7 @@ only lists the outputs it changes from that default).
   \begin{itemize}
     \item Width: 6\,bit declared (\texttt{alu\_op\_t}), 15 values used
     \item Source: generated from the opcode and, where applicable,
-      \texttt{instr\_func3\_i}/\texttt{instr\_func7b5\_i} (see above).
+      \texttt{instr\_func3\_i}\slash\texttt{instr\_func7b5\_i} (see above).
     \item Destination: Algorithmic ALU operation select.
     \item Explanation: \[ \begin{array}{ll}
                                               0 \Rightarrow & \texttt{ALU\_ADD} \mbox{ (ADD, ADDI, loads, stores, jal/jalr target, auipc, lui, default)} \\
@@ -265,7 +265,7 @@ only lists the outputs it changes from that default).
   \begin{itemize}
     \item Width: 3\,bit, \texttt{br\_op\_t} enum
     \item Source: opcode 99 (branches, via \texttt{instr\_func3\_i}) and
-      opcodes 103/111 (\texttt{jalr}/\texttt{jal}, unconditional).
+      opcodes 103/111 (\texttt{jalr}\slash\texttt{jal}, unconditional).
     \item Destination: Branch ALU operation select (\texttt{take\_o}
       generation, both chip variants -- see Section~\ref{sec:alufunc01}).
     \item Explanation: \[ \begin{array}{ll}

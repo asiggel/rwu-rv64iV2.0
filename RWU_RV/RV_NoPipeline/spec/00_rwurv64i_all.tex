@@ -148,7 +148,7 @@
 \subsubsection{History}
 \input{\TEXTalu 04_alu_author_tab01}
 \input{\TEXTalu 04_alu_history_tab01}
-\subsubsection{Functional Configuration of ALU0}
+\subsubsection{Functional Configuration of ALUa and ALUb}
 \input{\TEXTalu 04_alu_text01}
 \input{\TEXTalu 04_alu_tab01}
 \subsubsection{HW Interfaces}
@@ -166,9 +166,9 @@
 \label{subsec:alufunc01}
 \input{\TEXTalu 04_alu_text06}
 \subsection{Structural Overview}
-\subsubsection{I/O of the ALU}
+\subsubsection{I/O of ALUa and ALUb}
 \input{\TEXTalu 04_alu_tab03}
-\subsubsection{Internals of the ALU}
+\subsubsection{Internals of ALUa}
 %\input{\TEXTa 04_alu_tab04}
 \input{\TEXTalu 04_alu_list04}
 \subsection{Service Requests of the ALU}
@@ -378,6 +378,15 @@ EXECLD\_ST.
 The same pattern must be applied to any future read-once (clear-on-read) register
 on this Wishbone bus.
 
+Follow-up fix (2026-12-03, UART-OI-03): STB stays high for four
+\texttt{clk\_div\_s} cycles per load, and \texttt{rd\_data\_r} popped once
+per cycle of the strobe, so a single DATA read discarded up to three further
+bytes when the RX FIFO held more than one. \texttt{uart\_rx} did not show it
+because its firmware reads every byte while it is the only one in the FIFO.
+The pop now happens exactly once, in the cycle after the strobe ends
+(Section~\ref{subsubsec:uartfifo}); the block test T15 of
+\texttt{tb\_uart\_top.sv} reads with a four-cycle strobe.
+
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 % C: Electrical Characteristics
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
@@ -539,7 +548,7 @@ descriptions are in Section~\ref{sec:uartfunc01}.
   \hline
   \texttt{0x30} & \asuartFifostatRegExt & ro & TX/RX FIFO levels, full, half, empty \\
   \hline
-  \texttt{0x38} & \asuartRxthresRegExt & rw & RX interrupt threshold (default\,=\,8) \\
+  \texttt{0x38} & \asuartRxthresRegExt & rw & FIFO threshold for rx\_ready and tx\_ready (default\,=\,8) \\
   \hline
   \texttt{0x40} & \asuartRISRegExt  & ro  & Raw Interrupt Status \\
   \hline

@@ -1,5 +1,18 @@
 \textcolor{red}{This section should describe the product specific instantiation of this module’s feature set (which may be a subset of the full feature set). It is intended also for use in the product overview section of the target spec/summary target spec.}
 
-The standard features of a ALU peripheral are described in its functional description in Section \ref{subsec:alufunc01}. Generic features, that can be decided for each specific instantiation of the peripheral are listed and completed for ALU0 in Table \ref{tab:asCoreALU01}.
+The features of the ALUs are described in their functional description in Section \ref{subsec:alufunc01}. Generic features, that can be decided for each specific instantiation, are listed in Table \ref{tab:asCoreALU01}.
 
-The \aschip \, has only one ALU.
+The \aschip \, has two ALUs, both purely combinational and instantiated in
+\onlyA{the CPU (\texttt{asCPUx.sv})}\onlyB{the EX stage (\texttt{cc\_ex\_unit.sv})}:
+\begin{itemize}
+  \item \textbf{ALUa} (\texttt{as\_alu}, \texttt{asAlu.sv}, instance \texttt{alua}):
+    arithmetic, logic, shift and set-less-than operations, word (32\,bit)
+    variants, and the address calculation of loads, stores and jumps.
+  \item \textbf{ALUb} (\texttt{as\_alu\_branch}, \texttt{asAluBr.sv}, instance \texttt{alub}):
+    the branch condition. It compares the two operands and drives the
+    branch-taken signal \texttt{take\_o}.
+\end{itemize}
+Both ALUs see the same operands. Splitting them lets a branch compare
+rs1 with rs2 while the branch target is computed in a separate adder, and
+removes the former flag outputs (zero, negative, carry, overflow) of the
+single ALU.

@@ -2,14 +2,14 @@
 \caption{HW Interfaces of Module InstrDec0}
 \label{tab:asDecPer02}
 \centering
-\begin{tabularx}{\textwidth}{|l |l |X|}
+\begin{tabularx}{\textwidth}{|l |>{\raggedright\arraybackslash\hsize=1.2\hsize}X |>{\raggedright\arraybackslash\hsize=0.8\hsize}X|}
   \hline
    & Module internal name & Chip level name \\
   \hline
   \hline
   Supply &  &  \\
   \hline
-  Clock & - & - (pure combinational block, no \texttt{clk\_i}/\texttt{rst\_i}) \\
+  Clock & - & - (pure combinational block, no \texttt{clk\_i}\slash\texttt{rst\_i}) \\
   \hline
   Bus & - & - \\
   \hline
@@ -54,6 +54,5 @@
 \end{tabularx}
 \end{table}
 \noindent\footnotesize Both chip variants instantiate the identical,
-shared \texttt{as\_instr\_decode} module (\texttt{RWU\_RV/RV\_NoPipeline/
-src/asInstrDecode.sv}); the chip-level net names above are those of this
+shared \texttt{as\_instr\_decode} module (\texttt{RWU\_RV/RV\_NoPipeline/src/asInstrDecode.sv}); the chip-level net names above are those of this
 variant.\normalsize

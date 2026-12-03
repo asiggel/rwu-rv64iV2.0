@@ -148,7 +148,7 @@
 \subsubsection{History}
 \input{\TEXTalu 04_alu_author_tab01}
 \input{\TEXTalu 04_alu_history_tab01}
-\subsubsection{Functional Configuration of ALU0}
+\subsubsection{Functional Configuration of ALUa and ALUb}
 \input{\TEXTalu 04_alu_text01}
 \input{\TEXTalu 04_alu_tab01}
 \subsubsection{HW Interfaces}
@@ -166,9 +166,9 @@
 \label{subsec:alufunc01}
 \input{\TEXTalu 04_alu_text06}
 \subsection{Structural Overview}
-\subsubsection{I/O of the ALU}
+\subsubsection{I/O of ALUa and ALUb}
 \input{\TEXTalu 04_alu_tab03}
-\subsubsection{Internals of the ALU}
+\subsubsection{Internals of ALUa}
 %\input{\TEXTa 04_alu_tab04}
 \input{\TEXTalu 04_alu_list04}
 \subsection{Service Requests of the ALU}
@@ -390,6 +390,13 @@ EXECLD\_ST.
 The same pattern must be applied to any future read-once (clear-on-read) register
 on this Wishbone bus.
 
+Follow-up fix (2026-12-03): \texttt{rd\_data\_r} popped once per cycle of
+the read strobe, i.e.\ up to four times per load in Variant~A. The pop now
+happens exactly once, in the cycle after the strobe ends
+(Section~\ref{subsubsec:uartfifo}). In Variant~B the AXI4-Lite BPI drives
+the read strobe for one cycle and registers the data in that cycle, so the
+pop follows one cycle later.
+
 \subsection{\texttt{RV\_PipelineCacheFwd} Simulation Tests}
 \label{subsec:pipecachefwdsimtest}
 
@@ -517,7 +524,7 @@ address; the base address is always aligned to $2^{AW}$ bytes so the lower
   \hline
   \texttt{0x0000\_0001\_0000\_0600} & 512\;B & \textbf{UART0}  & 8 & cs[4]. \\
   \hline
-  \texttt{0x0000\_0001\_0000\_0800} & 512\;B & \textbf{ICU0}   & 8 & cs[5]. Aggregates GPIO0/QSPI0/UART0 IRQs into \texttt{irq\_ext\_i[7]}. See Section~\ref{sec:icufunc01} for the register map. \\
+  \texttt{0x0000\_0001\_0000\_0800} & 512\;B & \textbf{ICU0}   & 8 & cs[5]. Aggregates GPIO0/QSPI0/UART0 IRQs into \texttt{irq\_ext\_i}. See Section~\ref{sec:icufunc01} for the register map. \\
   \hline
 \end{tabularx}}
 \end{table}
@@ -685,12 +692,12 @@ descriptions are in Section~\ref{sec:uartfunc01}.
 \section{Interrupt Map}
 \label{sec:irqmap}
 
-Table~\ref{tab:irqmap} shows how the peripheral interrupt sources map onto
-the 8-bit \texttt{irq\_ext\_i} vector at the CPU boundary.
-As detailed in Section~\ref{subsec:irqconcept}, \textbf{only bit~7 of
-\texttt{irq\_ext\_i} is synchronised and evaluated by the CPU} (\texttt{cc\_cpupipefwd}); bits~\texttt{[6:0]} are
-declared \texttt{UNUSEDSIGNAL} in the CPU RTL and have no effect on program
-flow, regardless of what is wired to them at the top level.
+Table~\ref{tab:irqmap} shows the external interrupt input at the CPU
+boundary. In Variant~B the CPU (\texttt{cc\_cpupipefwd}) has \textbf{one}
+external interrupt line, \texttt{irq\_ext\_i} (1~bit), driven by ICU0.
+All peripheral interrupts are collected in ICU0, so a wider vector is not
+needed. (Variant~A keeps its 8-bit vector \texttt{irq\_ext\_i[7:0]}, of
+which only bit~7 is used.)
 
 \begin{table}[H]
 \caption{External Interrupt Map (\texttt{irq\_ext\_i})}
@@ -699,23 +706,20 @@ flow, regardless of what is wired to them at the top level.
 {\footnotesize
 \begin{tabularx}{\textwidth}{|l |X |X|}
   \hline
-  Bit & Source & Consumed by CPU? \\
+  CPU input & Source & Effect \\
   \hline
   \hline
-  7 &     \texttt{icu\_irq\_s}: GPIO0 $\vert$ QSPI0 $\vert$ UART0, arbitrated by
-    ICU0 (\texttt{icu\_irq\_o}, Section~\ref{sec:icufunc01}) &
-    \textbf{Yes} -- drives \texttt{mip.MEIP} \\
-  \hline
-  6\,--\,0 & tied to 0 &
-    \textbf{No} -- reserved (5 of ICU0's 8 source slots remain
-    unwired, Table~\ref{tab:asIcuSrcAssign}) \\
+  \texttt{irq\_ext\_i} & \texttt{icu\_irq\_s}: GPIO0 $\vert$ QSPI0 $\vert$ UART0, arbitrated by
+    ICU0 (\texttt{icu\_irq\_o}, Section~\ref{sec:icufunc01}); 5 of ICU0's
+    8 source slots are still free (Table~\ref{tab:asIcuSrcAssign}) &
+    drives \texttt{mip.MEIP} \\
   \hline
 \end{tabularx}}
 \end{table}
 
 GPIO0, UART0 and QSPI0 feed
 ICU0 directly, not \texttt{irq\_ext\_i}; ICU0's own arbitrated output
-\texttt{icu\_irq\_o} is the only signal driving bit~7. Firmware
+\texttt{icu\_irq\_o} is the only external interrupt line of the CPU. Firmware
 determines the interrupt cause by reading \textbf{ICU0\_IRQID}
 (Section~\ref{sec:icufunc01}) instead of polling each peripheral's own
 \texttt{MIS} register -- this was an open item prior to ICU0's

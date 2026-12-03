@@ -171,7 +171,7 @@ summary of the same content.
     over CLEAR. &
     Root-caused against a documented defect in the graded reference
     submission this peripheral replaces
-    (\texttt{ip\_icu/DUMMY\_ICU/asInterruptController.sv}): a same-cycle
+    (\texttt{ip\_icu/DUMMY\_ICU/asInterrupt\-Controller.sv}): a same-cycle
     set+clear on the same bit was resolved implicitly, in the clear's
     favour, silently dropping a real interrupt occurrence. \\
   \hline
@@ -286,10 +286,10 @@ summary of the same content.
   ICU-HW-001 &
     The ICU \textit{shall} expose exactly one aggregated interrupt output
     line (\texttt{icu\_irq\_o}) to the CPU boundary. &
-    Explicitly requested. Both \texttt{as\_cpux} and \texttt{cc\_cpupipefwd}
-    consume only \texttt{irq\_ext\_i[7]}
-    (Section~\ref{subsec:irqconcept}); \texttt{icu\_irq\_o} drives exactly
-    that bit on both chips. \\
+    Explicitly requested. \texttt{icu\_irq\_o} is the only external
+    interrupt of the CPU (Section~\ref{subsec:irqconcept}): bit~7 of the
+    8-bit \texttt{irq\_ext\_i} in \texttt{as\_cpux} (Variant~A), the 1-bit
+    \texttt{irq\_ext\_i} in \texttt{cc\_cpupipefwd} (Variant~B). \\
   \hline
   ICU-HW-002 &
     \texttt{icu\_irq\_o} \textit{shall} be a level output, asserted for as
@@ -399,7 +399,7 @@ Generic features for ICU0 are listed in Table~\ref{tab:asIcuPer01a}.
   \hline
   no  & Nested/Preemptive Interrupts & Not implemented in ICU0 (no priority
     masking of a running handler); a handler may re-enable
-    \texttt{mstatus.MIE} after saving \texttt{mepc}/\texttt{mcause}
+    \texttt{mstatus.MIE} after saving \texttt{mepc}\slash\texttt{mcause}
     (Section~\ref{subsec:irqconcept}) \\
   \hline
 \end{tabularx}
@@ -459,7 +459,7 @@ The following table lists all hardware interfaces relevant for normal operation.
   \hline
   Bus & Wishbone slave & Wishbone B4 Classic \\
   \hline
-  Interrupt out & icu\_irq\_o & icu\_irq\_s $\to$ \texttt{irq\_ext\_i[7]} \\
+  Interrupt out & icu\_irq\_o & icu\_irq\_s $\to$ \onlyA{\texttt{irq\_ext\_i[7]}}\onlyB{\texttt{irq\_ext\_i}} \\
   \hline
   Interrupt in & irq\_src\_i(7:0) & \{5'b0, qspi\_irq\_s\textsuperscript{(1)},
     irq\_uart\_s, irq\_gpiox\_s\} \\
@@ -579,7 +579,7 @@ ICU0 exposes one bus interface:
 
 ICU0 aggregates up to 8 peripheral interrupt lines into the single
 external interrupt bit both CPU implementations consume
-(\texttt{irq\_ext\_i[7]}, Section~\ref{subsec:irqconcept}), with
+(\onlyA{\texttt{irq\_ext\_i[7]}}\onlyB{\texttt{irq\_ext\_i}}, Section~\ref{subsec:irqconcept}), with
 hardware priority resolution, per-source and global masking, and a cause
 register so firmware does not have to poll every peripheral's own MIS
 register to determine which one interrupted.
@@ -609,7 +609,7 @@ a bit the CPU never reads, so UART0 interrupts had no effect on program flow.}
 \subsection{Structural Overview}
 
 ICU0 follows the same kernel/BPI split as GPIO0
-(\texttt{as\_gpio}/\texttt{as\_gpio\_top}): a stateless kernel performs
+(\texttt{as\_gpio}\slash\texttt{as\_gpio\_top}): a stateless kernel performs
 per-source edge detection and priority arbitration, while the top-level
 wrapper owns all Wishbone-addressable register state and instantiates the
 shared \texttt{as\_slave\_bpi} Wishbone-to-kernel translator.
@@ -679,7 +679,7 @@ shared \texttt{as\_slave\_bpi} Wishbone-to-kernel translator.
   \hline
   irq\_src\_i(7:0) & in & 8 & Raw peripheral IRQ lines (see Table~\ref{tab:asIcuSrcAssign}). \\
   \hline
-  icu\_irq\_o & out & 1 & Aggregated interrupt, to \texttt{irq\_ext\_i[7]}. \\
+  icu\_irq\_o & out & 1 & Aggregated interrupt, to \onlyA{\texttt{irq\_ext\_i[7]}}\onlyB{\texttt{irq\_ext\_i}}. \\
   \hline
 \end{tabularx}
 \end{table}

@@ -68,7 +68,7 @@ Shift Right Logical Immediate & \textit{srli rd, rs1, imm} & $rd \leftarrow ux(r
 \hline
 Shift Right Arithmetic Immediate & \textit{srai rd, rs1, imm} & $rd \leftarrow sx(rs1) >> ux(imm)$ \\
 \hline
-Add & aluResult\_o = sum\_s = data01\_i + cinvb\_s + aluSel\_i[0] & aluSel\_i = 0; cinvb\_s = aluSel\_i[0] ? not data02\_i : data02\_i \\
+Add & \textit{add rd, rs1, rs2} & $rd \leftarrow sx(rs1) + sx(rs2)$ \\
 \hline
 Subtract & \textit{sub rd, rs1, rs2} & $rd \leftarrow sx(rs1) - sx(rs2)$ \\
 \hline

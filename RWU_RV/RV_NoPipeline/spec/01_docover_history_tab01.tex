@@ -1,14 +1,14 @@
 \begin{table}[H]
-%\begin{table}[ht]
-\caption{Spec Changes as compared to the previous \aschip \; Spec Revision}
+\caption{Spec Changes as compared to the previous \aschip \; Spec Revision (part 1 of 3: up to 2026-11-21)}
 \label{tab:docover_history01}
 \centering
-\begin{tabularx}{\textwidth}{|X |X |X |}
+{\small
+\begin{tabularx}{\textwidth}{|>{\raggedright\arraybackslash\hsize=0.55\hsize}X |>{\raggedright\arraybackslash\hsize=0.55\hsize}X |>{\raggedright\arraybackslash\hsize=1.9\hsize}X |}
   \hline
   \multicolumn{3}{|l|}{History} \\
   \hline
-  \multicolumn{1}{|l}{Target Spec.} & \multicolumn{1}{l}{Current version : 1.2, 2026-11-26} & \multicolumn{1}{l|}{Author: A. Siggelkow}\\
-  \multicolumn{1}{|l}{ } & \multicolumn{1}{l}{Previous version : 1.1, 2026-06-05} & \multicolumn{1}{l|}{ }\\
+  \multicolumn{3}{|l|}{Target Spec.\quad Current version: 1.2, 2026-11-26\quad Author: A. Siggelkow} \\
+  \multicolumn{3}{|l|}{\phantom{Target Spec.}\quad Previous version: 1.1, 2026-06-05} \\
   \hline
   \hline
   Paragraph (in previous version) & Paragraph (in current version) / date & Subjects (major changes since last revision) \\
@@ -24,7 +24,7 @@
   \hline
   \multicolumn{3}{|l|}{Current Chapter Version: C0.3; Date: 2026-11-20} \\
   \hline
-  & 2026-11-20 & Spec split: this document covers Variant~A only. Shared chapters in \texttt{RWU\_RV/spec\_common}. Corrected: core is multi-cycle (not single-cycle); master BPI ignores ACK; unmapped accesses; D-Mem alias (CC) \\
+  & 2026-11-20 & Spec split: this document covers Variant~A only. Shared chapters in \texttt{RWU\_RV/spec\_\-common}. Corrected: core is multi-cycle (not single-cycle); master BPI ignores ACK; unmapped accesses; D-Mem alias (CC) \\
   \hline
   & 2026-11-20 & New chapter Data Memory (D-Mem0) from the RTL; reserved load/store \texttt{func3} encodings documented (DMEM-02); zero-wait-state rule accepted for Variant~A (CC) \\
   \hline
@@ -38,6 +38,19 @@
   \hline
   & 2026-11-21 & TECH-04 closed: pad ring \texttt{cc\_chip\_top}, GPIO and TDO tri-state moved into the pads; new open item TECH-06 (CC) \\
   \hline
+\end{tabularx}}
+\end{table}
+
+\begin{table}[H]
+\caption{Spec Changes as compared to the previous \aschip \; Spec Revision (part 2 of 3: 2026-11-26 to 2026-11-27)}
+\label{tab:docover_history01b}
+\centering
+{\small
+\begin{tabularx}{\textwidth}{|>{\raggedright\arraybackslash\hsize=0.55\hsize}X |>{\raggedright\arraybackslash\hsize=0.55\hsize}X |>{\raggedright\arraybackslash\hsize=1.9\hsize}X |}
+  \hline
+  Paragraph (in previous version) & Paragraph (in current version) / date & Subjects (major changes since last revision) \\
+  \hline
+  \hline
   & 2026-11-26 & CLK-02 closed: CGU register interface moved from \texttt{clk\_i} to \texttt{clk\_div\_s} (no CPU write into the \texttt{clk\_i} domain) (CC) \\
   \hline
   & 2026-11-26 & DFT-01: scan insertion in Genus through JTAG \texttt{SCANTEST}; core scan clock = gated TCK (library clock gate and clock mux, \texttt{cc\_clk\_gate} / \texttt{cc\_clk\_mux2}); dummy scan chain removed (CC) \\
@@ -48,15 +61,24 @@
   \hline
   & 2026-11-27 & JTAG-03: TDO pad enable registered only once (\texttt{tap\_fsm}, Shift-IR/Shift-DR); before, the first bit of every scan was lost at the pin. Gate-level simulation prepared (\texttt{scripts/gatesim}, chip-level testbench \texttt{tb/gls/tb\_gls\_chip.sv}) (CC) \\
   \hline
-  & 2026-11-30 & TECH-06 closed: supply pads after the IO\_CELLS\_3V user guide (three nets \texttt{VDD}/\texttt{VDDO}/\texttt{GND}, one common ground, 2+2+4 pads), fixed pad order, BSDL pin map with die pad numbers (CC) \\
-  \hline
-  & 2026-11-30 & No package, chip-on-board on a carrier board: pin plan with bond pad coordinates, power concept (supply nets, current budget, DC drop, power-up, board rules) (CC) \\
-  \hline
   & 2026-11-27 & STA-01: sign-off timing prepared: Quantus RC extraction (\texttt{scripts/quantus}), Tempus STA (\texttt{scripts/sta}) with the new constraint mode \texttt{scan}; \texttt{sc01\_mode\_o} case analysis moved into the mode files (CC) \\
   \hline
   & 2026-11-27 & LEC-01: formal equivalence check prepared: Conformal LEC RTL $\rightarrow$ Genus netlist and Genus $\rightarrow$ Innovus netlist (\texttt{scripts/lec}), scan enable held at 0; RTL file list and defines shared by Genus and LEC (\texttt{rv64\_rtl\_setup.tcl}) (CC) \\
   \hline
   & 2026-11-27 & PD-01: Innovus flow extended: SRAM macros placed and fixed, power grid (core ring, stripes, rails, 35\,\textmu m core margin, core 2016\,\textmu m), core fillers, LVS netlist, merged GDS (\texttt{02a/02c\_rv64\_*.tcl}) (CC) \\
+  \hline
+\end{tabularx}}
+\end{table}
+
+\begin{table}[H]
+\caption{Spec Changes as compared to the previous \aschip \; Spec Revision (part 3 of 3: 2026-11-27 to 2026-12-01)}
+\label{tab:docover_history01c}
+\centering
+{\small
+\begin{tabularx}{\textwidth}{|>{\raggedright\arraybackslash\hsize=0.55\hsize}X |>{\raggedright\arraybackslash\hsize=0.55\hsize}X |>{\raggedright\arraybackslash\hsize=1.9\hsize}X |}
+  \hline
+  Paragraph (in previous version) & Paragraph (in current version) / date & Subjects (major changes since last revision) \\
+  \hline
   \hline
   & 2026-11-27 & PV-01: DRC, LVS and ERC prepared for Pegasus or Calibre (\texttt{scripts/pv}, control files around the unchanged X-FAB rule decks); pad labels for ports and supplies in the GDS (CC) \\
   \hline
@@ -64,9 +86,15 @@
   \hline
   & 2026-11-27 & PD-03: post-route optimization (setup, hold incl.\ scan shift, DRV) as a second Innovus step before fillers, metal fill, hand-off and GDS (CC) \\
   \hline
+  & 2026-11-30 & TECH-06 closed: supply pads after the IO\_CELLS\_3V user guide (three nets \texttt{VDD}\slash\texttt{VDDO}\slash\texttt{GND}, one common ground, 2+2+4 pads), fixed pad order, BSDL pin map with die pad numbers (CC) \\
+  \hline
+  & 2026-11-30 & No package, chip-on-board on a carrier board: pin plan with bond pad coordinates, power concept (supply nets, current budget, DC drop, power-up, board rules) (CC) \\
+  \hline
   & 2026-12-01 & RST-01: reset synchronizers \texttt{cc\_rst\_sync} for \texttt{rst\_i} (one per clock domain, CGU port \texttt{rst\_wb\_i}); before, a reset release near a \texttt{clk\_core} edge violated recovery on about 400 flip-flops (post-route GLS, max delays), System Control Concept (CC) \\
   \hline
   & 2026-12-01 & Power concept: on-chip static power and IR drop of the final layout with Voltus (2.6\,mW, 1.3\,mV worst static drop on \texttt{VDD}) (CC) \\
   \hline
-\end{tabularx}
+  & 2026-12-03 & ALU chapter updated to the RTL: ALUa (\texttt{as\_alu}) and ALUb (\texttt{as\_alu\_branch}), no flag outputs (zero, negative, carry, overflow), \texttt{alu\_op\_t}/\texttt{br\_op\_t} tables; overlong tables split or widened (CC) \\
+  \hline
+\end{tabularx}}
 \end{table}

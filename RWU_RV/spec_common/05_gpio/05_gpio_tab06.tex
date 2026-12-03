@@ -40,7 +40,7 @@ Table \ref{tab:asGpioPer06} shows the input and outputs of the GPIO Top.
 
 Table \ref{tab:asGpioPer06a} shows the internals  of the GPIO Top.
 \begin{table}[H]
-\caption{GPIO Top Signals}
+\caption{GPIO Top Signals (part 1 of 2: interrupt sources and source registers)}
 \label{tab:asGpioPer06a}
 \centering
 \begin{tabularx}{\textwidth}{|l |l |X|}
@@ -60,6 +60,18 @@ Table \ref{tab:asGpioPer06a} shows the internals  of the GPIO Top.
   \hline
   \asgpioIRQSMRegInt  & 64 & GPIO Interrupt Request Source Mask Register \asgpioIRQSMRegExt.  One interrupt request source mask bit is provided for
 each interrupt request source: 0 - Interrupt Request Source Disabled, 1 - Interrupt Request Source Enabled. \\
+  \hline
+\end{tabularx}
+\end{table}
+
+\begin{table}[H]
+\caption{GPIO Top Signals (part 2 of 2: interrupt status and data registers)}
+\label{tab:asGpioPer06a2}
+\centering
+\begin{tabularx}{\textwidth}{|l |l |X|}
+  \hline
+  Signal & Width & Explanation \\
+  \hline
   \hline
   irq\_same\_comb\_s  & 1 & |(\asgpioIRQSSRegInt \& \asgpioIRQSMRegInt): OR of all unmasked pending pin interrupts. Drives RIS[0] as a level. \\
   \hline
