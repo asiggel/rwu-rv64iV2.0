@@ -425,6 +425,8 @@ reset network. They are the only places where \texttt{clk\_i} and
   \item RUNBIST, USERCODE, CLAMP and HIGHZ (\texttt{0x03}, \texttt{0x05}--\texttt{0x07})
     are not implemented and act as BYPASS, like every undecoded opcode.
 \end{itemize}
+The TAP, the instruction set and the BSDL file are described in
+Sections~\ref{sec:jtagfunc01}, \ref{sec:dftbscan} and \ref{sec:dftbsdl}.
 
 In functional mode the SDC holds \texttt{bs\_mode\_o} and
 \texttt{bs\_intest\_o} at 0 (\texttt{set\_case\_analysis}), so STA times only
@@ -432,8 +434,8 @@ the transparent path. The register is excluded from scan insertion
 (\texttt{dft\_dont\_scan}), like the TAP. The test
 \texttt{instr99bscan} checks SAMPLE/PRELOAD, EXTEST, INTEST and the return to
 functional mode.
-The IDCODE \texttt{0xDEADBEEF} is a placeholder without a JEDEC
-manufacturer code. The BSDL pin map gives the die pad numbers of
+The IDCODE is 0x1A064001 (test chip, no JEDEC manufacturer code,
+Section~\ref{subsubsec:jtagidcode}). The BSDL pin map gives the die pad numbers of
 Table~\ref{tab:asPinPlanA}; with chip-on-board assembly they are the final
 pin numbers.
 
@@ -441,7 +443,7 @@ pin numbers.
 \label{subsec:techOpenA}
 
 \begin{table}[H]
-\caption{Technology Open Items (Variant A)}
+\caption{Technology Open Items (Variant A, part 1 of 2)}
 \label{tab:asTechOpenA}
 \centering
 \begin{tabularx}{\textwidth}{|l |X|}
@@ -481,6 +483,18 @@ pin numbers.
             (Section~\ref{subsec:padRingA}): 18 signal pads, 8 supply pads,
             4 corners; core-limited. \\
   \hline
+\end{tabularx}
+\end{table}
+
+\begin{table}[H]
+\caption{Technology Open Items (Variant A, part 2 of 2)}
+\label{tab:asTechOpenA2}
+\centering
+\begin{tabularx}{\textwidth}{|l |X|}
+  \hline
+  ID & Item \\
+  \hline
+  \hline
   TECH-06 & \emph{Closed 2026-11-30:} supply pads after the IO\_CELLS\_3V
             user guide: option ``minimum supply pads'', nets
             \texttt{VDD}\slash\texttt{VDDO}\slash\texttt{GND} (one common ground),
@@ -498,8 +512,11 @@ pin numbers.
             \texttt{scripts/gatesim}, \texttt{04\_DocuGateSim}). \\
   \hline
   DFT-02 & Boundary scan (Section~\ref{subsec:bscanA}): RTL, test and BSDL
-            done 2026-11-26. Open: BSDL checker run, real IDCODE, BSDL pin map
-            after TECH-06, boundary-scan test of the gate-level netlist. \\
+            done 2026-11-26. Open: BSDL checker run, BSDL pin map
+            after TECH-06, boundary-scan test of the gate-level netlist;
+            TAP deviations JTAG-OI-01\ldots06 fixed in the RTL 2026-12-03
+            (Table~\ref{tab:asJtagOI}); Genus, Innovus, STA, ATPG and the
+            gate-level tests must be repeated in the lab. \\
   \hline
 \end{tabularx}
 \end{table}

@@ -321,6 +321,10 @@
 \section{ICU}
 \input{\TEXTicu 05_icu_all}
 
+% JTAG / TAP controller
+\section{JTAG / TAP Controller}
+\input{\TEXTjtag 05_jtag_all}
+
 
 
 %\input{\TEXTqspi 05_qspi_chatgpt}
@@ -386,6 +390,8 @@ because its firmware reads every byte while it is the only one in the FIFO.
 The pop now happens exactly once, in the cycle after the strobe ends
 (Section~\ref{subsubsec:uartfifo}); the block test T15 of
 \texttt{tb\_uart\_top.sv} reads with a four-cycle strobe.
+
+\input{\TEXTdft 06_dft_all}
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 % C: Electrical Characteristics

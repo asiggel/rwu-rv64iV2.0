@@ -1,0 +1,380 @@
+% Design for Test: scan test, boundary scan, BSDL -- Variant A
+
+%=============================================================
+\section{Design for Test Overview}
+\label{sec:dftoverview}
+%=============================================================
+
+The chip has no dedicated test pins. All test access goes through the JTAG
+TAP (Section~\ref{sec:jtagfunc01}); the instruction selects the test
+function:
+
+\begin{table}[H]
+\caption{Test Functions through the TAP}
+\label{tab:asDftFunc}
+\centering
+{\small
+\begin{tabularx}{\textwidth}{|l |l |X |l|}
+  \hline
+  Function & Instruction & Purpose & Section \\
+  \hline
+  \hline
+  Scan test    & \texttt{SCANTEST} & production test of the core logic
+                 (stuck-at, ATPG patterns) & \ref{sec:dftscan} \\
+  \hline
+  Boundary scan & EXTEST, INTEST, SAMPLE/PRELOAD & board interconnect test,
+                 pin and core access without functional program &
+                 \ref{sec:dftbscan} \\
+  \hline
+  Identification & IDCODE & device check on the board & \ref{subsubsec:jtagdr} \\
+  \hline
+  I-Mem load   & \texttt{I\_MEM} & program download & \ref{sec:imemfunc01} \\
+  \hline
+\end{tabularx}
+}
+\end{table}
+
+The TAP was corrected on 2026-12-03 (Table~\ref{tab:asJtagOI}). The
+netlist results in this chapter (scan chain, ATPG) belong to the layout
+before that fix and have to be repeated.
+
+Not covered: the SRAM macros have no memory BIST; they can be tested only
+functionally (I-Mem: write through \texttt{I\_MEM} and run a program that
+checks it; D-Mem: by a CPU program). There is no debug module (RISC-V
+debug specification) and no at-speed test.
+
+%=============================================================
+\section{Scan Test}
+\label{sec:dftscan}
+%=============================================================
+
+\subsection{Principle}
+
+In scan test all flip-flops of the core are connected to one shift
+register. A pattern is shifted in, one clock pulse captures the response
+of the combinational logic between the flip-flops, and the response is
+shifted out while the next pattern is shifted in. The tester compares the
+response with the value expected by ATPG (automatic test pattern
+generation). The fault model is stuck-at: every gate pin stuck at 0 or 1.
+
+\subsection{Scan Chain}
+
+\begin{itemize}
+  \item Muxed-scan flip-flops (\texttt{dft\_scan\_style muxed\_scan});
+    Genus maps every DFT-compliant flip-flop to a scan flip-flop and
+    connects one chain \texttt{sc01} (\texttt{scripts/01b\_rv64\_syn.tcl}).
+  \item Length: 3838 flip-flops (\texttt{cc\_chip\_top\_scan\_chains.rpt}).
+  \item Scan in: TAP output \texttt{sc01\_tdi\_o} (= TDI in
+    \texttt{SCANTEST}); scan out: TAP input \texttt{sc01\_tdo\_i}
+    ($\rightarrow$ TDO). In the RTL both are connected directly (chain of
+    length~0); the connection is kept so that synthesis does not remove the
+    TDO multiplexer input before the chain is inserted.
+  \item Scan enable: \texttt{sc01\_shift\_o} = Shift-DR with
+    IR\,=\,\texttt{SCANTEST} (\texttt{define\_shift\_enable}).
+  \item Not scanned (\texttt{dft\_dont\_scan}): the TAP, the boundary-scan
+    register and the I-Mem load register (JTAG logic on TCK that controls
+    the test), the CGU dividers (\texttt{clk\_i}) and the reset
+    synchronizers.
+\end{itemize}
+
+\subsection{Clock and Reset in SCANTEST}
+
+While the IR holds \texttt{SCANTEST} (\texttt{sc01\_mode\_o}\,=\,1)
+\begin{itemize}
+  \item the core clock \texttt{clk\_div\_s} is TCK, gated by
+    \texttt{sc01\_clock\_o}: one pulse in Capture-DR and one per bit in
+    Shift-DR, none in the other TAP states
+    (Section~\ref{subsubsec:scanClock});
+  \item the core reset \texttt{rst\_core\_s} is held inactive, so that the
+    flip-flops keep the shifted values (Section~\ref{subsec:resetConcept});
+  \item \texttt{clk\_i} is held at 0 and \texttt{rst\_i} at 1 by the tester:
+    the CGU dividers and the synchronizers stay in a known state.
+\end{itemize}
+Shift and capture are fully controlled by the TAP and independent of the CGU
+divider. The test is a static (stuck-at) test at TCK speed; transition
+faults are not tested at the functional clock.
+
+\subsection{Test Protocol at the Pins}
+
+{\small
+\begin{verbatim}
+TRST#, TMS=1 x5       -> Test-Logic-Reset
+load IR SCANTEST      -> core clock = TCK
+Select-DR, Capture-DR
+-- per pattern --
+TCK in Capture-DR     -> core clock captures response n-1;
+                         TMS=0: TAP moves to Shift-DR
+Shift-DR x 3837       -> unload response n-1, load pattern n
+TMS=1, TCK (last bit) -> Exit1-DR
+Update-DR, Select-DR, Capture-DR: no core clock
+\end{verbatim}
+}
+The patterns must not pass through Test-Logic-Reset: it resets the IR and
+ends \texttt{SCANTEST}.
+
+\subsection{Synthesis Setup}
+
+The test signals are TAP outputs, not pins. For the DFT rule check Genus
+holds them at their values during a scan operation:
+\begin{itemize}
+  \item \texttt{define\_test\_clock tck\_i} (100\,ns),
+  \item \texttt{define\_test\_mode}: \texttt{sc01\_mode\_o}\,=\,1,
+    \texttt{sc01\_clock\_o}\,=\,1, \texttt{rst\_i}\,=\,0,
+    \texttt{trst\_i}\,=\,1,
+  \item \texttt{define\_shift\_enable sc01\_shift\_o},
+  \item \texttt{define\_scan\_chain sc01} with the hookup pins
+    \texttt{sc01\_tdi\_o}/\texttt{sc01\_tdo\_i} and a shared output (TDO).
+\end{itemize}
+Outputs: scan chain report, final DFT rule check and the scan DEF for the
+chain reordering in Innovus. STA covers scan with the constraint mode
+\texttt{scan} (\texttt{as\_top\_mem\_scan.sdc}): hold in shift must be met;
+a setup violation in capture only lowers the usable TCK.
+
+\subsection{ATPG}
+
+The patterns are generated with Cadence Modus
+(\texttt{scripts/atpg/atpg.sh}, documentation \texttt{09\_DokuATPG}).
+\begin{itemize}
+  \item Test mode \texttt{FULLSCAN\_TAP}: IEEE~1149.1 scan, instruction
+    10000001, test generation state Capture-DR, the five TAP pins as the
+    only scan pins (\texttt{atpg.assign}); \texttt{clk\_i} held at 0,
+    \texttt{rst\_i} at 1.
+  \item Capture sequence \texttt{tap\_capture.seq}: exactly one TCK pulse in
+    Capture-DR. Sequences with more pulses would leave Capture-DR and fail
+    on the tester.
+\end{itemize}
+
+\begin{table}[H]
+\caption{ATPG Result (Modus 26.10, final layout)}
+\label{tab:asAtpgResult}
+\centering
+{\small
+\begin{tabularx}{\textwidth}{|l |X|}
+  \hline
+  Item & Value \\
+  \hline
+  \hline
+  Faults (stuck-at) & 158\,265 (chip), 151\,272 in the test mode \\
+  \hline
+  Patterns & 887 (layout with guard ring; 822 before) \\
+  \hline
+  Coverage (ATCov) & 90.1\,\% in the test mode, 86.1\,\% of the chip (run with 822 patterns) \\
+  \hline
+  Test time & about 3850 TCK cycles per pattern, about 0.34\,s at
+              10\,MHz for 887 patterns \\
+  \hline
+  Verification & vectors (822 patterns) simulated on the netlist (zero delay and SDF max/min):
+                 0 miscompares \\
+  \hline
+\end{tabularx}
+}
+\end{table}
+
+The coverage is below the usual 95\,\% for stuck-at. The largest loss is
+in the CPU (instruction and load data come from the SRAMs, which are black
+boxes for Modus, so their outputs are X) and in the logic that only feeds
+SRAM inputs. An ATPG memory model of the SRAMs would let the patterns write
+and read through them.
+
+\subsection{Verification}
+
+\begin{itemize}
+  \item \texttt{instr99scantest} (RTL, xsim): with \texttt{SCANTEST} the core
+    clock has exactly $n+1$ rising edges for a scan with $n$ shift cycles and
+    none in Run-Test/Idle; a pseudo-random pattern at TDI appears at TDO
+    delayed by the chain length (RTL: 0).
+  \item Gate-level test \texttt{scan} (\texttt{scripts/gatesim}): the same
+    check on the netlist with the chain length from Genus (3838).
+  \item ATPG vectors on the netlist (above).
+\end{itemize}
+
+%=============================================================
+\section{Boundary Scan}
+\label{sec:dftbscan}
+%=============================================================
+
+\subsection{Principle}
+
+A boundary-scan cell sits between each pin and the core. In normal
+operation the cells are transparent. Through the TAP they can capture the
+pin and core values, shift them out and drive preloaded values onto the
+pins (EXTEST) or into the core (INTEST). On a board this tests the solder
+joints and the wiring between chips without a functional program; the test
+tool gets the structure of the chip from the BSDL file
+(Section~\ref{sec:dftbsdl}).
+
+\subsection{Register}
+
+The boundary-scan register \texttt{cc\_bscan} has 29 cells, one per
+signal pin except the JTAG pins, three per GPIO
+(Table~\ref{tab:asBscanCellsA} in Section~\ref{subsec:bscanA}). TDI enters
+cell~28, cell~0 is next to TDO.
+
+Each cell is a \texttt{dr\_cell} (BSDL type BC\_1):
+\begin{itemize}
+  \item capture/shift flip-flop: loads the parallel input in Capture-DR,
+    shifts in Shift-DR;
+  \item update flip-flop: takes the shifted value in Update-DR;
+  \item output multiplexer: parallel input while \texttt{mode}\,=\,0
+    (transparent), update value while \texttt{mode}\,=\,1.
+\end{itemize}
+The parallel input (capture value) is the core value for output and control
+cells and the pin value for input cells. \texttt{mode} is EXTEST\,or\,INTEST
+for output and control cells, INTEST for input cells.
+\texttt{clk\_i} and \texttt{rst\_i} have observe-only cells (BC\_4): they
+capture the pin but never drive the core, so that the clock tree and the
+reset network contain no multiplexer.
+
+\subsection{Instructions}
+
+\begin{table}[H]
+\caption{Boundary-Scan Instructions}
+\label{tab:asBscanInstr}
+\centering
+{\small
+\begin{tabularx}{\textwidth}{|l |l |X |X |X|}
+  \hline
+  Instruction & IR & Pins & Core inputs & Capture \\
+  \hline
+  \hline
+  SAMPLE/PRELOAD & 0x02 & functional & functional & pin (inputs) and core
+                   (outputs) values \\
+  \hline
+  EXTEST         & 0x00 & update values of the output/control cells &
+                   functional & pin values \\
+  \hline
+  INTEST         & 0x01 & update values (held) & update values of the input
+                   cells; \texttt{clk\_i}, \texttt{rst\_i} from the pins &
+                   core output values \\
+  \hline
+  BYPASS         & 0xFF & functional & functional & -- (1-bit register) \\
+  \hline
+\end{tabularx}
+}
+\end{table}
+
+\paragraph{SAMPLE/PRELOAD.}
+The chip works normally. Capture-DR takes a snapshot of all pins and core
+outputs (SAMPLE), the shifted-in values are put into the update flip-flops
+(PRELOAD). PRELOAD is required before EXTEST and INTEST: the pins take the
+update values already at Update-IR of these instructions, and without
+preload they would drive the reset value 0.
+
+\paragraph{EXTEST.}
+The output cells drive \texttt{cs\_o}, \texttt{uart0\_tx\_o} and the GPIO
+outputs, the control cells the GPIO output enables (1\,=\,output). Each DR
+scan captures the pin levels (including the GPIOs driven by other chips)
+and applies the next pattern at Update-DR. The core is not involved.
+Typical interconnect test: SAMPLE/PRELOAD with a safe pattern, EXTEST, then
+one DR scan per test pattern; the tool compares the captured inputs of all
+chips with the expected values.
+
+\paragraph{INTEST.}
+In addition the input cells drive the core inputs (\texttt{uart0\_rx},
+GPIO inputs); the pins keep the preloaded values. The core is clocked
+through \texttt{clk\_i} at the pin. INTEST tests the core with the pins
+isolated from the board.
+
+\paragraph{BYPASS and IDCODE.}
+BYPASS shortens the path through the chip to one bit, IDCODE reads the
+device identification. Both leave the pins functional
+Test-Logic-Reset selects IDCODE; every opcode that is not decoded acts as
+BYPASS.
+
+\paragraph{Not implemented.}
+RUNBIST, USERCODE, CLAMP and HIGHZ are optional in IEEE~1149.1 and not
+implemented.
+
+\subsection{Timing and Synthesis}
+
+In functional mode the SDC holds \texttt{bs\_mode\_o} and
+\texttt{bs\_intest\_o} at 0 (\texttt{set\_case\_analysis}), so STA times
+only the transparent path through the cells. The register runs on TCK and is
+not part of the scan chain (\texttt{dft\_dont\_scan}).
+
+\subsection{Verification}
+
+\texttt{instr99bscan} (RTL, xsim, and gate-level test in
+\texttt{scripts/gatesim}): the program sets GPIO~3\ldots0 as outputs (0101)
+and GPIO~7\ldots4 as inputs, the testbench drives GPIO~7\ldots4 and
+\texttt{uart0\_rx}. Checked:
+\begin{enumerate}
+  \item SAMPLE/PRELOAD: captured cells equal the pin/core values, the pins
+    stay functional, a pattern is preloaded;
+  \item EXTEST: the pins take the preloaded values at Update-IR, capture
+    sees the pin levels, a second pattern reaches the pins at Update-DR;
+  \item INTEST: the input cells drive the core, the pins keep their values;
+  \item BYPASS: pins and core inputs are functional again.
+\end{enumerate}
+Before step~1 the test checks the TAP as a board-test tool would (LSB
+first): IDCODE after Test-Logic-Reset, IR capture value 0xF1 (01 first at
+TDO), one-bit BYPASS for 0xFF and for the unimplemented opcode 0x05.
+
+%=============================================================
+\section{BSDL}
+\label{sec:dftbsdl}
+%=============================================================
+
+The Boundary Scan Description Language (BSDL, part of IEEE~1149.1) describes
+the test logic of a chip for board-test and programming tools. The file is
+\texttt{bsdl/cc\_chip\_top.bsd} (entity \texttt{cc\_chip\_top}, standard
+\texttt{STD\_1149\_1\_2001}). Its cell numbers are the indices of
+\texttt{cc\_bscan.sv}; RTL and BSDL must be changed together.
+
+\begin{table}[H]
+\caption{Content of \texttt{cc\_chip\_top.bsd}}
+\label{tab:asBsdl}
+\centering
+{\small
+\begin{tabularx}{\textwidth}{|l |X|}
+  \hline
+  Attribute & Content \\
+  \hline
+  \hline
+  \texttt{port} & 11 signal ports (\texttt{gpio\_io} as
+                  \texttt{bit\_vector(0 to 7)}), supplies as \texttt{linkage}
+                  (VDD 2, VDDO 2, GND 4) \\
+  \hline
+  \texttt{PIN\_MAP} (DIE26) & die pad numbers 1\ldots26
+                  (Table~\ref{tab:asPinPlanA}); with chip-on-board
+                  assembly they are the final pin numbers \\
+  \hline
+  \texttt{TAP\_SCAN\_*} & TDI, TMS, TDO, TRST\# (active low), TCK with
+                  maximum frequency 10\,MHz \\
+  \hline
+  \texttt{INSTRUCTION\_LENGTH} & 8 \\
+  \hline
+  \texttt{INSTRUCTION\_OPCODE} & EXTEST 00000000, INTEST 00000001,
+                  SAMPLE/PRELOAD 00000010, IDCODE 00000100, BYPASS
+                  11111111 (and 00000011, 00000101\ldots00000111),
+                  IMEM 10000000, SCANTEST 10000001 \\
+  \hline
+  \texttt{INSTRUCTION\_CAPTURE} & 11110001 \\
+  \hline
+  \texttt{INSTRUCTION\_PRIVATE} & IMEM, SCANTEST (not for board-test tools) \\
+  \hline
+  \texttt{IDCODE\_REGISTER} & 0x1A064001: version 1, part 0xA064,
+                  manufacturer 0 (Table~\ref{tab:asJtagIdcode}) \\
+  \hline
+  \texttt{REGISTER\_ACCESS} & BOUNDARY: EXTEST, INTEST, SAMPLE, PRELOAD;
+                  DEVICE\_ID: IDCODE; BYPASS: BYPASS \\
+  \hline
+  \texttt{BOUNDARY\_LENGTH} & 29 \\
+  \hline
+  \texttt{BOUNDARY\_REGISTER} & one entry per cell: type (BC\_1, BC\_4),
+                  port, function (input, output2, output3, control,
+                  observe\_only, clock), safe value; for the GPIO outputs the
+                  control cell, disable value 0 and disabled state Z \\
+  \hline
+  \texttt{DESIGN\_WARNING} & \texttt{clk\_i}/\texttt{rst\_i} observe-only
+                  (driven at the pins in INTEST); \texttt{cs\_o} and
+                  \texttt{uart0\_tx\_o} are two-state outputs \\
+  \hline
+\end{tabularx}
+}
+\end{table}
+
+\paragraph{Open points.}
+The IR, IDCODE and boundary-scan registers have the IEEE~1149.1 bit order
+of the BSDL (LSB next to TDO), checked by \texttt{instr99bscan}. Open is a
+run through a BSDL syntax and semantics checker (DFT-02).

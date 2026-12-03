@@ -1,5 +1,5 @@
 \begin{table}[H]
-\caption{Spec Changes as compared to the previous \aschip \; Spec Revision (part 1 of 3: up to 2026-11-21)}
+\caption{Spec Changes as compared to the previous \aschip \; Spec Revision (part 1 of 4: up to 2026-11-21)}
 \label{tab:docover_history01}
 \centering
 {\small
@@ -42,7 +42,7 @@
 \end{table}
 
 \begin{table}[H]
-\caption{Spec Changes as compared to the previous \aschip \; Spec Revision (part 2 of 3: 2026-11-26 to 2026-11-27)}
+\caption{Spec Changes as compared to the previous \aschip \; Spec Revision (part 2 of 4: 2026-11-26 to 2026-11-27)}
 \label{tab:docover_history01b}
 \centering
 {\small
@@ -71,7 +71,7 @@
 \end{table}
 
 \begin{table}[H]
-\caption{Spec Changes as compared to the previous \aschip \; Spec Revision (part 3 of 3: 2026-11-27 to 2026-12-01)}
+\caption{Spec Changes as compared to the previous \aschip \; Spec Revision (part 3 of 4: 2026-11-27 to 2026-11-30)}
 \label{tab:docover_history01c}
 \centering
 {\small
@@ -90,11 +90,28 @@
   \hline
   & 2026-11-30 & No package, chip-on-board on a carrier board: pin plan with bond pad coordinates, power concept (supply nets, current budget, DC drop, power-up, board rules) (CC) \\
   \hline
+\end{tabularx}}
+\end{table}
+
+\begin{table}[H]
+\caption{Spec Changes as compared to the previous \aschip \; Spec Revision (part 4 of 4: 2026-12-01 to 2026-12-03)}
+\label{tab:docover_history01d}
+\centering
+{\small
+\begin{tabularx}{\textwidth}{|>{\raggedright\arraybackslash\hsize=0.55\hsize}X |>{\raggedright\arraybackslash\hsize=0.55\hsize}X |>{\raggedright\arraybackslash\hsize=1.9\hsize}X |}
+  \hline
+  Paragraph (in previous version) & Paragraph (in current version) / date & Subjects (major changes since last revision) \\
+  \hline
+  \hline
   & 2026-12-01 & RST-01: reset synchronizers \texttt{cc\_rst\_sync} for \texttt{rst\_i} (one per clock domain, CGU port \texttt{rst\_wb\_i}); before, a reset release near a \texttt{clk\_core} edge violated recovery on about 400 flip-flops (post-route GLS, max delays), System Control Concept (CC) \\
   \hline
   & 2026-12-01 & Power concept: on-chip static power and IR drop of the final layout with Voltus (2.6\,mW, 1.3\,mV worst static drop on \texttt{VDD}) (CC) \\
   \hline
   & 2026-12-03 & ALU chapter updated to the RTL: ALUa (\texttt{as\_alu}) and ALUb (\texttt{as\_alu\_branch}), no flag outputs (zero, negative, carry, overflow), \texttt{alu\_op\_t}/\texttt{br\_op\_t} tables; overlong tables split or widened (CC) \\
+  \hline
+  & 2026-12-03 & UART chapter completed from the RTL incl.\ FIFOs; RTL fixes UART-OI-01\ldots03; SRLW sign extension fixed (CC) \\
+  \hline
+  & 2026-12-03 & New section JTAG / TAP controller (Peripherals); Test and Debug: DFT overview, scan test with ATPG, boundary scan instructions, BSDL; TAP deviations from IEEE~1149.1 JTAG-OI-01\ldots06 found and fixed in the RTL (bit order, IDCODE after reset, BYPASS, update edge); IDCODE 0x1A064001 (CC) \\
   \hline
 \end{tabularx}}
 \end{table}

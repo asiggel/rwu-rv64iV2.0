@@ -1,0 +1,592 @@
+% JTAG / TAP controller (ip_jtag: jtag, tap_fsm, ir_decode, ...) -- Variant A
+\label{sec:jtagfunc01}
+
+%=============================================================
+\subsection{System Integration of JTAG0}
+\label{subsec:jtagsysint}
+%=============================================================
+
+\begin{table}[H]
+\caption{Author of the JTAG Section}
+\label{tab:jtagauthor01}
+\centering
+\begin{tabularx}{\textwidth}{|X |X|}
+  \hline
+  Author & Section \\
+  \hline
+  \hline
+  Andreas Siggelkow (AS), Claude Code (CC) & \ref{sec:jtagfunc01} \\
+  \hline
+\end{tabularx}
+\end{table}
+
+JTAG0 is the IEEE~1149.1 test access port (TAP) of the chip. It is not a
+bus peripheral: the CPU cannot read or write it, it has no memory-mapped
+registers and no interrupt. It is operated from outside through the five
+JTAG pins and gives access to the test and load functions of the chip:
+\begin{itemize}
+  \item boundary scan (Section~\ref{sec:dftbscan}),
+  \item the internal scan chain for the production test
+    (Section~\ref{sec:dftscan}),
+  \item loading the instruction memory (Section~\ref{sec:imemfunc01}),
+  \item the device identification (IDCODE).
+\end{itemize}
+
+The RTL is in \texttt{ip\_jtag/src} (module \texttt{jtag}, instance
+\texttt{as\_jtag} in \texttt{as\_top\_mem}). The boundary-scan register
+\texttt{cc\_bscan} (\texttt{src/cc\_bscan.sv}, instance \texttt{bscan}) and the
+I-Mem load register (\texttt{dr\_reg}, instance \texttt{imem\_load}) are
+data registers of the TAP, but are instantiated in \texttt{as\_top\_mem}
+next to the logic they serve. All JTAG logic runs on \texttt{tck\_i}.
+
+\begin{table}[H]
+\caption{JTAG0 -- Pins}
+\label{tab:asJtagPins}
+\centering
+\begin{tabularx}{\textwidth}{|l |l |l |X|}
+  \hline
+  Pin & Dir. & Pad & Function \\
+  \hline
+  \hline
+  \texttt{tck\_i}  & in  & Schmitt input & Test clock, $\leq$\,10\,MHz
+                                          (Section~\ref{subsubsec:scanClock}) \\
+  \hline
+  \texttt{tms\_i}  & in  & CMOS input    & Test mode select, sampled on the
+                                          rising TCK edge \\
+  \hline
+  \texttt{tdi\_i}  & in  & CMOS input    & Test data in, sampled on the rising
+                                          TCK edge \\
+  \hline
+  \texttt{tdo\_o}  & out & tri-state output & Test data out, changes on the
+                                          falling TCK edge; driven only in
+                                          Shift-IR and Shift-DR
+                                          (\texttt{tdo\_oe\_o}), high
+                                          impedance otherwise \\
+  \hline
+  \texttt{trst\_i} & in  & Schmitt input & TAP reset TRST\#, active low,
+                                          asynchronous \\
+  \hline
+\end{tabularx}
+\end{table}
+
+The JTAG pins have no boundary-scan cells (IEEE~1149.1). The tri-state
+driver of TDO is in the pad (\texttt{cc\_chip\_top}); the core only
+provides \texttt{tdo\_o} and the enable \texttt{tdo\_oe\_o}
+(Section~\ref{subsec:padRingA}).
+
+%=============================================================
+\subsection{History of JTAG}
+%=============================================================
+
+\begin{table}[H]
+\caption{History of JTAG Section}
+\label{tab:jtaghistory01}
+\centering
+\begin{tabularx}{\textwidth}{|l |l |X|}
+  \hline
+  Version & Date & Change \\
+  \hline
+  \hline
+  C0.1 & 2026-12-03 & First version of the section, written from the RTL
+                      (\texttt{ip\_jtag}, \texttt{cc\_bscan},
+                      \texttt{as\_top\_mem}); deviations from IEEE~1149.1
+                      JTAG-OI-01\ldots06 found by simulation and fixed in
+                      the RTL the same day; IDCODE 0x1A064001 (CC) \\
+  \hline
+\end{tabularx}
+\end{table}
+
+%=============================================================
+\subsection{Requirements}
+\label{subsec:jtagreq}
+%=============================================================
+
+\begin{table}[H]
+\caption{JTAG0 Requirements}
+\label{tab:asJtagReq}
+\centering
+{\small
+\begin{tabularx}{\textwidth}{|l |>{\hsize=1.3\hsize}X |>{\hsize=0.7\hsize}X|}
+  \hline
+  ID & Requirement & Status \\
+  \hline
+  \hline
+  JTAG-001 & The chip \textit{shall} have an IEEE~1149.1 TAP with the pins
+             TCK, TMS, TDI, TDO and TRST\#. & met \\
+  \hline
+  JTAG-002 & The TAP controller \textit{shall} implement the 16-state FSM of
+             IEEE~1149.1; TMS\,=\,1 for five TCK cycles \textit{shall} reach
+             Test-Logic-Reset from any state. & met \\
+  \hline
+  JTAG-003 & TDO \textit{shall} change on the falling TCK edge and
+             \textit{shall} be high impedance outside Shift-IR/Shift-DR. & met \\
+  \hline
+  JTAG-004 & The IR and every data register \textit{shall} shift with the
+             least significant bit next to TDO, so that the BSDL opcodes and
+             registers are valid for standard tools. &
+             met (fixed 2026-12-03, JTAG-OI-01) \\
+  \hline
+  JTAG-005 & The IR \textit{shall} capture a value with bits [1:0]\,=\,01. &
+             met (fixed 2026-12-03, JTAG-OI-01) \\
+  \hline
+  JTAG-006 & Test-Logic-Reset \textit{shall} select IDCODE. &
+             met (fixed 2026-12-03, JTAG-OI-02) \\
+  \hline
+  JTAG-007 & The mandatory instructions BYPASS, SAMPLE/PRELOAD and EXTEST
+             \textit{shall} be implemented; every opcode that is not decoded
+             \textit{shall} act as BYPASS. &
+             met (fixed 2026-12-03, JTAG-OI-03) \\
+  \hline
+  JTAG-008 & INTEST and IDCODE \textit{shall} be implemented. & met \\
+  \hline
+  JTAG-009 & The internal scan chain \textit{shall} be reachable through
+             the TAP only (no dedicated scan pins), instruction
+             \texttt{SCANTEST}. & met \\
+  \hline
+  JTAG-010 & The I-Mem \textit{shall} be loadable through the TAP,
+             instruction \texttt{I\_MEM}. & met \\
+  \hline
+  JTAG-011 & The chip \textit{shall} be described by a BSDL file. &
+             met (\texttt{bsdl/cc\_chip\_top.bsd}), see
+             Section~\ref{sec:dftbsdl} \\
+  \hline
+\end{tabularx}
+}
+\end{table}
+
+%=============================================================
+\subsection{Functional Overview}
+\label{subsec:jtagfunc}
+%=============================================================
+
+The TAP controller follows the TMS sequence of the tester. An IR scan
+loads an 8-bit instruction; the instruction selects one data register
+between TDI and TDO and sets static control outputs (e.g.\ EXTEST,
+SCANTEST). A DR scan captures data into the selected register, shifts it
+out at TDO while new data are shifted in at TDI, and updates the parallel
+outputs of the register. Table~\ref{tab:asJtagInstr} lists the
+instructions, Table~\ref{tab:asJtagDR} the data registers.
+
+%=============================================================
+\subsection{Structural Overview}
+\label{subsec:jtagstruct}
+%=============================================================
+
+{\scriptsize
+\begin{verbatim}
+          +------------------------- jtag -------------------------+
+tms_i --->| tap_fsm --> ir_*, dr_*, rst, tdo_ena (falling TCK)     |
+trst_i -->|                                                        |
+tdi_i --->| IR (8 x ir_cell) --> ir_decode --> sel_tdo, modes      |
+          | tdi --> BYPASS, IDCODE, bs_tdi, im_tdi, sc01_tdi       |
+          | BYPASS, IDCODE, bs/im/sc01_tdo --> DR mux              |
+          | DR mux / IR --> mux --> FF (falling TCK) ----------------> tdo_o
+          +--------------------------------------------------------+
+\end{verbatim}
+}
+
+\begin{table}[H]
+\caption{JTAG0 -- Submodules}
+\label{tab:asJtagSub}
+\centering
+{\small
+\begin{tabularx}{\textwidth}{|l |>{\raggedright\arraybackslash}p{3.2cm} |X|}
+  \hline
+  Module & Instance & Function \\
+  \hline
+  \hline
+  \texttt{tap\_fsm}   & \texttt{tapc}      & TAP controller (16 states), control
+                                             outputs registered on the falling
+                                             TCK edge \\
+  \hline
+  \texttt{ir\_cell}   & \texttt{ircell[7:0]} & instruction register: capture/shift
+                                             flip-flop + update flip-flop per bit,
+                                             reset value per bit (parameter
+                                             \texttt{IR\_RST\_VAL}) \\
+  \hline
+  \texttt{ir\_decode} & \texttt{irdecode}  & instruction decoder: DR select
+                                             \texttt{sel\_tdo}, gated
+                                             shift/clock/update per DR, static
+                                             mode outputs \\
+  \hline
+  \texttt{dr\_reg} (32) & \texttt{idcode}  & IDCODE register, 32 \texttt{dr\_cell} \\
+  \hline
+  \texttt{by\_cell}   & \texttt{bypass}    & BYPASS register, 1 bit, captures 0 \\
+  \hline
+  \texttt{cc\_bscan}  & \texttt{bscan} (in \texttt{as\_top\_mem}) &
+                                             boundary-scan register, 29 cells \\
+  \hline
+  \texttt{dr\_reg} (48) & \texttt{imem\_load} (in \texttt{as\_top\_mem}) &
+                                             I-Mem load register \\
+  \hline
+\end{tabularx}
+}
+\end{table}
+
+\begin{table}[H]
+\caption{JTAG0 -- Ports of \texttt{jtag} to the Chip}
+\label{tab:asJtagIO}
+\centering
+{\small
+\begin{tabularx}{\textwidth}{|>{\raggedright\arraybackslash}p{4.6cm} |l |X|}
+  \hline
+  Port & Dir. & Function \\
+  \hline
+  \hline
+  \texttt{tap\_rst\_o} & out & JTAG reset = Test-Logic-Reset or TRST\#;
+                               resets \texttt{bscan} and \texttt{imem\_load} \\
+  \hline
+  \texttt{bs\_tdi\_o}, \texttt{bs\_tdo\_i} & out/in & serial path of the
+                               boundary-scan register \\
+  \hline
+  \texttt{bs\_shift\_o}, \texttt{bs\_clock\_o}, \texttt{bs\_upd\_o} & out &
+                               shift, capture/shift enable, update \\
+  \hline
+  \texttt{bs\_mode\_o}   & out & 1 while the IR holds EXTEST \\
+  \hline
+  \texttt{bs\_intest\_o} & out & 1 while the IR holds INTEST \\
+  \hline
+  \texttt{im\_tdi\_o}, \texttt{im\_tdo\_i}, \texttt{im\_shift\_o},
+  \texttt{im\_clock\_o}, \texttt{im\_upd\_o} & out/in & I-Mem load register \\
+  \hline
+  \texttt{im\_mode\_o}   & out & 1 while the IR holds \texttt{I\_MEM}: I-Mem
+                               macro on TCK, write port from the load register \\
+  \hline
+  \texttt{sc01\_tdi\_o}, \texttt{sc01\_tdo\_i} & out/in & scan-in/scan-out
+                               of the internal scan chain \\
+  \hline
+  \texttt{sc01\_shift\_o} & out & scan enable (Shift-DR, IR = SCANTEST) \\
+  \hline
+  \texttt{sc01\_clock\_o} & out & enable of the gated scan clock
+                               (Capture-DR, Shift-DR, IR = SCANTEST) \\
+  \hline
+  \texttt{sc01\_mode\_o}  & out & 1 while the IR holds SCANTEST: core clock
+                               = gated TCK, core reset masked \\
+  \hline
+  \texttt{tdo\_o}, \texttt{tdo\_oe\_o} & out & TDO and its output enable \\
+  \hline
+  \texttt{dr\_cap\_o}    & out & Capture-DR (combinational; not connected) \\
+  \hline
+\end{tabularx}
+}
+\end{table}
+
+%=============================================================
+\subsection{Service Requests of JTAG0}
+%=============================================================
+
+None. JTAG0 has no interrupt and no bus interface.
+
+%=============================================================
+\subsection{The JTAG0 Kernel}
+\label{subsec:jtagkernel}
+%=============================================================
+
+\subsubsection{TAP Controller}
+\label{subsubsec:jtagtap}
+
+\texttt{tap\_fsm} is the state machine of IEEE~1149.1
+(Table~\ref{tab:asJtagFsm}). The state changes on the rising TCK edge.
+TRST\# (\texttt{trst\_i}\,=\,0) resets it asynchronously to
+Test-Logic-Reset; from every state, five TCK cycles with TMS\,=\,1 lead there
+as well.
+
+\begin{table}[H]
+\caption{JTAG0 -- TAP Controller States}
+\label{tab:asJtagFsm}
+\centering
+{\small
+\begin{tabularx}{\textwidth}{|l |l |l |X|}
+  \hline
+  State & TMS\,=\,0 & TMS\,=\,1 & Action \\
+  \hline
+  \hline
+  Test-Logic-Reset & Run-Test/Idle & Test-Logic-Reset & IR, IDCODE, BYPASS,
+                     \texttt{bscan}, \texttt{imem\_load} reset \\
+  \hline
+  Run-Test/Idle    & Run-Test/Idle & Select-DR-Scan & -- \\
+  \hline
+  Select-DR-Scan   & Capture-DR    & Select-IR-Scan & -- \\
+  \hline
+  Capture-DR       & Shift-DR      & Exit1-DR       & selected DR loads its
+                     parallel input \\
+  \hline
+  Shift-DR         & Shift-DR      & Exit1-DR       & DR shifts TDI $\rightarrow$
+                     TDO \\
+  \hline
+  Exit1-DR         & Pause-DR      & Update-DR      & -- \\
+  \hline
+  Pause-DR         & Pause-DR      & Exit2-DR       & -- \\
+  \hline
+  Exit2-DR         & Shift-DR      & Update-DR      & -- \\
+  \hline
+  Update-DR        & Run-Test/Idle & Select-DR-Scan & DR update flip-flops
+                     take the shifted value \\
+  \hline
+  Select-IR-Scan   & Capture-IR    & Test-Logic-Reset & -- \\
+  \hline
+  Capture-IR       & Shift-IR      & Exit1-IR       & IR loads 0xF1 \\
+  \hline
+  Shift-IR         & Shift-IR      & Exit1-IR       & IR shifts TDI $\rightarrow$
+                     TDO \\
+  \hline
+  Exit1-IR         & Pause-IR      & Update-IR      & -- \\
+  \hline
+  Pause-IR         & Pause-IR      & Exit2-IR       & -- \\
+  \hline
+  Exit2-IR         & Shift-IR      & Update-IR      & -- \\
+  \hline
+  Update-IR        & Run-Test/Idle & Select-DR-Scan & new instruction becomes
+                     active \\
+  \hline
+\end{tabularx}
+}
+\end{table}
+
+\paragraph{Control signals.}
+All control outputs of \texttt{tap\_fsm} (\texttt{ir\_shift},
+\texttt{ir\_clock}, \texttt{ir\_upd}, \texttt{dr\_shift},
+\texttt{dr\_clock}, \texttt{dr\_upd}, \texttt{jtag\_rst},
+\texttt{irdr\_select}, \texttt{tdo\_ena}) are decoded from the state and
+registered on the \emph{falling} TCK edge. They are therefore stable around
+the rising edge at which the registers act and free of decoding glitches.
+The JTAG reset was decoded combinationally before; in the gate-level
+simulation it glitched (0.63\,ns) on the transition Run-Test/Idle
+$\rightarrow$ Select-DR-Scan and reset the IR.
+\begin{itemize}
+  \item \texttt{*\_clock} is 1 in Capture and Shift: the capture/shift
+    flip-flops of the selected register are enabled at the rising edge that
+    leaves Capture (parallel load, \texttt{*\_shift}\,=\,0) and at every
+    rising edge that leaves Shift (serial load).
+  \item \texttt{*\_upd} is 1 in Update-IR/Update-DR. It is decoded
+    directly from the state, not registered: the update flip-flops are
+    clocked on the falling TCK edge and use it as a synchronous enable, so
+    the update happens on the falling edge \emph{in} Update, as
+    IEEE~1149.1 requires (JTAG-OI-06, fixed 2026-12-03; before, the update
+    came at the rising edge that leaves Update).
+  \item \texttt{tdo\_ena} is 1 in Shift-IR and Shift-DR.
+  \item \texttt{irdr\_select} selects the IR for TDO in the IR branch and in
+    Test-Logic-Reset/Run-Test/Idle, the DR multiplexer in the DR branch and in
+    Select-IR-Scan.
+\end{itemize}
+
+\subsubsection{Instruction Register}
+\label{subsubsec:jtagir}
+
+The IR has 8 bits (\texttt{ir\_width}). Each \texttt{ir\_cell} has a
+capture/shift flip-flop and an update flip-flop; the decoder sees only the
+update flip-flops, so the instruction changes only in Update-IR.
+\begin{itemize}
+  \item Capture value: 0xF1 (\texttt{ir\_data\_s}).
+  \item Reset value (Test-Logic-Reset, TRST\#): 0x04 = IDCODE
+    (\texttt{ir\_rst\_s}), set per bit with a parameterized asynchronous
+    reset/preset.
+  \item Shift path: TDI $\rightarrow$ cell~7 $\rightarrow$ \ldots
+    $\rightarrow$ cell~0 $\rightarrow$ TDO. Bit~0 is next to TDO, so the
+    LSB is shifted first and the capture value leaves TDO as 1, 0, \ldots
+  \item The update flip-flops change on the falling TCK edge in Update-IR;
+    the new instruction (and e.g.\ \texttt{bs\_mode\_o}) is valid from
+    there.
+\end{itemize}
+
+Up to 2026-12-03 the IR and the IDCODE register had the reverse order
+(MSB next to TDO), the IR reset value was 0x96 (not decoded, no register
+clocked after Test-Logic-Reset), and only 0xFF clocked the BYPASS register.
+A board-test tool using the BSDL would have loaded the opcodes bit-reversed
+(INTEST as 0x80 = \texttt{I\_MEM}) and failed the IR capture and IDCODE
+checks. The project testbenches shifted MSB first and did not see it
+(Table~\ref{tab:asJtagOI}).
+
+\subsubsection{Instructions}
+\label{subsubsec:jtaginstr}
+
+\begin{table}[H]
+\caption{JTAG0 -- Instructions (IR value as decoded by \texttt{ir\_decode})}
+\label{tab:asJtagInstr}
+\centering
+{\small
+\begin{tabularx}{\textwidth}{|l |l |l |X|}
+  \hline
+  IR & Instruction & DR (\texttt{sel\_tdo}) & Function \\
+  \hline
+  \hline
+  0x00 & EXTEST         & BS (2)   & \texttt{bs\_mode\_o}\,=\,1: output and
+                                     control cells drive the pins \\
+  \hline
+  0x01 & INTEST         & BS (2)   & \texttt{bs\_intest\_o}\,=\,1: as EXTEST,
+                                     and the input cells drive the core \\
+  \hline
+  0x02 & SAMPLE/PRELOAD & BS (2)   & register transparent; capture, shift,
+                                     update (preload) \\
+  \hline
+  0x03 & RUNBIST        & BY (0)   & not implemented, acts as BYPASS \\
+  \hline
+  0x04 & IDCODE         & ID (1)   & reads the 32-bit IDCODE \\
+  \hline
+  0x05 & USERCODE       & BY (0)   & not implemented, acts as BYPASS \\
+  \hline
+  0x06 & CLAMP          & BY (0)   & not implemented, acts as BYPASS \\
+  \hline
+  0x07 & HIGHZ          & BY (0)   & not implemented, acts as BYPASS \\
+  \hline
+  0x80 & \texttt{I\_MEM}  & I-Mem (3) & \texttt{im\_mode\_o}\,=\,1: loads the
+                                     I-Mem (Section~\ref{sec:imemfunc01}) \\
+  \hline
+  0x81 & \texttt{SCANTEST} & scan (4) & \texttt{sc01\_mode\_o}\,=\,1: internal
+                                     scan chain between TDI and TDO
+                                     (Section~\ref{sec:dftscan}) \\
+  \hline
+  0xFF & BYPASS         & BY (0)   & 1-bit bypass \\
+  \hline
+  other & --            & BY (0)   & BYPASS register selected but not
+                                     clocked (JTAG-OI-03) \\
+  \hline
+\end{tabularx}
+}
+\end{table}
+
+Every opcode that is not decoded, and the unimplemented optional
+instructions RUNBIST, USERCODE, CLAMP and HIGHZ, select and clock the
+BYPASS register. Test-Logic-Reset loads IDCODE, so a board-test tool reads
+the identification without an IR scan.
+
+\subsubsection{Data Registers}
+\label{subsubsec:jtagdr}
+
+\begin{table}[H]
+\caption{JTAG0 -- Data Registers}
+\label{tab:asJtagDR}
+\centering
+{\small
+\begin{tabularx}{\textwidth}{|l |>{\raggedright\arraybackslash}p{1.8cm} |>{\raggedright\arraybackslash}p{2.6cm} |X|}
+  \hline
+  Register & Length & Instructions & Capture / update \\
+  \hline
+  \hline
+  BYPASS   & 1      & BYPASS        & captures 0 (\texttt{ser\_i \& shift});
+                                      no update stage \\
+  \hline
+  IDCODE   & 32     & IDCODE (also after reset) & captures 0x1A064001
+                                      (Table~\ref{tab:asJtagIdcode}); output
+                                      not used \\
+  \hline
+  Boundary scan & 29 & EXTEST, INTEST, SAMPLE/PRELOAD & captures pin and
+                                      core values, update drives pins/core
+                                      (Section~\ref{sec:dftbscan}) \\
+  \hline
+  I-Mem load & 48  & \texttt{I\_MEM} & [47:33] address, [32:1] instruction,
+                                      [0] write; captures 0; the update
+                                      writes one word
+                                      (Section~\ref{sec:imemfunc01}) \\
+  \hline
+  Scan chain & 3838 (netlist), 0 (RTL) & \texttt{SCANTEST} & core flip-flops;
+                                      capture = one core clock pulse
+                                      (Section~\ref{sec:dftscan}) \\
+  \hline
+\end{tabularx}
+}
+\end{table}
+
+\subsubsection{TDO Path and Reset}
+
+The DR multiplexer (\texttt{sel\_tdo}) selects the serial output of the
+data register, a second multiplexer (\texttt{irdr\_select}) chooses between
+it and the IR. The result is registered on the falling TCK edge
+(\texttt{tdo\_3rd\_s}) and leaves the core as \texttt{tdo\_o}. TDI is routed
+only to the selected external register (\texttt{bs\_tdi\_o},
+\texttt{im\_tdi\_o}, \texttt{sc01\_tdi\_o}); the others see 0.
+
+The JTAG reset \texttt{tap\_rst\_o} = Test-Logic-Reset OR TRST\# resets
+asynchronously the IR (to IDCODE), the IDCODE and BYPASS registers, the TDO
+flip-flop, the boundary-scan register and the I-Mem load register. It does
+not reset the core: the core reset is \texttt{rst\_i}
+(Section~\ref{subsec:resetConcept}).
+
+\subsubsection{Device Identification}
+\label{subsubsec:jtagidcode}
+
+The chip is a test chip without a JEDEC manufacturer code. The IDCODE
+follows the IEEE~1149.1 format with the manufacturer field set to 0, which
+JEDEC does not assign, so it cannot be mistaken for a registered
+manufacturer:
+
+\begin{table}[H]
+\caption{JTAG0 -- IDCODE 0x1A064001}
+\label{tab:asJtagIdcode}
+\centering
+\begin{tabularx}{\textwidth}{|l |l |l |X|}
+  \hline
+  Bits & Field & Value & Meaning \\
+  \hline
+  \hline
+  31:28 & Version      & 0x1    & first silicon \\
+  \hline
+  27:12 & Part number  & 0xA064 & Variant A (RV\_NoPipeline), RV64 \\
+  \hline
+  11:1  & Manufacturer & 0x000  & none (test chip, no JEDEC code) \\
+  \hline
+  0     & --           & 1      & mandatory \\
+  \hline
+\end{tabularx}
+\end{table}
+
+A later silicon revision increments the version, another chip variant gets
+another part number. If the chip goes beyond the test chip stage, the
+manufacturer field must be replaced by the JEDEC code of the institution.
+
+\subsubsection{Closed Items}
+\label{subsubsec:jtagoi}
+
+The following deviations from IEEE~1149.1 were found while writing this
+section and fixed in the RTL on 2026-12-03. The test \texttt{instr99bscan}
+checks them as a board-test tool would, shifting the LSB first: IDCODE after
+Test-Logic-Reset, IR capture value, BYPASS for 0xFF and for 0x05. The fixes
+change the netlist: synthesis, layout, STA, ATPG and the gate-level
+simulation have to be run again in the lab (DFT-01/02).
+
+\begin{table}[H]
+\caption{JTAG0 Closed Items (found and fixed 2026-12-03)}
+\label{tab:asJtagOI}
+\centering
+{\small
+\begin{tabularx}{\textwidth}{|l |X |l|}
+  \hline
+  ID & Deviation (before the fix) / fix & Req. \\
+  \hline
+  \hline
+  JTAG-OI-01 & IR and IDCODE shift MSB first (bit~7/bit~31 next to TDO).
+               Standard tools load the BSDL opcodes bit-reversed, read the
+               IR capture as 0x8F and the IDCODE as 0xF77DB57B. Fix: cell
+               order reversed in \texttt{jtag} (IR) and \texttt{dr\_reg}
+               (IDCODE, I-Mem load register); testbenches and gate-level test
+               shift the LSB first. &
+               JTAG-004/005 \\
+  \hline
+  JTAG-OI-02 & IR reset value 0x96 selected no clocked register. Fix:
+               reset value 0x04 (IDCODE). & JTAG-006 \\
+  \hline
+  JTAG-OI-03 & BYPASS worked only with 0xFF. Fix: 0x03, 0x05--0x07 and
+               undecoded opcodes clock the BYPASS register. & JTAG-007 \\
+  \hline
+  JTAG-OI-04 & IDCODE 0xDEADBEEF was a placeholder. Fix: 0x1A064001
+               (Table~\ref{tab:asJtagIdcode}). & -- \\
+  \hline
+  JTAG-OI-05 & The BSDL declared a maximum TCK of 25\,MHz; the timing is
+               closed for 10\,MHz (Section~\ref{subsubsec:scanClock}). Fix:
+               \texttt{TAP\_SCAN\_CLOCK} 10\,MHz. & -- \\
+  \hline
+  JTAG-OI-06 & Update at the rising TCK edge after Update-IR/Update-DR
+               instead of the falling edge in Update. Fix: update flip-flops
+               on the falling edge, enabled directly by the Update state. & -- \\
+  \hline
+\end{tabularx}
+}
+\end{table}
+
+%=============================================================
+\subsection{Registers}
+%=============================================================
+
+JTAG0 has no registers in the CPU address map. Its registers are the IR and
+the data registers of Table~\ref{tab:asJtagDR}, accessible only through the
+TAP.
