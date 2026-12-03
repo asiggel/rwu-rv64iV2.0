@@ -291,23 +291,23 @@ cd RWU_RV/RV_NoPipeline
 \end{lstlisting}
 \begin{lstlisting}[style=out]
 05_rv64_pv: xip_phantom.gds with pins of <imem>, <dmem>
-05_rv64_pv: cc_chip_top_lvs_src.v: 138 leaf-cell stub(s),
-            40236 instance(s) without devices removed
+05_rv64_pv: cc_chip_top_lvs_src.v: 136 leaf-cell stub(s),
+            38447 instance(s) without devices removed
 === [pv] DRC drc_1 (pegasus)
-    <drc_deck>: 421 DRC result(s)
-      <antenna rule>      188
+    <drc_deck>: 496 DRC result(s)
+      <antenna rule>      278
       ...
       <via array rule>     26  (DFM recommendation)
 === [pv] LVS + ERC (pegasus)
     LVS: MATCH
-    extraction: 37 malformed device(s) in lvs.rep -- ...
+    extraction: 30 malformed device(s) in lvs.rep -- ...
     ERC: 0 result(s) (erc.summary)
 FAIL  physical verification of cc_chip_top (all, pegasus)
 \end{lstlisting}
   \begin{itemize}
     \item About 1\,min for both; why FAIL is expected here: next section
-    \item Layout of 2026-12-01 (reset synchronizers, RST-01): counts move
-      a little with every new layout, the kind of results stays the same
+    \item Layout of 2026-12-03 (guard ring): counts move with every new
+      layout, the kind of results stays the same
   \end{itemize}
 \end{block}
 \end{frame}
@@ -556,8 +556,8 @@ FAIL  physical verification of cc_chip_top (all, pegasus)
     seal ring                    & cell of the PDK (\cmd{SEALRING\_CELL}) at
                                    \cmd{SEALRING\_ORIGIN}, \emph{outside}
                                    the die: the chip grows by the ring width;
-                                   PCell only $\rightarrow$ drawn by
-                                   \cmd{08a} (next page)\\[2pt]
+                                   from the PDK PCell via Virtuoso (next
+                                   page), fallback drawn by \cmd{08a}\\[2pt]
     logo                         & \cmd{LOGO\_TEXT} (default
                                    \cmd{RWU / RV64I / 2026}) as pixel font on
                                    the top metal\\
@@ -575,34 +575,126 @@ FAIL  physical verification of cc_chip_top (all, pegasus)
 \end{block}
 \end{frame}
 
-\renewcommand{\assubtitle}{Seal Ring Without GDS: 08a}
+\renewcommand{\assubtitle}{Seal Ring from the PDK PCell (Virtuoso)}
 \begin{frame}[fragile]
 \frametitle{\astitle}
 \begin{block}{\assubtitle}
-  \footnotesize
+  \scriptsize
   \begin{itemize}
-    \item X-FAB ships the seal ring as PCell (\emph{PeripheralRing}) in
-      the ChipPeriphery add-on; here only its PVS rule deck is installed,
-      no Virtuoso library $\rightarrow$ no GDS of the ring
-    \item \cmd{08a\_rv64\_sealring.tcl} draws it: with \cmd{SEALRING\_SPEC}
-      and without \cmd{SEALRING\_GDS}, \cmd{08} calls it and writes
-      \cmd{build\_tapeout/sealring.gds} (cell \cmd{<TAPEOUT\_TOP>\_SEAL},
-      origin = die origin)
-    \item \cmd{SEALRING\_SPEC} (local \cmd{\$XFAB\_PATHS}, NDA): one band
-      per layer, distance outward from the die edge:
+    \item X-FAB ships the seal ring only as PCell (\emph{PeripheralRing})
+      in the ChipPeriphery add-on for Virtuoso (IC61 add-on, installed
+      with the PDK; the add-on library is created at Virtuoso start)
+    \item \cmd{tapeout/sealring\_pcell.sh} (step 0/4 of \cmd{tapeout.sh}),
+      when \cmd{\$XFAB\_PATHS} sets \cmd{SEALRING\_PCELL}:
+  \end{itemize}
+\begin{lstlisting}[style=sh]
+xkit -t <tech> -m <module> --addon <addon> -n   # project, once
+virtuoso -nograph -replay sealring.il           # PCell instance
+strmout -library SEALWORK -topCell <top>_SEAL ... # GDS of the ring
+\end{lstlisting}
+  \begin{itemize}
+    \item Work area \cmd{build\_tapeout/virtuoso}; PCell parameters:
+      x/y dimension = die size (from \cmd{tapeout\_geom.txt}), outline
+      \emph{inside} (the die is the inside of the ring), origin lower left
+    \item Checks: \cmd{SEALRING-BBOX} in the Virtuoso log (no
+      \cmd{SEALRING-ERROR}), strmout with 0 errors; result
+      \cmd{build\_tapeout/sealring\_pcell.gds}, ring $-$w\ldots die$+$w
+    \item \cmd{08} takes it as \cmd{SEALRING\_GDS} (precedence over
+      \cmd{SEALRING\_GDS} and \cmd{SEALRING\_SPEC} of the paths file); GDS
+      units compared as numbers (strmout and Innovus round the last bit
+      of the 8-byte real differently)
+  \end{itemize}
+\end{block}
+\end{frame}
+
+\renewcommand{\assubtitle}{Fallback: Seal Ring Drawn by 08a}
+\begin{frame}[fragile]
+\frametitle{\astitle}
+\begin{block}{\assubtitle}
+  \scriptsize
+  \begin{itemize}
+    \item Without Virtuoso / add-on: \cmd{08a\_rv64\_sealring.tcl} draws
+      the ring from \cmd{SEALRING\_SPEC} (no \cmd{SEALRING\_PCELL}, no
+      \cmd{SEALRING\_GDS}) into \cmd{build\_tapeout/sealring.gds}:
   \end{itemize}
 \begin{lstlisting}[style=sh]
 set SEALRING_SPEC [list {<layer> <dt> box <w>} \
     {<layer> <dt> <d0> <d1>} {<layer> <dt> <d0> <d1> 2 <space>} ...]
 \end{lstlisting}
   \begin{itemize}
-    \item Values: read from the seal ring rules of the ChipPeriphery deck
-      (ring width, metal/via/contact bands, passivation, marker layers);
-      checked by the same deck (\cmd{SEALRING\_DRC}) in \cmd{tapeout.sh}
-    \item Negative test: wrong metal width, missing via ring, wrong
-      passivation width $\rightarrow$ the deck finds all three
-    \item Before tape-out: confirm with X-FAB that a drawn ring is accepted,
-      or stream the PCell out of Virtuoso and set \cmd{SEALRING\_GDS}
+    \item One band per layer, distance outward from the die edge; values
+      from the seal ring rules of the ChipPeriphery deck and the figure of
+      the ChipPeriphery process specification (staggered via rings)
+    \item Cross-check 03.12.2026: the PCell output has the same bands
+      (as paths) plus a text-box marker of the die
+    \item Both are checked by the ChipPeriphery deck (\cmd{SEALRING\_DRC}) in
+      \cmd{tapeout.sh}; negative test (wrong metal width, missing via ring,
+      wrong passivation) $\rightarrow$ the deck finds all three
+  \end{itemize}
+\end{block}
+\end{frame}
+
+\renewcommand{\assubtitle}{Latch-up Guard Ring: Why and Where}
+\begin{frame}
+\frametitle{\astitle}
+\begin{block}{\assubtitle}
+  \scriptsize
+  \begin{itemize}
+    \item X-FAB ESD and latch-up design guideline (3.3\,V IO, 1.8\,V core):
+      \begin{itemize}
+        \item minimum distance from the IO cells to the core circuits
+        \item additional \emph{double} guard ring between IO cells and
+          core, minimum width, close to the IO cells and close to the core
+        \item guard ring supply on other lines than the IO driver supply
+      \end{itemize}
+    \item Values: X-FAB confidential, local \cmd{GUARD\_CHECK}, checked
+      by \cmd{02a}
+    \item Floorplan (\cmd{02}): \cmd{CORE\_MARGIN} 35 $\rightarrow$
+      51\,\textmu m; core from 308\,\textmu m, upper/right edge on whole
+      rows/sites (2292.64/2292.08); gap IO $\rightarrow$ core
+      50.36\ldots51\,\textmu m (until 03.12.2026: core 291.76\ldots2307.76)
+    \item In the gap, from the core outward:\\[2pt]
+    \begin{tabularx}{\linewidth}{@{}lY@{}}
+      \cmd{VDD} guard  & N+ in N-well, MET1 ring 10\,\textmu m wide, 4\,\textmu m
+                          from the core rows, under the \cmd{VDD} core ring\\
+      \cmd{GND} guard  & P+ on the substrate, MET1 ring 10\,\textmu m wide,
+                          4.0\ldots4.6\,\textmu m from the IO cells, under the
+                          \cmd{GND} core ring\\
+    \end{tabularx}
+    \item Both rings are tied to the core supply (core ring), not to the
+      IO driver supply (\cmd{VDDO})
+  \end{itemize}
+\end{block}
+\end{frame}
+
+\renewcommand{\assubtitle}{Latch-up Guard Ring: Implementation}
+\begin{frame}[fragile]
+\frametitle{\astitle}
+\begin{block}{\assubtitle}
+  \scriptsize
+  \begin{itemize}
+    \item \cmd{02a} (Innovus): MET1 rings \cmd{addRing}; vias to the core
+      ring with \cmd{editPowerVia -orthogonal\_only 0 -split\_long\_via}
+      (parallel rings, short vias), removed again in the pad windows
+      ($\pm$30\,\textmu m), where the pad signals cross the gap
+    \item Row rails end at the stripes (\cmd{-corePinTarget stripe}): on
+      MET1 they would short the guard ring $\rightarrow$
+      \cmd{verify\_connectivity}: \emph{dangling wire} at each rail end
+      (IMPVFC-94), no open
+    \item Supply pads to the core ring from MET2 up (their core-side pins
+      are on MET1/MET2 only)
+    \item \cmd{02e\_rv64\_guardring.tcl} (tclsh, in \cmd{innovus\_post.sh}
+      after stage gds): well, diffusion, implant, contacts under the MET1
+      rings as cell \cmd{cc\_chip\_top\_GUARD}; GDS without it:
+      \cmd{cc\_chip\_top\_noguard.gds}
+  \end{itemize}
+  \begin{itemize}
+    \item Cross-section: \cmd{GUARD\_SPEC} (local \cmd{\$XFAB\_PATHS},
+      NDA): per net rings \{layer dt inset\} and \{layer dt
+      \emph{contacts} size space margin\}; square contact arrays (AREF):
+      contact stripes are allowed only in special devices (DRC)
+    \item Ring position read from Innovus (follows the rows, not
+      \cmd{core\_bbox}) $\rightarrow$ \cmd{tapeout\_geom.txt}
   \end{itemize}
 \end{block}
 \end{frame}
@@ -659,18 +751,20 @@ syn/x-fab-files/
 \end{block}
 \end{frame}
 
-\renewcommand{\assubtitle}{Result (03.12.2026)}
+\renewcommand{\assubtitle}{Result (03.12.2026, PCell + guard ring)}
 \begin{frame}[fragile]
 \frametitle{\astitle}
 \begin{block}{\assubtitle}
 \begin{lstlisting}[style=out]
+=== [tapeout] 0/4 seal ring from the PDK PCell (..., Virtuoso batch)
+    sealring_pcell: build_tapeout/sealring_pcell.gds, ... ((-9 -9) (2609 2609))
 === [tapeout] 1/4 cc_chip_top_tapeout.gds: cc_chip_top + seal ring + logo
-    seal ring     cc_chip_top_SEAL at 0.000 0.000 um, 1 cell(s) added,
-                  drawn from SEALRING_SPEC (08a)
-    seal ring box ...: encloses the die
+    seal ring     cc_chip_top_tapeout_SEAL at 0.000 0.000 um,
+                  2 cell(s) added, PDK PCell (sealring_pcell.sh)
+    seal ring box -9.000 -9.000 2609.000 2609.000 um: encloses the die
     logo          RWU / RV64I / 2026, pixel 4.0 um, 126 rectangle(s)
 === [tapeout] 2/4 DRC of cc_chip_top_tapeout.gds
-        <drc_deck>: 421 DRC result(s)  # = die alone: antenna XIP + DFM
+        <drc_deck>: 496 DRC result(s)  # = die alone: antenna XIP + DFM
 === [tapeout] 2b/4 seal ring DRC (ChipPeriphery deck)
 PASS  seal ring DRC: 0 results (172 rule checks)
 === [tapeout] 3/4 LVS + ERC of cc_chip_top
@@ -679,8 +773,10 @@ FAIL  tape-out data ... written to syn/x-fab-files, but not clean
 \end{lstlisting}
   \footnotesize
   \begin{itemize}
-    \item Ring and logo add no DRC result; the FAIL is the antenna of the
-      XIP SRAM nets only (see DRC)
+    \item Seal ring, guard ring and logo add no DRC result; the FAIL is
+      the antenna of the XIP SRAM nets only (see DRC)
+    \item Guard ring: 2 MET1 rings, $\approx$455\,000 contacts; Innovus
+      DRC/antenna 0, LVS MATCH with the guard ring in the GDS
     \item No metal fill left in the logo box (\cmd{deleteMetalFill} in
       \cmd{02d} works, warning IMPMF-5047: command obsolete)
   \end{itemize}

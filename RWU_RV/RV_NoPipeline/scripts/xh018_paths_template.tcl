@@ -110,6 +110,24 @@ set SEALRING_ORIGIN [list <x> <y>]            ;# e.g. minus the ring width
 #                         {<layer> <dt> <d0> <d1> 2 <space>} ...]
 # Seal ring rule deck (Pegasus), run by tapeout.sh on the tape-out GDS:
 # set SEALRING_DRC  <ChipPeriphery_DRC.rul>
+# Preferred: the seal ring PCell of the PDK add-on, placed by Virtuoso in
+# batch (tapeout/sealring_pcell.sh); takes precedence over both above.
+# set SEALRING_PCELL [list <pcell_library> <pcell_cell>]
+# set XKIT_TECH      <technology>               ;# xkit -t
+# set XKIT_MODULE    <module_code>              ;# xkit -m (metal stack)
+# set XKIT_ADDON     <addon_name>               ;# xkit --addon
+#
+# Latch-up guard ring between IO and core (02e_rv64_guardring.tcl, under the
+# MET1 guard ring of 02a): per net a list of {<layer> <dt> <inset>} (ring =
+# MET1 band shrunk by inset) and {<layer> <dt> contacts <size> <space>
+# <margin>} (square contact arrays). Without GUARD_SPEC the GDS keeps only the MET1 rings.
+# set GUARD_SPEC [dict create \
+#   VDD { {<well> <dt> <inset>} {<diff> <dt> <inset>} {<nimp> <dt> <inset>} \
+#         {<cont> <dt> contacts <size> <space> <margin>} } \
+#   GND { {<diff> <dt> <inset>} {<pimp> <dt> <inset>} \
+#         {<cont> <dt> contacts <size> <space> <margin>} } ]
+# Guideline values the guard ring is checked against in 02a (um):
+# set GUARD_CHECK [list <min_width> <max_core_dist> <max_io_dist> <min_gap>]
 # Optional (defaults in 08_rv64_tapeout.tcl):
 # set TAPEOUT_TOP    cc_chip_top_tapeout      ;# top cell name X-FAB gets
 # set LOGO_TEXT      [list "RWU" "RV64I" "2026"]  ;# A-Z 0-9 - . space

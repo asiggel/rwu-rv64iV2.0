@@ -14,6 +14,9 @@
 #   -h, --help      show this help
 #
 # Steps:
+#   0. with SEALRING_PCELL: sealring_pcell.sh places the seal ring PCell
+#      of the PDK in Virtuoso (batch) and streams it out
+#      (build_tapeout/sealring_pcell.gds, xkit project build_tapeout/virtuoso)
 #   1. ../08_rv64_tapeout.tcl (tclsh): tape-out top cell = cc_chip_top +
 #      seal ring of the PDK + logo -> build_tapeout/<top>.gds, pad list
 #      Without SEALRING_GDS but with SEALRING_SPEC the seal ring is drawn
@@ -34,7 +37,8 @@
 #   cc_chip_top_lvs.v, cc_chip_top_labels.txt, and the logo box from
 #   02a_rv64_power.tcl (cc_chip_top_tapeout_geom.txt)
 #   XFAB_PATHS = local X-FAB path file (NDA): SEALRING_GDS, SEALRING_CELL,
-#                SEALRING_ORIGIN or SEALRING_SPEC, optional SEALRING_DRC,
+#                SEALRING_ORIGIN or SEALRING_SPEC or SEALRING_PCELL (with
+#                XKIT_TECH, XKIT_MODULE, XKIT_ADDON), optional SEALRING_DRC,
 #                TAPEOUT_TOP, LOGO_* (see xh018_paths_template.tcl), and
 #                all PV variables
 #
@@ -143,6 +147,21 @@ RC=0
 # ------------------------------------------------------------------------
 # 1. Tape-out GDS
 # ------------------------------------------------------------------------
+# Seal ring from the PDK PCell (Virtuoso), when $XFAB_PATHS names it
+PCELL="$(printf 'source {%s}\nif {[info exists SEALRING_PCELL]} {puts $SEALRING_PCELL}\n' "$XFAB_PATHS" | tclsh)"
+if [ -n "$PCELL" ]; then
+  echo "=== [tapeout] 0/4 seal ring from the PDK PCell ($PCELL, Virtuoso batch)"
+  if BUILD_ROOT="$BUILD_ROOT" "$SCRIPT_DIR/sealring_pcell.sh" "$INNOVUS_ROOT/${DESIGN_TOP}_tapeout_geom.txt" \
+       "$BUILD_ROOT/sealring_pcell.gds" "${TOP}_SEAL" > sealring_pcell.out 2>&1; then
+    sed 's/^/    /' sealring_pcell.out
+    export SEALRING_GDS="$BUILD_ROOT/sealring_pcell.gds" SEALRING_CELL="${TOP}_SEAL"
+  else
+    sed 's/^/    /' sealring_pcell.out
+    echo "ERROR: seal ring PCell failed (unset SEALRING_PCELL to use SEALRING_GDS/SEALRING_SPEC)" >&2
+    exit 1
+  fi
+fi
+
 echo "=== [tapeout] 1/4 $TOP.gds: $DESIGN_TOP + seal ring + logo"
 rm -f "$TOP.gds" tapeout.rpt "${DESIGN_TOP}_pins.txt"
 tclsh "$TCL_DIR/08_rv64_tapeout.tcl" "$GDS" "$INNOVUS_ROOT/${DESIGN_TOP}_tapeout_geom.txt" \

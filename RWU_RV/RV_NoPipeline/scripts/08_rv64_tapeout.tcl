@@ -28,6 +28,8 @@
 #
 # From $XFAB_PATHS: SEALRING_GDS, SEALRING_CELL, SEALRING_ORIGIN, STREAM_MAP,
 # PG_LAYER_V; optional TAPEOUT_TOP, LOGO_TEXT, LOGO_PIXEL, LOGO_GDS_LAYER.
+# Env SEALRING_GDS + SEALRING_CELL (tapeout.sh, PCell of the PDK via
+# tapeout/sealring_pcell.sh) take precedence over $XFAB_PATHS.
 # Without SEALRING_GDS but with SEALRING_SPEC the ring is drawn by
 # 08a_rv64_sealring.tcl into sealring.gds (cell default <TAPEOUT_TOP>_SEAL,
 # origin default 0 0) -- for a PDK whose seal ring exists only as PCell.
@@ -49,9 +51,16 @@ if {![info exists ::env(XFAB_PATHS)] || ![file readable $::env(XFAB_PATHS)]} {
 source $::env(XFAB_PATHS)
 
 if {![info exists TAPEOUT_TOP]} { set TAPEOUT_TOP ${DESIGN_TOP}_tapeout }
-# No seal ring GDS from the PDK: draw it from SEALRING_SPEC (08a)
-set SEALRING_DRAWN 0
-if {![info exists SEALRING_GDS] && [info exists SEALRING_SPEC]} {
+# Seal ring source, first match: the PCell GDS of tapeout.sh
+# (sealring_pcell.sh, passed as env SEALRING_GDS/SEALRING_CELL), a
+# SEALRING_GDS of $XFAB_PATHS, or drawn from SEALRING_SPEC (08a)
+set SEALRING_SOURCE "SEALRING_GDS"
+if {[info exists ::env(SEALRING_GDS)] && $::env(SEALRING_GDS) ne ""} {
+  set SEALRING_GDS    $::env(SEALRING_GDS)
+  set SEALRING_CELL   $::env(SEALRING_CELL)
+  set SEALRING_ORIGIN [list 0 0]
+  set SEALRING_SOURCE "PDK PCell (sealring_pcell.sh)"
+} elseif {![info exists SEALRING_GDS] && [info exists SEALRING_SPEC]} {
   source [file join [file dirname [info script]] 08a_rv64_sealring.tcl]
   if {![info exists SEALRING_CELL]}   { set SEALRING_CELL ${TAPEOUT_TOP}_SEAL }
   if {![info exists SEALRING_ORIGIN]} { set SEALRING_ORIGIN [list 0 0] }
@@ -64,7 +73,7 @@ if {![info exists SEALRING_GDS] && [info exists SEALRING_SPEC]} {
   if {![info exists sdie]} { puts stderr "$GEOM: no 'die' line"; exit 2 }
   set SEALRING_GDS [file normalize sealring.gds]
   sealring_write $SEALRING_GDS $SEALRING_CELL $sdie $GDS_UNIT $SEALRING_SPEC
-  set SEALRING_DRAWN 1
+  set SEALRING_SOURCE "drawn from SEALRING_SPEC (08a)"
 }
 foreach v {SEALRING_GDS SEALRING_CELL SEALRING_ORIGIN STREAM_MAP PG_LAYER_V} {
   if {![info exists $v]} {
@@ -138,33 +147,43 @@ proc gds_load {file} {
             units $units structs $structs]
 }
 
-# Bounding box (database units) of the shapes of one structure; references
-# inside it are not followed
+# Bounding box (database units) of the shapes of one structure, following
+# references (SREF, translation only: the seal ring PCell is placed R0)
 proc gds_bbox {lib name} {
   lassign [dict get $lib structs $name] s e
   set data [dict get $lib data]
   set pos $s
   set el 0
+  set sref ""
   set box {}
+  set pts [list]
   while {$pos < $e} {
     binary scan $data @${pos}Sucu len type
     switch -- $type {
       8 - 9 - 45 { set el 1 }
-      10 - 11 - 12 { set el 0 }
-      17 { set el 0 }
+      10 { set el 2 }
+      18 { set sref [string trimright [string range $data [expr {$pos + 4}] [expr {$pos + $len - 1}]] "\0"] }
+      11 - 12 - 17 { set el 0 }
       16 {
-        if {$el} {
-          binary scan [string range $data [expr {$pos + 4}] [expr {$pos + $len - 1}]] I* xy
-          foreach {x y} $xy {
-            if {$box eq ""} { set box [list $x $y $x $y]; continue }
-            lassign $box x0 y0 x1 y1
-            set box [list [expr {min($x0,$x)}] [expr {min($y0,$y)}] \
-                          [expr {max($x1,$x)}] [expr {max($y1,$y)}]]
+        binary scan [string range $data [expr {$pos + 4}] [expr {$pos + $len - 1}]] I* xy
+        if {$el == 1} {
+          foreach {x y} $xy { lappend pts $x $y }
+        } elseif {$el == 2 && [dict exists $lib structs $sref]} {
+          set sb [gds_bbox $lib $sref]
+          if {$sb ne ""} {
+            lassign $xy ox oy
+            lassign $sb a b c d
+            lappend pts [expr {$a + $ox}] [expr {$b + $oy}] [expr {$c + $ox}] [expr {$d + $oy}]
           }
         }
       }
     }
     incr pos $len
+  }
+  foreach {x y} $pts {
+    if {$box eq ""} { set box [list $x $y $x $y]; continue }
+    lassign $box x0 y0 x1 y1
+    set box [list [expr {min($x0,$x)}] [expr {min($y0,$y)}] [expr {max($x1,$x)}] [expr {max($y1,$y)}]]
   }
   return $box
 }
@@ -180,7 +199,14 @@ if {![dict exists $main structs $DESIGN_TOP]} {
 if {![dict exists $ring structs $SEALRING_CELL]} {
   error "$SEALRING_GDS has no cell $SEALRING_CELL"
 }
-if {[dict get $main units] ne [dict get $ring units]} {
+# Compared as numbers: Virtuoso (strmout) and Innovus round the 8-byte
+# reals differently in the last bit
+foreach u [list [dict get $main units] [dict get $ring units]] {
+  binary scan $u a8a8 a b
+  lappend uval [gds_real8_decode $a] [gds_real8_decode $b]
+}
+lassign $uval mu0 mm0 ru0 rm0
+if {abs($mu0 - $ru0) > 1e-9 * $mu0 || abs($mm0 - $rm0) > 1e-9 * $mm0} {
   error "$SEALRING_GDS has other GDS units than $GDS -- no scaling here"
 }
 binary scan [dict get $main units] a8a8 uu mu
@@ -406,7 +432,7 @@ set DIE_DBU [list]
 foreach v $DIE { lappend DIE_DBU [expr {round($v * $DBU)}] }
 lassign $DIE_DBU dx0 dy0 dx1 dy1
 set rb [gds_bbox $ring $SEALRING_CELL]
-set ringOk "not checked (no shapes directly in $SEALRING_CELL)"
+set ringOk "not checked (no shapes in $SEALRING_CELL)"
 set RC 0
 if {$rb ne ""} {
   lassign $rb rx0 ry0 rx1 ry1
@@ -425,7 +451,7 @@ set fd [open tapeout.rpt w]
 puts $fd "top cell      $TAPEOUT_TOP"
 puts $fd "units         $DBU database units per um"
 puts $fd "die           [um $dx0] [um $dy0] [um $dx1] [um $dy1] um ($DESIGN_TOP at 0 0)"
-puts $fd "seal ring     $SEALRING_CELL at [um $SRX] [um $SRY] um, $nring cell(s) added[expr {$SEALRING_DRAWN ? ", drawn from SEALRING_SPEC (08a)" : ""}]"
+puts $fd "seal ring     $SEALRING_CELL at [um $SRX] [um $SRY] um, $nring cell(s) added, $SEALRING_SOURCE"
 if {$rb ne ""} {
   puts $fd "seal ring box [um $rx0] [um $ry0] [um $rx1] [um $ry1] um: $ringOk"
   puts $fd "chip size     [um [expr {$rx1 - $rx0}]] x [um [expr {$ry1 - $ry0}]] um (with seal ring)"

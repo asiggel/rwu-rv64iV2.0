@@ -88,7 +88,7 @@
       (reset synchronizers, RST-01)
     \item Chain traced TDI $\rightarrow$ TDO: 3838 bits, as Genus and the
       gate-level test \cmd{scan}
-    \item 822 stuck-at patterns (03.12.2026, new layout: 832), coverage (ATCov) 90.1\,\% in the
+    \item 822 stuck-at patterns (03.12.2026, layout with guard ring: 887), coverage (ATCov) 90.1\,\% in the
       testmode, 86.1\,\% of all faults of the chip
     \item Vectors simulated on the netlist: 0 miscompares
       (3.16 million compares), zero delay and with the scan SDF (max and min)
@@ -392,10 +392,10 @@ build_atpg/                  # gitignored; reports: syn/report_atpg/
 === [atpg] 2/3 Modus in .../build_atpg (log: modus.out, mdl/testresults/logs/)
 === [atpg] 3/3 result
     scan chain TDI -> TDO: 3838 bit(s)
-    stuck-at tests:        832
-    coverage (ATCov):      testmode 90.09 %, global 86.10 %
+    stuck-at tests:        887
+    coverage (ATCov):      testmode 90.10 %, global 86.06 %
 === [atpg] simulation (zero) in .../build_atpg/sim_zero
-    compares: 3157206, miscompares: 0, timing check violations: 0
+    compares: 3406864, miscompares: 0, timing check violations: 0
 PASS  ATPG of cc_chip_top
 --- 26 report file(s) copied to .../syn/report_atpg
 \end{lstlisting}

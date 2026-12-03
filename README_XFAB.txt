@@ -577,9 +577,13 @@ Aus RWU_RV/RV_NoPipeline, nach dem Post-Route-Schritt bis zur Stufe gds:
     den SRAM-Ausgangsnetzen (XIP-Artefakt: der Treiber sitzt im fehlenden
     SRAM-Layout) und DFM-Empfehlungen in den Padzellen -> pv.sh meldet
     deshalb FAIL. LVS MATCH (mit LVS_BOX_CELLS), ERC 0.
-  - Lauf 03.12.2026: 421 DRC-Ergebnisse, davon 395 Antenne (96 Gates an
-    73 SRAM-Ausgangsnetzen, per DEF geprueft) + 26 DFM; LVS MATCH, ERC 0.
-    Die Zahl der Antennen-Ergebnisse aendert sich mit jedem neuen Routing.
+  - Lauf 03.12.2026 (mit Guard Ring): 496 DRC-Ergebnisse, davon 470
+    Antenne (111 Gates an 76 SRAM-Ausgangsnetzen, per DEF geprueft) + 26
+    DFM; LVS MATCH, ERC 0. Die Zahl der Antennen-Ergebnisse aendert sich
+    mit jedem neuen Routing.
+  - Neue Zelltypen mit "Malformed device ... too many pins" in
+    cc_chip_top (einzelne Instanz, flach extrahiert) -> LVS MISMATCH:
+    in LVS_BOX_CELLS aufnehmen (03.12.2026: NA3I2HDX2, AO221HDX2).
   - X-FABs ChipPeriphery-Deck (Seal Ring) laeuft seit 03.12.2026 in
     tapeout.sh (Abschnitt 3i). Noch nicht gelaufen: Dichte-/Fill-Regeln.
 
@@ -670,27 +674,62 @@ Aus RWU_RV/RV_NoPipeline, nach innovus_post.sh (Stufe gds):
   - Neue $XFAB_PATHS-Eintraege: SEALRING_GDS, SEALRING_CELL,
     SEALRING_ORIGIN; optional TAPEOUT_TOP, LOGO_TEXT, LOGO_PIXEL,
     LOGO_GDS_LAYER (Vorlage: xh018_paths_template.tcl).
-  - Seal Ring ohne GDS: X-FAB liefert ihn nur als PCell (PeripheralRing,
-    ChipPeriphery-PDK_addon fuer Virtuoso); hier ist nur dessen PVS-Deck
-    installiert. Dann SEALRING_GDS weglassen und SEALRING_SPEC setzen
-    (Querschnitt: Lage, Datatype, Abstand vom Die-Rand) -- 08 ruft
-    08a_rv64_sealring.tcl auf und zeichnet den Ring nach
-    build_tapeout/sealring.gds. SEALRING_DRC = ChipPeriphery-Deck;
-    tapeout.sh prueft den Ring damit (Pegasus, STANDALONE_CP,
-    build_tapeout/cp). Werte aus den Seal-Ring-Regeln dieses Decks
-    (NDA, nur in der lokalen Datei).
-  - Gelaufen 03.12.2026: Ring gezeichnet (08a), ChipPeriphery-DRC 0
-    Ergebnisse (172 Rule Checks; Gegentest mit falschen Breiten findet
-    alle Fehler), Haupt-DRC des Tape-out-GDS = Die allein (421, nur
-    XIP-Antenne + DFM), LVS MATCH, ERC 0, kein Metal Fill im Logo
-    (deleteMetalFill in 02d wirkt, Warnung IMPMF-5047 "obsolete").
-    tapeout.sh meldet FAIL nur wegen der XIP-Antenne.
-  - Offen vor dem Tape-out: X-FAB bestaetigen lassen, dass ein
-    gezeichneter Ring statt der PCell akzeptiert wird (oder PCell aus
-    Virtuoso als GDS streamen und SEALRING_GDS setzen); Name der
-    Top-Zelle, den X-FAB erwartet.
-
-
+  - Seal Ring aus der PDK-PCell (seit 03.12.2026): X-FAB liefert ihn nur
+    als PCell (PeripheralRing) im ChipPeriphery-Add-on fuer Virtuoso
+    (Downloads 51-53: TOOLBOX, ChipPeriphery IC61-Add-on, PVS-Deck; das
+    Add-on liegt in der PDK-Installation, TOOLBOX wird nicht gebraucht).
+    tapeout.sh Schritt 0/4 ruft scripts/tapeout/sealring_pcell.sh auf,
+    wenn $XFAB_PATHS SEALRING_PCELL setzt:
+      xkit -t <tech> -m <modul> --addon <addon> -n  (Projekt, einmal)
+      virtuoso -nograph -replay sealring.il         (PCell-Instanz)
+      strmout ...                                   (GDS des Rings)
+    Arbeitsverzeichnis build_tapeout/virtuoso, Ergebnis
+    build_tapeout/sealring_pcell.gds (Zelle <TAPEOUT_TOP>_SEAL). PCell-
+    Parameter: x/yDimension = Die-Groesse, outline inside, origin lower
+    left. Neue $XFAB_PATHS-Eintraege: SEALRING_PCELL, XKIT_TECH,
+    XKIT_MODULE, XKIT_ADDON (Vorlage: xh018_paths_template.tcl).
+  - Fallback ohne Virtuoso: SEALRING_PCELL und SEALRING_GDS weglassen,
+    SEALRING_SPEC setzen (Querschnitt: Lage, Datatype, Abstand vom
+    Die-Rand) -- 08 ruft 08a_rv64_sealring.tcl auf und zeichnet den Ring
+    nach build_tapeout/sealring.gds. Die PCell liefert dieselben Baender
+    (Vergleich 03.12.2026), dazu eine Text-Box-Markierung des Dies.
+  - SEALRING_DRC = ChipPeriphery-Deck; tapeout.sh prueft den Ring damit
+    (Pegasus, STANDALONE_CP, build_tapeout/cp). Werte aus den Seal-Ring-
+    Regeln dieses Decks und der ChipPeriphery-Prozessspezifikation (NDA,
+    nur in der lokalen Datei).
+  - Latch-up Guard Ring zwischen IO und Core (seit 03.12.2026), nach der
+    X-FAB ESD/Latch-up Design Guideline (3.3-V-IO, 1.8-V-Core): Mindest-
+    abstand IO -> Core, doppelter Guard Ring mit Mindestbreite nahe an
+    IO-Zellen und Core, Versorgung getrennt von den IO-Treibern. Werte
+    vertraulich: GUARD_CHECK in $XFAB_PATHS, 02a prueft dagegen.
+      * 02: CORE_MARGIN 35 -> 51 um, Core ab 308 um, obere/rechte Kante
+        auf ganze Rows/Sites (2292.64/2292.08): Abstand IO -> Core
+        50.36..51 um
+      * 02a: zwei MET1-Ringe (10 um) unter dem Core-Ring: VDD innen
+        (N+ in N-Well, 4 um vom Core), GND aussen (P+ auf Substrat,
+        4.0..4.6 um von den IO-Zellen); Lage aus der Innovus-DB (der
+        Ring folgt den Rows) -> tapeout_geom.txt; Vias zum Core-Ring
+        (editPowerVia -orthogonal_only 0 -split_long_via), nicht in den
+        Pad-Fenstern (+-30 um); Rails enden an den Stripes, Supply-Pads
+        ab MET2 angeschlossen
+      * 02e_rv64_guardring.tcl (in innovus_post.sh nach Stufe gds):
+        Well, Diffusion, Implant, Kontakte (quadratische Arrays, keine
+        Streifen) als Zelle cc_chip_top_GUARD in cc_chip_top.gds;
+        Querschnitt GUARD_SPEC in $XFAB_PATHS (NDA)
+      * verify_connectivity meldet je Rail-Ende "dangling wire"
+        (IMPVFC-94) -- kein Open
+      * Voltus: VDD-Drop 1.34 -> 1.90 mV (Rails nur noch ueber die
+        Stripes gespeist, nicht mehr vom Core-Ring an den Enden)
+  - Gelaufen 03.12.2026 (ganzer Flow ab PnR): PnR 0 DRC, Post-Route 0
+    DRC/Antenne, Hold +0.144 ns; STA av_slow +2.127 / av_fast +0.147 ns,
+    0 Violators; GLS 3x ok; LEC 4078 EQ; tapeout.sh: Seal Ring aus der
+    PCell (-9..2609 um, Chip 2618 x 2618 um), ChipPeriphery-DRC 0 (172
+    Checks), Haupt-DRC 496 = nur XIP-Antenne + DFM, LVS MATCH, ERC 0.
+    tapeout.sh meldet FAIL nur wegen der XIP-Antenne. ATPG 887 Pattern,
+    ATCov 90.10 %/86.06 %, 0 Miscompares; Voltus 2.66 mW, VDD 1.90 mV.
+  - Offen vor dem Tape-out: Name der Top-Zelle, den X-FAB erwartet;
+    Guard Ring von X-FAB pruefen lassen (Breite, Lage, Kontaktdichte,
+    Anschluss an die Core-Versorgung).
 --------------------------------------------------------------------------------
 4. X-FAB spezifische Punkte
 --------------------------------------------------------------------------------

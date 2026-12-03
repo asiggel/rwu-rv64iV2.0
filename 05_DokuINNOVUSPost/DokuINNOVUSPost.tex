@@ -205,18 +205,21 @@ cd RWU_RV/RV_NoPipeline
   opt: cc_chip_top_postopt.db
   finish: cc_chip_top_final.db
 === [innovus-post] 3/3 result
-  AS-pnr: GDS written, 155 cell types, 0 missing in GDS_FILES, 2 XIP
-  worst setup slack: before 5.713, after 6.465
-  worst hold  slack: before -0.750, after 0.100
+  AS-pnr: GDS written, 152 cell types, 0 missing in GDS_FILES, 2 XIP
+  worst setup slack: before 6.357, after 6.313
+  worst hold  slack: before -0.589, after 0.144
   drc:              No DRC violations were found
   antenna:          No Violations Found
   density:          No density violations were found.
-  connectivity:     6 total info(s) created.
+  connectivity:     8 total info(s) created.
   hand-off:         cc_chip_top_routed.v
   hand-off:         cc_chip_top_routed.def
   hand-off:         cc_chip_top_lvs.v
+  guard ring:       cc_chip_top_GUARD added to cc_chip_top in cc_chip_top.gds
+                    (cc_chip_top_noguard.gds = without); VDD ... 224224
+                    contact(s); GND ... 231504 contact(s)
   GDS:              cc_chip_top.gds (36M)
-  GDS merge:        cells used: 155, missing: 0, XIP: 2
+  GDS merge:        cells used: 152, missing: 0, XIP: 2
 PASS  post-route step of cc_chip_top up to 'gds'
 \end{lstlisting}
   \scriptsize
@@ -224,6 +227,9 @@ PASS  post-route step of cc_chip_top up to 'gds'
     \item Run time about 3\,min (8 threads, like 03). Slack in ns
     \item PASS = no setup/hold violation after the optimization, GDS
       complete. DRC and connectivity are reported, not judged
+    \item After stage gds: \cmd{02e\_rv64\_guardring.tcl} adds well,
+      diffusion, implant and contacts of the latch-up guard ring to the
+      GDS (only with \cmd{GUARD\_SPEC} in \cmd{\$XFAB\_PATHS}; DokuPV)
   \end{itemize}
 \end{block}
 \end{frame}

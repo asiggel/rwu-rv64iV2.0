@@ -34,12 +34,25 @@
 #===============================================================================
 
 # ------------------------------------------------------------------------
-# Parameters (um). Ring: offset + 2 x (width + spacing) must fit into
-# CORE_MARGIN (02_rv64_floorplan_pnr.tcl): 3 + 2 x (12 + 3) = 33 <= 35.
+# Parameters (um). Core ring: VDD inside (core side), GND outside (IO side),
+# PG_RING_OFF from the core rows and from the IO cells; the spacing between
+# the two rings follows from the gap IO -> core (CORE_MARGIN, 02).
 # ------------------------------------------------------------------------
 set PG_RING_W       12.0
-set PG_RING_S        3.0
 set PG_RING_OFF      3.0
+# Latch-up guard ring between IO and core (X-FAB ESD/latch-up design
+# guideline, 3.3 V IO / 1.8 V core): a double ring of minimum width, at most
+# a maximum distance from the IO cells and from the core, a minimum distance
+# IO -> core, supplied by other metal than the IO drivers. The guideline
+# values are X-FAB confidential: GUARD_CHECK in $XFAB_PATHS, checked below. Here: one MET1 ring under each core ring
+# (VDD inner = N+ in N-well, GND outer = P+), GR_W wide, GR_OFF from the
+# core rows; vias up to the core ring outside the pad windows. Diffusion,
+# implant, well and contacts are not Innovus objects: 02e_rv64_guardring.tcl
+# adds them to the GDS (layers from GUARD_SPEC in $XFAB_PATHS).
+set GUARD_RING       1
+set GR_W            10.0
+set GR_OFF           4.0
+set GR_PAD_WINDOW   30.0      ;# no guard vias this close to a pad cell
 set PG_STRIPE_W      8.0
 set PG_STRIPE_S      3.0
 set PG_STRIPE_PITCH 200.0     ;# VDD-GND pair every 200 um
@@ -62,6 +75,16 @@ set BR_OFF           2.0
 # half is mirrored (MX), so that its pins face the core and not the core ring.
 set core_bbox [lindex [get_db current_design .core_bbox] 0]
 lassign $core_bbox cllx clly curx cury
+# IO box (IO_RING, DIE_W/H from 02) and the smallest gap IO cells -> core
+# rows; the rows end on whole sites/rows, the gap differs by < 1 um per side
+set gx0 $IO_RING; set gy0 $IO_RING
+set gx1 [expr {$DIE_W - $IO_RING}]; set gy1 [expr {$DIE_H - $IO_RING}]
+set GAP [expr {min($cllx - $gx0, $clly - $gy0, $gx1 - $curx, $gy1 - $cury)}]
+set GAP [expr {floor($GAP * 200 + 1e-6) / 200.0}]   ;# manufacturing grid
+set PG_RING_S [expr {$GAP - 2*$PG_RING_OFF - 2*$PG_RING_W}]
+if {$PG_RING_S < 3.0} {
+  error "AS-pnr: core ring does not fit into the gap of $GAP um (CORE_MARGIN, 02)"
+}
 
 proc as_macro_inst {cell} {
   set insts [get_db insts -if ".base_cell.name==$cell"]
@@ -156,6 +179,48 @@ addRing -nets {VDD GND} -type core_rings -follow core \
   -width   $PG_RING_W \
   -spacing $PG_RING_S \
   -offset  $PG_RING_OFF
+puts "AS-pnr: core ring VDD/GND, gap IO -> core $GAP um, ring spacing $PG_RING_S um"
+
+# 4c. Guard ring metal: MET1 rings centred under the two core rings
+if {$GUARD_RING} {
+  set GR_S [expr {$PG_RING_S + $PG_RING_W - $GR_W}]
+  set GR_IN  [list $GR_OFF [expr {$GR_OFF + $GR_W}]]
+  set GR_OUT [list [expr {$GR_OFF + $GR_W + $GR_S}] [expr {$GR_OFF + 2*$GR_W + $GR_S}]]
+  # GUARD_CHECK = {min_width max_core_distance max_io_distance min_gap} (um)
+  if {[info exists GUARD_CHECK]} {
+    lassign $GUARD_CHECK gc_w gc_core gc_io gc_gap
+    set gmax [expr {max($cllx - $gx0, $clly - $gy0, $gx1 - $curx, $gy1 - $cury)}]
+    set d_io [expr {$gmax - [lindex $GR_OUT 1]}]
+    if {$GR_W < $gc_w || [lindex $GR_IN 0] > $gc_core || $d_io > $gc_io || $GAP < $gc_gap} {
+      puts "AS-pnr: WARNING guard ring: width $GR_W, core distance [lindex $GR_IN 0], IO distance\
+            $d_io, gap $GAP um -- outside GUARD_CHECK"
+    } else {
+      puts "AS-pnr: guard ring within GUARD_CHECK (width, distances to core and IO, gap)"
+    }
+  }
+  addRing -nets {VDD GND} -type core_rings -follow core \
+    -layer [list top MET1 bottom MET1 left MET1 right MET1] \
+    -width   $GR_W \
+    -spacing $GR_S \
+    -offset  $GR_OFF
+  # Outer box of each MET1 ring as drawn: the ring follows the rows, whose
+  # top/right edge is below core_bbox (row height / site grid)
+  set GR_BOX [dict create]
+  foreach net {VDD GND} {
+    set bx {}
+    foreach w [dbGet -p2 [dbGet -p top.nets.name $net].sWires.layer.name MET1] {
+      if {[dbGet $w.shape] ne "ring"} { continue }
+      lassign [lindex [dbGet $w.box] 0] a b c d
+      if {$bx eq ""} { set bx [list $a $b $c $d]; continue }
+      lassign $bx A B C D
+      set bx [list [expr {min($a,$A)}] [expr {min($b,$B)}] [expr {max($c,$C)}] [expr {max($d,$D)}]]
+    }
+    if {$bx eq ""} { error "AS-pnr: no MET1 guard ring wire of $net found" }
+    dict set GR_BOX $net $bx
+  }
+  puts "AS-pnr: guard ring MET1 ${GR_W} um wide: VDD $GR_IN um, GND $GR_OUT um outside the core rows;\
+        outer boxes VDD [dict get $GR_BOX VDD], GND [dict get $GR_BOX GND]"
+}
 
 # ------------------------------------------------------------------------
 # 4a. Block rings VDD/GND around each SRAM macro, same layers as the core
@@ -187,7 +252,64 @@ addStripe -nets {VDD GND} -layer $PG_LAYER_V -direction vertical \
 # ------------------------------------------------------------------------
 # 6. Special routes: row rails (followpins), supply pads to the ring
 # ------------------------------------------------------------------------
-sroute -nets {VDD GND} -connect {corePin padPin}
+# With the guard ring, nothing on MET1 may cross the gap: the row rails end
+# at the stripes (no extension to the core ring; verify_connectivity counts
+# both rail ends of each row as "dangling wire"), the supply pads connect
+# from MET2 up (their core-side pins are on MET1/MET2 only).
+if {$GUARD_RING} {
+  sroute -nets {VDD GND} -connect {corePin padPin} -corePinTarget {stripe} \
+    -padPinLayerRange [list MET2 $PG_LAYER_V] -padPinTarget {ring}
+} else {
+  sroute -nets {VDD GND} -connect {corePin padPin}
+}
+
+# Guard ring vias MET1 -> core ring: split into short vias along each side
+# (one via over the whole side otherwise), then removed again in the pad
+# windows, where the signal wires from the pads cross the gap on the layers
+# between. The rings run parallel: viaGen needs -orthogonal_only 0.
+if {$GUARD_RING} {
+  set pads {}
+  foreach p [get_db insts -if {.base_cell.class == pad}] {
+    set c [get_db $p .base_cell.name]
+    if {$c ni $PAD_FILLERS && $c ne $PAD_CORNER} { lappend pads $p }
+  }
+  set sides [list \
+    bottom $PG_LAYER_H [list $gx0 $gy0 $gx1 $clly] \
+    top    $PG_LAYER_H [list $gx0 $cury $gx1 $gy1] \
+    left   $PG_LAYER_V [list $gx0 $gy0 $cllx $gy1] \
+    right  $PG_LAYER_V [list $curx $gy0 $gx1 $gy1]]
+  set nwin 0
+  foreach {side lay box} $sides {
+    editPowerVia -add_vias 1 -bottom_layer MET1 -top_layer $lay -nets {VDD GND} \
+      -orthogonal_only 0 -split_long_via {20 40 0 20} -area $box
+    lassign $box bx0 by0 bx1 by1
+    foreach p $pads {
+      lassign [lindex [get_db $p .bbox] 0] px0 py0 px1 py1
+      set on [switch -- $side {
+        bottom { expr {$py1 <= $gy0 + 1.0} }
+        top    { expr {$py0 >= $gy1 - 1.0} }
+        left   { expr {$px1 <= $gx0 + 1.0} }
+        right  { expr {$px0 >= $gx1 - 1.0} }
+      }]
+      if {!$on} { continue }
+      if {$side in {bottom top}} {
+        set win [list [expr {$px0 - $GR_PAD_WINDOW}] $by0 [expr {$px1 + $GR_PAD_WINDOW}] $by1]
+      } else {
+        set win [list $bx0 [expr {$py0 - $GR_PAD_WINDOW}] $bx1 [expr {$py1 + $GR_PAD_WINDOW}]]
+      }
+      editPowerVia -delete_vias 1 -bottom_layer MET1 -top_layer $lay -nets {VDD GND} -area $win
+      incr nwin
+    }
+  }
+  set nv 0
+  foreach box [list [list $gx0 $gy0 $gx1 $clly] [list $gx0 $cury $gx1 $gy1] \
+                    [list $gx0 $clly $cllx $cury] [list $curx $clly $gx1 $cury]] {
+    foreach v [dbQuery -area $box -objType sViaInst] {
+      if {[dbGet $v.via.cutLayer.name] eq "VIA1"} { incr nv }
+    }
+  }
+  puts "AS-pnr: guard ring: $nv VIA1 array(s) to the core ring, $nwin pad window(s) of +-$GR_PAD_WINDOW um kept free"
+}
 
 verify_connectivity -net {VDD GND} -type special > ${DESIGN_TOP}_pg_connectivity.rpt
 
@@ -237,5 +359,9 @@ createRouteBlk -box $LOGO_BOX -layer $PG_LAYER_V -name logo_area
 set fd [open ${DESIGN_TOP}_tapeout_geom.txt w]
 puts $fd "die  [lindex [get_db current_design .bbox] 0]"
 puts $fd "logo $LOGO_BOX"
+if {$GUARD_RING} {
+  # 02e_rv64_guardring.tcl: outer box and width of each MET1 ring (um)
+  foreach net {VDD GND} { puts $fd "guard $net [dict get $GR_BOX $net] $GR_W" }
+}
 close $fd
 puts "AS-pnr: logo area $LOGO_BOX on $PG_LAYER_V (${DESIGN_TOP}_tapeout_geom.txt)"

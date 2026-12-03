@@ -19,7 +19,7 @@
 #   - core ~3.5-4.5 mm^2 / ~2 mm side  (measured synth. area: 3.04 mm^2)
 #   - die side ~2.5-2.7 mm, core-limited (26 pads, ring mostly filler)
 #   -> die 2600 x 2600 um, IO ring depth = pad cell height (257 um),
-#      35 um between IO ring and core rows for the core power ring
+#      51 um between IO ring and core rows: core power ring + guard ring
 #
 # Before running:
 #   01b_rv64_syn.tcl must have written innovus/cc_chip_top.db. Libraries,
@@ -71,9 +71,12 @@ setMultiCpuUsage -localCpu $PNR_CPUS
 set DIE_W       2600.0
 set DIE_H       2600.0
 set IO_RING     257.0
-# Space between the IO ring and the core rows, for the core power ring
-# (02a_rv64_power.tcl: offset + 2 x (width + spacing) <= CORE_MARGIN)
-set CORE_MARGIN 35.0
+# Space between the IO ring and the core rows: core power ring and the
+# double latch-up guard ring under it (02a_rv64_power.tcl). The X-FAB
+# ESD/latch-up guideline (3.3 V IO, 1.8 V core) asks for a minimum distance
+# from the IO cells to the core circuits (GUARD_CHECK in $XFAB_PATHS);
+# 35 um until 2026-12-03
+set CORE_MARGIN 51.0
 set CORE_SIZE   [expr {$DIE_W - 2*$IO_RING - 2*$CORE_MARGIN}]
 set PAD_W       60.0
 set CORNER_CELL $PAD_CORNER
@@ -84,17 +87,21 @@ set CORNER_CELL $PAD_CORNER
 # the 0.44 um cannot be closed with the 1 um IO fillers (broken pad ring
 # supply rails). Instead the die and the IO ring stay on whole um, and the
 # core origin is rounded down to the site grid, which is also the pitch of
-# the routing tracks (start 0.28 um): cell pins stay on the tracks.
-# Result (Innovus 26.10): die 0..2600, IO box 257..2343,
+# the routing tracks (start 0.28 um): cell pins stay on the tracks. The
+# upper/right core edge is rounded up to whole rows/sites: the rows (and
+# the rings that follow them) end there, not at CORE_SIZE.
+# Result (Innovus 26.10, CORE_MARGIN 35): die 0..2600, IO box 257..2343,
 # core 291.76..2307.76 = 3600 sites x 450 rows.
-set SITE_W   [lindex [get_db [get_db sites $CORE_SITE] .size] 0 0]
+# CORE_MARGIN 51: core 308..2292.08 x 308..2292.64 = 3543 sites x 443 rows.
+lassign [lindex [get_db [get_db sites $CORE_SITE] .size] 0] SITE_W ROW_H
 set CORE_LL  [expr {floor(($IO_RING + $CORE_MARGIN) / $SITE_W + 1e-6) * $SITE_W}]
 set CORE_LL  [expr {round($CORE_LL * 1000) / 1000.0}]
-set CORE_UR  [expr {$CORE_LL + $CORE_SIZE}]
+set CORE_URX [expr {round(($CORE_LL + ceil($CORE_SIZE / $SITE_W - 1e-6) * $SITE_W) * 1000) / 1000.0}]
+set CORE_URY [expr {round(($CORE_LL + ceil($CORE_SIZE / $ROW_H  - 1e-6) * $ROW_H)  * 1000) / 1000.0}]
 floorPlan -site $CORE_SITE -noSnapToGrid -b [list \
   0 0 $DIE_W $DIE_H \
   $IO_RING $IO_RING [expr {$DIE_W-$IO_RING}] [expr {$DIE_H-$IO_RING}] \
-  $CORE_LL $CORE_LL $CORE_UR $CORE_UR]
+  $CORE_LL $CORE_LL $CORE_URX $CORE_URY]
 puts "AS-pnr: die  bbox [get_db current_design .bbox] (expected 0 0 $DIE_W $DIE_H)"
 puts "AS-pnr: core bbox [get_db current_design .core_bbox], [llength [get_db rows]] rows"
 

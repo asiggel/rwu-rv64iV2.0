@@ -278,17 +278,17 @@ cd RWU_RV/RV_NoPipeline
   route: cc_chip_top_routed.db
 === [innovus] 3/3 result
   AS-pnr: die  bbox {0.0 0.0 2600.0 2600.0} (expected 0 0 2600.0 2600.0)
-  AS-pnr: core bbox {291.76 291.76 2307.76 2307.76}, 450 rows
+  AS-pnr: core bbox {308.0 308.0 2292.08 2292.64}, 443 rows
   AS-pnr: 26 pad instances placed by PAD_ORDER.
   AS-pnr: placed 7 pad(s) on side 'bottom', gap 208 um.
   ...
-  AS-pnr: I-Mem 1201.155x1347.96 at (316.76,316.76) MX, D-Mem ... at (978.805,1893.705) R0
-  AS-pnr: logo area ... on the top metal (cc_chip_top_tapeout_geom.txt)
-  worst setup slack: Slack:=    1.905
+  AS-pnr: I-Mem 1201.155x1347.96 at (333.0,333.0) MX, D-Mem ... at (963.125,1878.585) R0
+  worst setup slack: Slack:=    2.191
   drc:              No DRC violations were found
-  antenna:          No Violations Found
-  connectivity:     6 total info(s) created.
-  pg_connectivity:  6 total info(s) created.
+  antenna:          Total number of process antenna violations: 1
+  connectivity:     830 total info(s) created.   # dangling rail ends;
+                                                 # antenna: 0 after post
+  pg_connectivity:  836 total info(s) created.
 --- next: ./scripts/innovus/innovus_post.sh -b
 PASS  place & route of cc_chip_top up to 'route'
 \end{lstlisting}
@@ -569,7 +569,7 @@ innovus -batch -files run.tcl -log run -overwrite < /dev/null
 read_db innovus/${DESIGN_TOP}.db
 #                     die            IO ring              core
 floorPlan -site $CORE_SITE -noSnapToGrid \
-  -b {0 0 2600 2600  257 257 2343 2343  291.76 291.76 2307.76 2307.76}
+  -b {0 0 2600 2600  257 257 2343 2343  308 308 2292.08 2292.64}
 \end{lstlisting}
   \scriptsize
   \begin{itemize}
@@ -577,10 +577,11 @@ floorPlan -site $CORE_SITE -noSnapToGrid \
       (name from \cmd{\$XFAB\_PATHS}, like all X-FAB cell names);
       site width 0.56\,\textmu m, row height 4.48\,\textmu m
     \item \cmd{-b}: die, IO and core box given explicitly. Core
-      2016\,\textmu m = 3600 sites $\times$ 450 rows; the 34.76\,\textmu m to the
-      IO ring hold the core power ring
-    \item Core origin $291.76 = 521 \times 0.56$: on the grid of the routing
-      tracks, so the cell pins lie on the tracks
+      3543 sites $\times$ 443 rows; the 50.36\ldots51\,\textmu m to the
+      IO ring hold the core ring and the latch-up guard ring (DokuPV)
+    \item Core origin $308 = 550 \times 0.56$: on the grid of the routing
+      tracks, so the cell pins lie on the tracks; upper/right edge
+      rounded up to whole rows/sites (the rows and the rings end there)
     \item Why \cmd{-noSnapToGrid}: otherwise Innovus snaps the die to
       2599.44\,\textmu m. The IO ring would then be 2085.44\,\textmu m long,
       and the smallest IO filler is 1\,\textmu m: a gap in the supply rails
@@ -689,6 +690,7 @@ ecoRoute -fix_drc                ;  write_db cc_chip_top_routed.db
     core ring      & \cmd{VDD}/\cmd{GND} around the core, 12\,\textmu m wide;
                      horizontal sides \cmd{PG\_LAYER\_H}, vertical
                      \cmd{PG\_LAYER\_V} (top metal)\\
+    guard ring     & MET1 under each core ring; rest by \cmd{02e}\\
     block rings    & \cmd{VDD}/\cmd{GND} around each SRAM macro,
                      8\,\textmu m wide; \cmd{sroute} connects every
                      supply pin of the macro to it\\
@@ -724,14 +726,15 @@ globalNetConnect VDD -type tiehi -instanceBasename * -all
 addRing -nets {VDD GND} -type core_rings -follow core \
   -layer [list top $PG_LAYER_H bottom $PG_LAYER_H \
                left $PG_LAYER_V right $PG_LAYER_V] \
-  -width 12 -spacing 3 -offset 3
+  -width 12 -spacing $PG_RING_S -offset 3    ;# spacing from the gap
 addRing -nets {VDD GND} -type block_rings -around each_block \
   -layer [list ...as above...] -width 8 -spacing 2 -offset 2
 sroute -nets {VDD GND} -connect {blockPin} \
   -blockPin useLef -blockPinTarget {blockring}
 addStripe -nets {VDD GND} -layer $PG_LAYER_V -direction vertical \
   -width 8 -spacing 3 -set_to_set_distance 200 -start_offset 100
-sroute -nets {VDD GND} -connect {corePin padPin}
+sroute -nets {VDD GND} -connect {corePin padPin} -corePinTarget stripe ...
+addRing ... MET1 ... ; editPowerVia ...     ;# guard ring (DokuPV)
 \end{lstlisting}
   \scriptsize
   \begin{itemize}
@@ -741,8 +744,8 @@ sroute -nets {VDD GND} -connect {corePin padPin}
     \item Legacy commands, like the whole flow (see Pitfalls)
     \item Optional before the ring: \cmd{addWellTap},
       \cmd{addEndCap}, if \cmd{WELLTAP\_CELL}/\cmd{ENDCAP\_CELL} are set
-    \item Check: \cmd{cc\_chip\_top\_pg\_connectivity.rpt}, and in the GUI
-      the layers of the ring and the stripes
+    \item Check: \cmd{cc\_chip\_top\_pg\_connectivity.rpt} (rail ends:
+      \emph{dangling wire}), GUI: layers of ring and stripes
   \end{itemize}
 \end{block}
 \end{frame}

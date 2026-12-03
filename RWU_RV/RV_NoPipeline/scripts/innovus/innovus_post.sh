@@ -135,7 +135,7 @@ rm -rf "${DESIGN_TOP}"_{postopt,final}.db timing_pre timing_post \
        "${DESIGN_TOP}"_post_*_pre.rpt "${DESIGN_TOP}"_final_*.rpt \
        "${DESIGN_TOP}"_{density,connectivity,drc,antenna,gds}.rpt \
        "${DESIGN_TOP}"_routed.{v,def} "${DESIGN_TOP}"_lvs.v \
-       "${DESIGN_TOP}".gds "${DESIGN_TOP}"_labels.txt
+       "${DESIGN_TOP}".gds "${DESIGN_TOP}"_noguard.gds "${DESIGN_TOP}"_labels.txt
 
 # ------------------------------------------------------------------------
 # 2./3. Generated run script
@@ -204,6 +204,16 @@ if [ "$STAGE" != "opt" ]; then
   done
 fi
 if [ "$STAGE" = "gds" ]; then
+  # Latch-up guard ring: well/diffusion/implant/contacts under the MET1
+  # guard ring of 02a (02e_rv64_guardring.tcl, GUARD_SPEC in $XFAB_PATHS)
+  if [ -s "${DESIGN_TOP}.gds" ] && [ -s "${DESIGN_TOP}_tapeout_geom.txt" ]; then
+    rm -f "${DESIGN_TOP}_noguard.gds"
+    if gr="$(tclsh "$TCL_DIR/02e_rv64_guardring.tcl" "${DESIGN_TOP}.gds" "${DESIGN_TOP}_tapeout_geom.txt" 2>&1)"; then
+      echo "  guard ring:       ${gr#02e_rv64_guardring: }"
+    else
+      echo "  guard ring:       FAILED: $gr"; RC=1
+    fi
+  fi
   if [ -s "${DESIGN_TOP}.gds" ]; then
     echo "  GDS:              ${DESIGN_TOP}.gds ($(du -h "${DESIGN_TOP}.gds" | cut -f1))"
     echo "  GDS merge:        $(tail -1 "${DESIGN_TOP}_gds.rpt" 2>/dev/null)"
