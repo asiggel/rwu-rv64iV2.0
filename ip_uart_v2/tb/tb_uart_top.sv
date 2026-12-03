@@ -7,6 +7,9 @@
 // T04 TX loopback (4 bytes)  T10 tx_ready interrupt (initial state)
 // T05 TX serial decode       T11 rx_ready threshold interrupt
 // T06 RX serial inject       T12 FIFO flush
+// T13 RX 5/6/7 data bits right-aligned (UART-RX-006)
+// T14 Break keeps the TX FIFO content (UART-TX-005)
+// T15 One RX FIFO pop per multi-cycle DATA read (UART-FI-009)
 // =============================================================================
 `timescale 1ns/1ps
 
@@ -110,6 +113,25 @@ module tb_uart_top;
     wb_sel_s  = 8'hFF;
     @(posedge clk_s);            // rd_ptr advances (NBA); sample BEFORE that
     data      = wb_rdat_s;       // mem[OLD_rd_ptr] — correct FIFO head
+    #1;
+    wb_stb_s  = 1'b0;
+    wb_cyc_s  = 1'b0;
+  endtask
+
+  // Wishbone read with STB held for n cycles, data sampled at the second
+  // edge: the access pattern of the Variant A CPU (EXEC_ST + EXECLD_ST ...).
+  task automatic wb_read_long(input int unsigned addr, input int n,
+                              output logic [63:0] data);
+    @(posedge clk_s); #1;
+    wb_addr_s = UART_AW'(addr);
+    wb_we_s   = 1'b0;
+    wb_stb_s  = 1'b1;
+    wb_cyc_s  = 1'b1;
+    wb_sel_s  = 8'hFF;
+    @(posedge clk_s);
+    @(posedge clk_s);
+    data      = wb_rdat_s;
+    repeat (n-2) @(posedge clk_s);
     #1;
     wb_stb_s  = 1'b0;
     wb_cyc_s  = 1'b0;
@@ -466,6 +488,63 @@ module tb_uart_top;
 
       // Wait for any in-flight TX frame to complete
       #(15 * BIT_PERIOD);
+    end
+
+    // ────────────────────────────────────────────────────────────────────────
+    // T13: 5/6/7 data bits are stored right-aligned
+    // ────────────────────────────────────────────────────────────────────────
+    begin
+      logic [63:0] rd;
+      $display("\nT13  RX 5/6/7 data bits right-aligned");
+      wb_write(OFF_LCR, 64'h00);  rx_send(8'h15, 5, 0, 1); repeat(4) @(posedge clk_s);
+      wb_read(OFF_DATA, rd); check(rd[7:0] == 8'h15, "5N1 0x15 reads 0x15");
+      wb_write(OFF_LCR, 64'h01);  rx_send(8'h2A, 6, 0, 1); repeat(4) @(posedge clk_s);
+      wb_read(OFF_DATA, rd); check(rd[7:0] == 8'h2A, "6N1 0x2A reads 0x2A");
+      wb_write(OFF_LCR, 64'h0A);  rx_send(8'h55, 7, 2, 1); repeat(4) @(posedge clk_s);
+      wb_read(OFF_DATA, rd); check(rd[7:0] == 8'h55, "7E1 0x55 reads 0x55");
+      wb_read(OFF_RIS, rd);  check(rd[4:3] == 2'b00, "7E1: no parity/frame error");
+      wb_write(OFF_LCR, 64'h03);
+    end
+
+    // ────────────────────────────────────────────────────────────────────────
+    // T14: break keeps the TX FIFO; bytes are sent after the break
+    // ────────────────────────────────────────────────────────────────────────
+    begin
+      logic [63:0] rd;
+      logic [7:0]  b;
+      logic        fe;
+      $display("\nT14  Break keeps the TX FIFO content");
+      wb_write(OFF_LCR, 64'h23);                 // 8N1 + break
+      wb_write(OFF_DATA, 64'h41); wb_write(OFF_DATA, 64'h42); wb_write(OFF_DATA, 64'h43);
+      repeat(50) @(posedge clk_s);
+      check(tx_s == 1'b0, "tx_o low during break");
+      wb_read(OFF_FIFOSTAT, rd); check(rd[4:0] == 5'd3, "TX level 3 during break");
+      fork
+        tx_recv_8n1(b, fe);
+        wb_write(OFF_LCR, 64'h03);               // release break
+      join
+      check(b == 8'h41 && !fe, "first byte after break = 0x41");
+      #(25 * BIT_PERIOD);
+      wb_read(OFF_FIFOSTAT, rd); check(rd[5] == 1'b1, "TX FIFO empty after sending");
+    end
+
+    // ────────────────────────────────────────────────────────────────────────
+    // T15: a DATA read with STB held 4 cycles pops exactly one entry
+    // ────────────────────────────────────────────────────────────────────────
+    begin
+      logic [63:0] rd;
+      $display("\nT15  One RX FIFO pop per multi-cycle DATA read");
+      wb_write(OFF_CTRL, 64'h4);                 // rx_flush
+      rx_send(8'hA1, 8, 0, 1); rx_send(8'hA2, 8, 0, 1); rx_send(8'hA3, 8, 0, 1);
+      repeat(4) @(posedge clk_s);
+      wb_read(OFF_FIFOSTAT, rd); check(rd[20:16] == 5'd3, "RX level 3");
+      wb_read_long(OFF_DATA, 4, rd); check(rd[7:0] == 8'hA1, "4-cycle read returns 0xA1");
+      repeat(2) @(posedge clk_s);
+      wb_read(OFF_FIFOSTAT, rd); check(rd[20:16] == 5'd2, "RX level 2 after one read");
+      wb_read_long(OFF_DATA, 4, rd); check(rd[7:0] == 8'hA2, "next read returns 0xA2");
+      wb_read(OFF_DATA, rd);         check(rd[7:0] == 8'hA3, "1-cycle read returns 0xA3");
+      repeat(2) @(posedge clk_s);
+      wb_read(OFF_FIFOSTAT, rd); check(rd[21] == 1'b1, "RX empty");
     end
 
     // ────────────────────────────────────────────────────────────────────────

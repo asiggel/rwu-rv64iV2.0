@@ -119,9 +119,12 @@ module as_uart_top #(
   logic wr_lcr_s, wr_clkdiv_s, wr_ctrl_s, wr_data_s;
   logic wr_rxthres_s;
   logic rd_data_s;
-  // rd_data_s delayed by one clock — aligns RX FIFO pop with the CPU's EXECLD_ST data-capture
-  // phase.  Without this the FIFO pops at the EXEC→EXECLD edge, leaving DATA=0 in EXECLD_ST.
+  // The RX FIFO is popped once, in the cycle after the DATA read strobe ends:
+  // the head must stay valid for the whole access (Variant A holds STB for four
+  // cycles and captures the data in EXECLD_ST), and the pop must not repeat for
+  // every cycle of the strobe (UART-FI-009).
   logic rd_data_r;
+  logic rx_pop_s;
 
   // Configuration registers
   logic [reg_width-1:0] id_reg_s;
@@ -247,7 +250,9 @@ module as_uart_top #(
   assign tx_bit_done_s  = baud16_s && (tx_subcnt_r == 4'd15) && (tx_state_s != TX_IDLE_ST);
   assign tx_data_done_s = (tx_bit_cnt_r == (data_bits_count_s - 3'd1));
   assign tx_busy_s      = (tx_state_s != TX_IDLE_ST);
-  assign tx_rd_s        = (tx_state_s == TX_IDLE_ST) && !tx_empty_s;
+  // No pop during a break: the FSM stays in TX_IDLE_ST, so a pop would drop
+  // the byte without sending it (UART-TX-005).
+  assign tx_rd_s        = (tx_state_s == TX_IDLE_ST) && !tx_empty_s && !break_s;
 
   // TX parity: precomputed from FIFO head before latching into tx_parity_r
   assign tx_data_xor_s = (data_bits_count_s == 3'd5) ? ^tx_data_rd_s[4:0] :
@@ -268,7 +273,10 @@ module as_uart_top #(
 
   // RX event pulses (asserted for one cycle at end of STOP state)
   assign rx_wr_s          = (rx_state_s == RX_STOP_ST) && rx_bit_done_s;
-  assign rx_wr_data_s     = rx_shift_r;
+  // Bits enter rx_shift_r at the MSB, so N < 8 data bits end up in [7:8-N];
+  // shift right by 8-N = ~LCR[1:0] to store them right-aligned (UART-RX-006).
+  assign rx_wr_data_s     = rx_shift_r >> (~lcr_reg_s[1:0]);
+  assign rx_pop_s         = rd_data_r && !rd_data_s && !rx_empty_s;
   assign ev_frame_err_s   = rx_wr_s && !rx_stop_ok_r;
   assign ev_break_det_s   = rx_wr_s && !rx_stop_ok_r && (rx_shift_r == 8'h00);
   assign ev_parity_err_s  = rx_wr_s && rx_parity_err_r && (parity_s != 2'b00);
@@ -436,7 +444,7 @@ module as_uart_top #(
   always_ff @(posedge clk_i, posedge rst_i)
     if (rst_i)
       tx_shift_r <= '0;
-    else if (tx_state_s == TX_IDLE_ST && !tx_empty_s)
+    else if (tx_rd_s)
       tx_shift_r <= tx_data_rd_s;
     else if (tx_bit_done_s && tx_state_s == TX_DATA_ST)
       tx_shift_r <= {1'b0, tx_shift_r[7:1]};
@@ -445,7 +453,7 @@ module as_uart_top #(
   always_ff @(posedge clk_i, posedge rst_i)
     if (rst_i)
       tx_parity_r <= 1'b0;
-    else if (tx_state_s == TX_IDLE_ST && !tx_empty_s)
+    else if (tx_rd_s)
       tx_parity_r <= tx_parity_precomp_s;
 
   // RX FSM block 1: delay
@@ -553,7 +561,7 @@ module as_uart_top #(
       rx_timeout_d <= rx_timeout_s;
     end
 
-  // rd_data_s delay register — see declaration comment above
+  // DATA read strobe of the previous cycle, for the pop at the end of the access
   always_ff @(posedge clk_i, posedge rst_i)
     if (rst_i) rd_data_r <= 1'b0;
     else       rd_data_r <= rd_data_s;
@@ -697,7 +705,7 @@ module as_uart_top #(
     .full_o        (rx_full_s),
     .almost_full_o (),
     .half_full_o   (rx_half_s),
-    .rd_en_i       (rd_data_r && !rx_empty_s),
+    .rd_en_i       (rx_pop_s),
     .data_rd_o     (rx_data_rd_s),
     .empty_o       (rx_empty_s),
     .almost_empty_o(),
