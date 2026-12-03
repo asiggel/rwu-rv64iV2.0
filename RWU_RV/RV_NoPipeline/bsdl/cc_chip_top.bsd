@@ -10,7 +10,7 @@
 --     left corner (spec: pin plan; scripts/02_rv64_floorplan_pnr.tcl,
 --     PAD_ORDER). No package: the die is bonded chip-on-board, so these are
 --     the final pin numbers.
---   * IDCODE 0xDEADBEEF is a placeholder: no JEDEC manufacturer code
+--   * IDCODE 0x1A064001: test chip, manufacturer field 0 (no JEDEC code)
 --   * not yet run through a BSDL syntax/semantics checker
 --------------------------------------------------------------------------------
 
@@ -51,12 +51,13 @@ entity cc_chip_top is
   attribute TAP_SCAN_MODE  of tms_i  : signal is true;
   attribute TAP_SCAN_OUT   of tdo_o  : signal is true;
   attribute TAP_SCAN_RESET of trst_i : signal is true;   -- TRST*, active low
-  attribute TAP_SCAN_CLOCK of tck_i  : signal is (25.0e6, BOTH);
+  attribute TAP_SCAN_CLOCK of tck_i  : signal is (10.0e6, BOTH);   -- timed for 10 MHz
 
   attribute INSTRUCTION_LENGTH of cc_chip_top : entity is 8;
 
   -- Opcodes not listed act as BYPASS (ir_decode default branch); 3, 5, 6, 7
-  -- (RUNBIST, USERCODE, CLAMP, HIGHZ) are decoded but not implemented.
+  -- (RUNBIST, USERCODE, CLAMP, HIGHZ) are not implemented and act as BYPASS.
+  -- Test-Logic-Reset selects IDCODE.
   attribute INSTRUCTION_OPCODE of cc_chip_top : entity is
     "EXTEST   (00000000), " &
     "INTEST   (00000001), " &
@@ -71,11 +72,12 @@ entity cc_chip_top is
 
   attribute INSTRUCTION_PRIVATE of cc_chip_top : entity is "IMEM, SCANTEST";
 
-  -- 0xDEADBEEF: version 0xD, part 0xEADB, manufacturer 0x777
+  -- 0x1A064001: version 1, part 0xA064 (Variant A, RV64), manufacturer 0
+  -- (test chip, no JEDEC manufacturer code)
   attribute IDCODE_REGISTER of cc_chip_top : entity is
-    "1101"              &   -- version
-    "1110101011011011"  &   -- part number
-    "11101110111"       &   -- manufacturer (placeholder)
+    "0001"              &   -- version
+    "1010000001100100"  &   -- part number
+    "00000000000"       &   -- manufacturer (none)
     "1";                    -- mandatory LSB
 
   attribute REGISTER_ACCESS of cc_chip_top : entity is

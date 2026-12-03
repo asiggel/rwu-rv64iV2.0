@@ -36,8 +36,9 @@ module ir_cell #(parameter bit IR_RST_VAL = 1'b0)  // reset value of this IR bit
           inter_s <= ser_i; // serial load
   end // always_ff @ (posedge tck_i, posedge trst_s)
 
+  // Update FF on the falling TCK edge in Update-IR/Update-DR (IEEE 1149.1)
   // Slave FF — async reset/preset to IR_RST_VAL (parameter constant → clean FDCE or FDPE, no set+reset conflict)
-  always_ff @(posedge tck_i, posedge trst_s)
+  always_ff @(negedge tck_i, posedge trst_s)
   begin
     if(trst_s == 1)
       data_out_s <= IR_RST_VAL;

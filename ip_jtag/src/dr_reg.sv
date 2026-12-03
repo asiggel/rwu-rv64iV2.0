@@ -19,7 +19,9 @@ module dr_reg #(parameter dr_width = 8)
 
   logic	[dr_width:0] ser_s;
 
-  assign ser_s[0] = ser_i;
+  // ser_i enters the MSB, bit 0 is next to ser_o: LSB shifted first
+  // (IEEE 1149.1, JTAG-OI-01).
+  assign ser_s[dr_width] = ser_i;
    
   genvar i;
   generate
@@ -32,14 +34,14 @@ module dr_reg #(parameter dr_width = 8)
                       .dr_upd_i(dr_upd_i),
                       .mode_i(mode_i),
                       .data_i(data_i[i]),
-                      .ser_i(ser_s[i]),
+                      .ser_i(ser_s[i+1]),
                       .data_o(data_o[i]),
-                      .ser_o(ser_s[i+1])
+                      .ser_o(ser_s[i])
                      );
     end
   endgenerate
 
-  assign ser_o = ser_s[dr_width];
+  assign ser_o = ser_s[0];
 
 endmodule : dr_reg
 

@@ -14,6 +14,9 @@ import as_pack::*;
 //      the pin levels; a second pattern reaches the pins at Update-DR.
 //   3. INTEST: the input cells drive the core, the pins keep their values.
 //   4. BYPASS: the pins and the core inputs are functional again.
+//   0. Before 1 (IEEE 1149.1 conformance, LSB first as a board-test tool):
+//      IDCODE selected by Test-Logic-Reset, IR capture value ...01,
+//      1-bit BYPASS for 0xFF and for the unimplemented opcode 0x05.
 // Cell numbers as in cc_bscan.sv / bsdl/cc_chip_top.bsd.
 module tb_rv64i ();
   localparam int tclk_2_t = 500;   // half TCK period, 1 MHz TCK
@@ -40,6 +43,8 @@ module tb_rv64i ();
 
   int   fd;
   logic [n_cells-1:0] din_s, dout_s, exp_s, pre1_s, pre2_s, mask_s;
+  logic [63:0]        nout_s;            // n-bit DR scans (IDCODE, BYPASS)
+  logic [7:0]         irc_s;             // IR capture value
 
   as_top_mem DUT (.clk_i(clk_s),
                   .rst_i(rst_s),
@@ -99,6 +104,20 @@ module tb_rv64i ();
     trst_s = 1'b1;
     #(tclk_2_t/2);                       // drive a quarter period before posedge
     jtag_sw_rst(tclk_2_t);
+
+    // 0. TAP conformance
+    jtag_dr_n(tclk_2_t, 32, 64'h0, nout_s);
+    check("Test-Logic-Reset selects IDCODE 0x1A064001", nout_s[31:0] == 32'h1A06_4001);
+    jtag_ir_capture(tclk_2_t, 8'hFF, irc_s);
+    check("IR captures 0xF1 (bits [1:0] = 01 first at TDO)", irc_s == 8'hF1);
+    jtag_dr_n(tclk_2_t, 16, 64'hB38F, nout_s);
+    check("BYPASS (0xFF) delays TDI by one bit", nout_s[15:0] == 16'h671E);
+    jtag_load_ir(tclk_2_t, 8'h05);
+    jtag_dr_n(tclk_2_t, 16, 64'hB38F, nout_s);
+    check("unimplemented opcode 0x05 acts as BYPASS", nout_s[15:0] == 16'h671E);
+    jtag_load_ir(tclk_2_t, 8'h04);
+    jtag_dr_n(tclk_2_t, 32, 64'h0, nout_s);
+    check("IDCODE (0x04) reads 0x1A064001", nout_s[31:0] == 32'h1A06_4001);
 
     // 1. SAMPLE/PRELOAD
     // GPIO 3..0 enabled, 7..4 disabled (driven by the TB) in both patterns.
@@ -216,13 +235,55 @@ module tb_rv64i ();
     tms_s = 1; #(2*cl_2_t); // Select-IR-Scan
     tdi_s = 0; tms_s = 0; #(2*cl_2_t); // Capture-IR
     tdi_s = 0; tms_s = 0; #(2*cl_2_t); // Shift-IR (dummy: parallel load absorbs this slot)
-    for (int i = 7; i > 0; i--)
+    for (int i = 0; i < 7; i++)
     begin
       tdi_s = ir[i]; tms_s = 0; #(2*cl_2_t); // Shift-IR
     end
-    tdi_s = ir[0]; tms_s = 1; #(2*cl_2_t); // Exit1-IR
+    tdi_s = ir[7]; tms_s = 1; #(2*cl_2_t); // Exit1-IR
     tdi_s = 0; tms_s = 1; #(2*cl_2_t); // Update-IR
     tdi_s = 0; tms_s = 0; #(2*cl_2_t); // Run-Test-Idle
+  end
+  endtask
+
+  // From Run-Test/Idle: DR scan of n bits, LSB first; dout[k] is the k-th
+  // bit seen at TDO.
+  task jtag_dr_n(int cl_2_t, int n, logic [63:0] din, output logic [63:0] dout);
+  begin
+    dout = '0;
+    tdi_s = 0; tms_s = 1; #(2*cl_2_t); // -> Select-DR-Scan
+    tdi_s = 0; tms_s = 0; #(2*cl_2_t); // -> Capture-DR
+    tdi_s = 0; tms_s = 0; #(2*cl_2_t); // -> Shift-DR
+    for (int i = 0; i < n; i++)
+    begin
+      tdi_s = din[i];
+      tms_s = (i == n - 1);
+      @(posedge tck_s);
+      dout[i] = tdo_s;
+      #(cl_2_t + cl_2_t/2);
+    end
+    tdi_s = 0; tms_s = 1; #(2*cl_2_t); // -> Update-DR
+    tdi_s = 0; tms_s = 0; #(2*cl_2_t); // -> Run-Test-Idle
+  end
+  endtask
+
+  // From Run-Test/Idle: IR scan that loads ir (LSB first) and returns the
+  // captured value as seen at TDO.
+  task jtag_ir_capture(int cl_2_t, logic [7:0] ir, output logic [7:0] cap);
+  begin
+    tdi_s = 0; tms_s = 1; #(2*cl_2_t); // -> Select-DR-Scan
+    tdi_s = 0; tms_s = 1; #(2*cl_2_t); // -> Select-IR-Scan
+    tdi_s = 0; tms_s = 0; #(2*cl_2_t); // -> Capture-IR
+    tdi_s = 0; tms_s = 0; #(2*cl_2_t); // -> Shift-IR
+    for (int i = 0; i < 8; i++)
+    begin
+      tdi_s = ir[i];
+      tms_s = (i == 7);
+      @(posedge tck_s);
+      cap[i] = tdo_s;
+      #(cl_2_t + cl_2_t/2);
+    end
+    tdi_s = 0; tms_s = 1; #(2*cl_2_t); // -> Update-IR
+    tdi_s = 0; tms_s = 0; #(2*cl_2_t); // -> Run-Test-Idle
   end
   endtask
 

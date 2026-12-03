@@ -36,8 +36,9 @@ module dr_cell ( input logic  tck_i,      // Base clock
           inter_s <= ser_i; // serial load
   end // always_ff @ (posedge tck_i, posedge trst_s)
 
+  // Update FF on the falling TCK edge in Update-IR/Update-DR (IEEE 1149.1)
   // Slave FF
-  always_ff @(posedge tck_i, posedge trst_s)
+  always_ff @(negedge tck_i, posedge trst_s)
   begin
     if(trst_s == 1)
       data_out_s <= 0;

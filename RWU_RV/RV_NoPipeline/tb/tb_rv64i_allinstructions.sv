@@ -196,14 +196,14 @@ module tb_rv64i ();
     tms_s = 1; #(2*clk_2_t); // Select-DR-Scan
     tms_s = 1; #(2*clk_2_t); // Select-IR-Scan
     tdi_s = 0; tms_s = 0; #(2*clk_2_t); // Capture-IR
-    tdi_s = ir[7]; tms_s = 0; #(2*clk_2_t); // Shift-IR
-    tdi_s = ir[6]; tms_s = 0; #(2*clk_2_t); // Shift-IR
-    tdi_s = ir[5]; tms_s = 0; #(2*clk_2_t); // Shift-IR
-    tdi_s = ir[4]; tms_s = 0; #(2*clk_2_t); // Shift-IR
-    tdi_s = ir[3]; tms_s = 0; #(2*clk_2_t); // Shift-IR
-    tdi_s = ir[2]; tms_s = 0; #(2*clk_2_t); // Shift-IR
+    tdi_s = ir[0]; tms_s = 0; #(2*clk_2_t); // Shift-IR
     tdi_s = ir[1]; tms_s = 0; #(2*clk_2_t); // Shift-IR
-    tdi_s = ir[0]; tms_s = 1; #(2*clk_2_t); // Exit1-IR
+    tdi_s = ir[2]; tms_s = 0; #(2*clk_2_t); // Shift-IR
+    tdi_s = ir[3]; tms_s = 0; #(2*clk_2_t); // Shift-IR
+    tdi_s = ir[4]; tms_s = 0; #(2*clk_2_t); // Shift-IR
+    tdi_s = ir[5]; tms_s = 0; #(2*clk_2_t); // Shift-IR
+    tdi_s = ir[6]; tms_s = 0; #(2*clk_2_t); // Shift-IR
+    tdi_s = ir[7]; tms_s = 1; #(2*clk_2_t); // Exit1-IR
     tdi_s = 0; tms_s = 1; #(2*clk_2_t); // Update-IR
     tdi_s = 0; tms_s = 0; #(2*clk_2_t); // Run-Test_idle
   end
@@ -215,11 +215,11 @@ module tb_rv64i ();
     tdi_s = 0; tms_s = 1; #(2*clk_2_t); // Select-DR-Scan
     tdi_s = 0; tms_s = 0; #(2*clk_2_t); // Capture-DR
     tdi_s = 0; tms_s = 0; #(2*clk_2_t); // Shift-DR ??
-    for(int i=sc01_length_in-1;i>0;i--)
+    for (int i = 0; i < sc01_length_in-1; i++)
     begin
       tdi_s = dr[i]; tms_s = 0; #(2*clk_2_t); // Shift-DR
     end
-    tdi_s = dr[0]; tms_s = 1; #(2*clk_2_t); // Exit1-DR
+    tdi_s = dr[sc01_length_in-1]; tms_s = 1; #(2*clk_2_t); // Exit1-DR
     tdi_s = 0; tms_s = 0; #(2*clk_2_t); // Pause-DR
   end
   endtask // jtag_shift_in_dr_to_pause
@@ -245,11 +245,11 @@ module tb_rv64i ();
     tdi_s = 0; tms_s = 1; #(2*clk_2_t); // Select-DR-Scan
     tdi_s = 0; tms_s = 0; #(2*clk_2_t); // Capture-DR
     tdi_s = 0; tms_s = 0; #(2*clk_2_t); // Shift-DR ??
-    for(int i=im_length_in-1;i>0;i--)
+    for (int i = 0; i < im_length_in-1; i++)
     begin
       tdi_s = dr[i]; tms_s = 0; #(2*clk_2_t); // Shift-DR
     end
-    tdi_s = dr[0]; tms_s = 1; #(2*clk_2_t); // Exit1-DR
+    tdi_s = dr[im_length_in-1]; tms_s = 1; #(2*clk_2_t); // Exit1-DR
     tdi_s = 0; tms_s = 1; #(2*clk_2_t); // Update-DR
     tdi_s = 0; tms_s = 0; #(2*clk_2_t); // Run-Test_idle
   end

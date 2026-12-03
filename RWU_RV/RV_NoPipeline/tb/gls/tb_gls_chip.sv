@@ -170,11 +170,11 @@ module tb_gls ();
     tdi_s = 0; tms_s = 1; #(2*tck_2_t); // Select-DR-Scan
     tdi_s = 0; tms_s = 0; #(2*tck_2_t); // Capture-DR
     tdi_s = 0; tms_s = 0; #(2*tck_2_t); // Shift-DR
-    for (int i = im_scan_length-1; i > 0; i--)
+    for (int i = 0; i < im_scan_length-1; i++)
     begin
       tdi_s = dr[i]; tms_s = 0; #(2*tck_2_t);
     end
-    tdi_s = dr[0]; tms_s = 1; #(2*tck_2_t); // Exit1-DR
+    tdi_s = dr[im_scan_length-1]; tms_s = 1; #(2*tck_2_t); // Exit1-DR
     tdi_s = 0; tms_s = 1; #(2*tck_2_t);     // Update-DR
     tdi_s = 0; tms_s = 0; #(2*tck_2_t);     // Run-Test/Idle
   end
@@ -346,11 +346,11 @@ module tb_gls ();
     tms_s = 1; #(2*tck_2_t);             // Select-IR-Scan
     tdi_s = 0; tms_s = 0; #(2*tck_2_t);  // Capture-IR
     tdi_s = 0; tms_s = 0; #(2*tck_2_t);  // Shift-IR
-    for (int i = 7; i > 0; i--)
+    for (int i = 0; i < 7; i++)
     begin
       tdi_s = ir[i]; tms_s = 0; #(2*tck_2_t);
     end
-    tdi_s = ir[0]; tms_s = 1; #(2*tck_2_t); // Exit1-IR
+    tdi_s = ir[7]; tms_s = 1; #(2*tck_2_t); // Exit1-IR
     tdi_s = 0; tms_s = 1; #(2*tck_2_t);     // Update-IR
     tdi_s = 0; tms_s = 0; #(2*tck_2_t);     // Run-Test/Idle
   end

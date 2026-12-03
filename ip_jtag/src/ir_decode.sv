@@ -90,7 +90,7 @@ module ir_decode (input logic                dr_shift_i,   // distribute it to t
         3 :     begin // RUNBIST          - BYPASS
                   sel_tdo_o = 'h0;
                   ext_o_s   = 1'b0;
-                  by_o_s    = {dr_shift_i, 1'b0};
+                  by_o_s    = {dr_shift_i, dr_clock_i};
                   bs_o_s    = {dr_shift_i, 1'b0, 1'b0};
                   id_o_s    = {dr_shift_i, 1'b0, 1'b0, 1'b0};
                   im_o_s    = {dr_shift_i, 1'b0, 1'b0, 1'b0};
@@ -107,10 +107,10 @@ module ir_decode (input logic                dr_shift_i,   // distribute it to t
                   sc01_clock_o = 1'b0;
                   sc01_o_s  = 1'b0;
                 end
-        5 :     begin // USERCODE         - USERCODE ?? not implemented  ??
+        5 :     begin // USERCODE         - not implemented: BYPASS
                   sel_tdo_o = 'h0;
                   ext_o_s   = 1'b0;
-                  by_o_s    = {dr_shift_i, 1'b0};
+                  by_o_s    = {dr_shift_i, dr_clock_i};
                   bs_o_s    = {dr_shift_i, 1'b0, 1'b0};
                   id_o_s    = {dr_shift_i, 1'b0, 1'b0, 1'b0};
                   im_o_s    = {dr_shift_i, 1'b0, 1'b0, 1'b0};
@@ -120,7 +120,7 @@ module ir_decode (input logic                dr_shift_i,   // distribute it to t
         6 :     begin // CLAMP            - BYPASS
                   sel_tdo_o = 'h0;
                   ext_o_s   = 1'b0;
-                  by_o_s    = {dr_shift_i, 1'b0};
+                  by_o_s    = {dr_shift_i, dr_clock_i};
                   bs_o_s    = {dr_shift_i, 1'b0, 1'b0};
                   id_o_s    = {dr_shift_i, 1'b0, 1'b0, 1'b0};
                   im_o_s    = {dr_shift_i, 1'b0, 1'b0, 1'b0};
@@ -130,7 +130,7 @@ module ir_decode (input logic                dr_shift_i,   // distribute it to t
         7 :     begin // HIGHZ            - BYPASS
                   sel_tdo_o = 'h0;
                   ext_o_s   = 1'b0;
-                  by_o_s    = {dr_shift_i, 1'b0};
+                  by_o_s    = {dr_shift_i, dr_clock_i};
                   bs_o_s    = {dr_shift_i, 1'b0, 1'b0};
                   id_o_s    = {dr_shift_i, 1'b0, 1'b0, 1'b0};
                   im_o_s    = {dr_shift_i, 1'b0, 1'b0, 1'b0};
@@ -167,10 +167,11 @@ module ir_decode (input logic                dr_shift_i,   // distribute it to t
                   sc01_clock_o = 1'b0;
                   sc01_o_s  = 1'b0;
                 end
+      // Undecoded opcodes act as BYPASS (IEEE 1149.1, JTAG-OI-03).
       default : begin
                   sel_tdo_o = 'h0;
                   ext_o_s   = 1'b0;
-                  by_o_s    = {dr_shift_i, 1'b0};
+                  by_o_s    = {dr_shift_i, dr_clock_i};
                   bs_o_s    = {dr_shift_i, 1'b0, 1'b0};
                   id_o_s    = {dr_shift_i, 1'b0, 1'b0, 1'b0};
                   im_o_s    = {dr_shift_i, 1'b0, 1'b0, 1'b0};

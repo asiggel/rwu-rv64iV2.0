@@ -140,11 +140,11 @@ module tb_rv64i ();
     tms_s = 1; #(2*cl_2_t); // Select-IR-Scan
     tdi_s = 0; tms_s = 0; #(2*cl_2_t); // Capture-IR
     tdi_s = 0; tms_s = 0; #(2*cl_2_t); // Shift-IR (dummy: parallel load absorbs this slot)
-    for (int i = 7; i > 0; i--)
+    for (int i = 0; i < 7; i++)
     begin
       tdi_s = ir[i]; tms_s = 0; #(2*cl_2_t); // Shift-IR
     end
-    tdi_s = ir[0]; tms_s = 1; #(2*cl_2_t); // Exit1-IR
+    tdi_s = ir[7]; tms_s = 1; #(2*cl_2_t); // Exit1-IR
     tdi_s = 0; tms_s = 1; #(2*cl_2_t); // Update-IR
     tdi_s = 0; tms_s = 0; #(2*cl_2_t); // Run-Test-Idle
   end

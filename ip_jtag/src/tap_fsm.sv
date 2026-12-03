@@ -129,14 +129,13 @@ module tap_fsm ( input  logic tck_i,          // Base clock
       ir_shift_o <= ir_shift_s;
   end
   
+  // The update flip-flops (ir_cell, dr_cell) are clocked on the falling TCK
+  // edge and use this strobe as a synchronous enable, so it is taken directly
+  // from the state: the update happens on the falling edge in Update-IR /
+  // Update-DR, as IEEE 1149.1 requires (JTAG-OI-06). A registered strobe
+  // would delay it by one falling edge into the next state.
   assign ir_upd_s      = (state_s == update_ir_st) ? 1 : 0;
-  always_ff @(negedge tck_i, posedge trst_s)
-  begin
-    if (trst_s)
-      ir_upd_o <= 0;
-    else
-      ir_upd_o <= ir_upd_s;
-  end
+  assign ir_upd_o      = ir_upd_s;
   
   assign ir_clock_s    = ((state_s == shift_ir_st) | (state_s == capture_ir_st)) ? 1 : 0;
   always_ff @(negedge tck_i, posedge trst_s)
@@ -160,14 +159,9 @@ module tap_fsm ( input  logic tck_i,          // Base clock
       dr_shift_o <= dr_shift_s;
   end
   
+  // see ir_upd_o (JTAG-OI-06)
   assign dr_upd_s      = (state_s == update_dr_st) ? 1 : 0;
-  always_ff @(negedge tck_i, posedge trst_s)
-  begin
-    if (trst_s)
-      dr_upd_o <= 0;
-    else
-      dr_upd_o <= dr_upd_s;
-  end
+  assign dr_upd_o      = dr_upd_s;
   
   assign dr_clock_s    = ((state_s == shift_dr_st) | (state_s == capture_dr_st)) ? 1 : 0;
   always_ff @(negedge tck_i, posedge trst_s)

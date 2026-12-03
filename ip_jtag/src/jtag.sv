@@ -42,8 +42,10 @@ module jtag ( input logic  tck_i,        // Test Clock
   logic	tdo_ena_s;
 
   logic	[ir_width:0]   ser_ir_s;
-  localparam logic [ir_width-1:0] ir_rst_s  = 'h96;  // IR reset value (constant → clean FDCE/FDPE per bit)
-  localparam logic [ir_width-1:0] ir_data_s = 'hf1;  // IR capture value (constant)
+  // IEEE 1149.1: Test-Logic-Reset selects IDCODE (JTAG-OI-02).
+  localparam logic [ir_width-1:0] ir_rst_s  = 'h04;
+  // Capture value; IEEE 1149.1 requires bits [1:0] = 01 next to TDO.
+  localparam logic [ir_width-1:0] ir_data_s = 'hf1;
   logic [ir_width-1:0] ir_s; //IR
   logic		       tdo_ir_s;
 
@@ -84,7 +86,9 @@ module jtag ( input logic  tck_i,        // Test Clock
   //----------------------------------------
   // IR
   //----------------------------------------
-  assign ser_ir_s[0] = tdi_i;
+  // TDI enters the MSB, bit 0 is next to TDO: the LSB is shifted first, as
+  // IEEE 1149.1 and the BSDL opcodes assume (JTAG-OI-01).
+  assign ser_ir_s[ir_width] = tdi_i;
   genvar i;
   generate
     for (i=0;i<ir_width;i++)
@@ -96,13 +100,13 @@ module jtag ( input logic  tck_i,        // Test Clock
                       .ir_clock_i(ir_clock_s), // from FSM
                       .ir_upd_i(ir_upd_s),     // from FSM
                       .data_i(ir_data_s[i]),   // from constant
-                      .ser_i(ser_ir_s[i]),     // from tdi_i and internal
+                      .ser_i(ser_ir_s[i+1]),   // from tdi_i and internal
                       .data_o(ir_s[i]),        // to ir_decode; IR
-                      .ser_o(ser_ir_s[i+1])    // to 2nd tdo mux
+                      .ser_o(ser_ir_s[i])      // to 2nd tdo mux
                      );
     end
   endgenerate
-  assign tdo_ir_s = ser_ir_s[ir_width];        // to to 2nd tdo mux
+  assign tdo_ir_s = ser_ir_s[0];               // to to 2nd tdo mux
 
   //----------------------------------------
   // IR Decode
@@ -134,7 +138,9 @@ module jtag ( input logic  tck_i,        // Test Clock
   //----------------------------------------
   // IDCODE Data Register
   //----------------------------------------
-  assign id_data_s  = 'hdeadbeef;
+  // Test chip without a JEDEC manufacturer code: version 1, part 0xA064
+  // (Variant A, RV64), manufacturer 0 (not assigned by JEDEC), LSB 1.
+  assign id_data_s  = 32'h1A06_4001;
   dr_reg #(.dr_width(32)) idcode (.tck_i(tck_i), // from IO
                   .trst_i(jtag_rst_s),           // from rst OR
                   .mode_i(id_mode_s),            // from IR-Decode
