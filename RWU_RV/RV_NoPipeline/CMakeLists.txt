@@ -290,7 +290,7 @@ if(SAILTEST AND SIMULATOR STREQUAL "xsim" AND NOT WAVES)
 # Ergebnis in build/blocktests/sim/error.txt, Logs je IP daneben.
 # -------------------------------------------------
 option(BLOCKTESTS "Blocktests der IPs in der Regression" ON)
-set(BLOCKTEST_IPS ip_jtag ip_gpio ip_cgu ip_icu ip_trapcsr)
+set(BLOCKTEST_IPS ip_jtag ip_gpio ip_cgu ip_icu ip_dmem ip_imem ip_trapcsr)
 if(BLOCKTESTS AND NOT WAVES)
     list(JOIN BLOCKTEST_IPS "," BLOCKTEST_CSV)
     add_custom_target(sim_blocktests

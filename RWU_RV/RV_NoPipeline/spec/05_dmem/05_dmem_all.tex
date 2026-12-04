@@ -19,6 +19,8 @@
   \hline
   0.1 & 2026-11-20 & CC & First version, derived from the RTL in \texttt{ip\_dmem/src} \\
   \hline
+  0.2 & 2026-12-04 & CC & Review spec/RTL/tests: block test \texttt{cc\_dmem\_tb} (DMEM-03 closed), no separate kernel clock, unmapped data addresses \\
+  \hline
 \end{tabularx}
 \end{table}
 
@@ -43,8 +45,8 @@ D-Mem0 is the only writable memory of Variant~A. It holds \texttt{.data},
         (\texttt{LB}, \texttt{LBU}, \texttt{LH}, \texttt{LHU}, \texttt{LW}, \texttt{LWU}, \texttt{LD};
         \texttt{SB}, \texttt{SH}, \texttt{SW}, \texttt{SD}) \\
   \hline
-  yes & Separate Kernel Clock & \texttt{clk\_core\_s} (\texttt{clk\_div\_s} in \texttt{as\_top\_mem});
-        1.25\,MHz recommended (Section~\ref{subsec:clockReqNoPipeline}) \\
+  no  & Separate Kernel Clock & one clock \texttt{clk\_i} = \texttt{clk\_div\_s} (core clock)
+        for bus side and array (Section~\ref{subsec:clockReqNoPipeline}) \\
   \hline
   yes & Synchronous read & read data is registered; valid one clock after the address \\
   \hline
@@ -218,6 +220,12 @@ behavioural model returns the old value, the low-power SPRAM macro does not defi
 it. The CPU never uses it: a store does not read, and the next load is at
 least three clock cycles later.
 
+\paragraph{Unmapped data addresses.}
+Only D-Mem0 (64\,KiB window) and the peripherals in Table~\ref{tab:sysmap}
+are decoded. A store to any other address is ignored, a load returns 0; there
+is no access fault, because the master BPI does not evaluate ACK
+(Section~\ref{subsec:asMasterBpi}).
+
 \paragraph{After reset.}
 Neither the array nor the read register is reset; the contents are undefined
 after power-up and are kept over a reset of \texttt{rst\_i}. Software must
@@ -264,15 +272,24 @@ behavioural model.
 %-----------------------------------------------------------------------------
 \subsection{Verification}
 
-The load/store behaviour is covered by the CPU-level tests of
-\texttt{RV\_NoPipeline}: the cocotb programs \texttt{instr01loadbyte} to
-\texttt{instr05loadhalfu} and the ISS scoreboard (\texttt{cocotb/iss.py}), and
-the xsim regression (Section~\ref{sec:simtest01}). The cocotb trap tests
-\texttt{illegal\_load} and \texttt{illegal\_store} check that the reserved
-encodings trap and leave memory and \texttt{rd} unchanged. There is no stand-alone
-testbench for \texttt{ip\_dmem} (\texttt{ip\_dmem/tb} is empty).
+Block test \texttt{ip\_dmem/tb/cc\_dmem\_tb.sv} (xsim and Verilator, part
+of the regression) checks \texttt{as\_dmem\_top} against a byte-array
+reference model that does not share the lane logic of the RTL:
+\texttt{SD}/\texttt{LD}; \texttt{SB}, \texttt{SH}, \texttt{SW} to every
+lane with the neighbouring bytes unchanged; all seven load types with sign and
+zero extension (Tables~\ref{tab:asDmemStore} and~\ref{tab:asDmemLoad});
+partial \texttt{SEL}, \texttt{STB}\,=\,0 and \texttt{CYC}\,=\,0 give no
+ACK and no write; the read register follows the address one clock later, also
+in idle bus cycles; 2000 random stores and loads of all sizes, then all
+1024 words are compared.
 
-%-----------------------------------------------------------------------------
+At CPU level the cocotb programs \texttt{instr01loadbyte} to
+\texttt{instr05loadhalfu} with the ISS scoreboard (\texttt{cocotb/iss.py}),
+the xsim regression (Section~\ref{sec:simtest01}) and the Sail reference
+tests cover the load/store instructions. The cocotb trap tests
+\texttt{illegal\_load} and \texttt{illegal\_store} check that the reserved
+encodings trap and leave memory and \texttt{rd} unchanged.
+
 \subsection{Open Items}
 
 \begin{table}[H]
@@ -292,8 +309,8 @@ testbench for \texttt{ip\_dmem} (\texttt{ip\_dmem/tb} is empty).
             and clears the memory and register enables. Tests: cocotb
             \texttt{test\_traps.illegal\_load} / \texttt{illegal\_store} (both variants). \\
   \hline
-  DMEM-03 & No unit testbench for \texttt{ip\_dmem}; for formal verification the
-            store/load tables above are the reference. \\
+  DMEM-03 & \emph{Closed 2026-12-04:} block test \texttt{cc\_dmem\_tb}
+            (previously no unit testbench for \texttt{ip\_dmem}). \\
   \hline
 \end{tabularx}
 \end{table}

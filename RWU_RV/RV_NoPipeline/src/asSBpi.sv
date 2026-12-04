@@ -37,16 +37,18 @@ module as_slave_bpi #( parameter addr_width = 64,
                        input  logic                  wb_s_cyc_i  // high for complete bus cycle
                      );
 
+  logic valid_transfer_s;
+  logic all_sel_s;
+
   //===========================================
   // Wishbone Classic Protocol Implementation
   //===========================================
   
   // Valid transaction when CYC and STB are both asserted
-  logic valid_transfer_s;
   assign valid_transfer_s = wb_s_cyc_i & wb_s_stb_i;
   
-  // Check if all SEL bits are set (full word transfer)
-  logic all_sel_s;
+  // Access size comes from the side band (D-Mem) or is always 64 bit
+  // (registers); a partial SEL is therefore not supported and gets no ACK.
   assign all_sel_s = &wb_s_sel_i;
   
   //===========================================

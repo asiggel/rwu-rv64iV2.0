@@ -1,1 +1,10 @@
-Wishbone Slave BPI.
+\label{subsec:imemBus}
+The I-Mem has no bus slave and no slave BPI. The CPU instruction port goes
+through \texttt{mInstrBpi} (\texttt{as\_master\_bpi}, Section~\ref{subsec:asMasterBpi}),
+which is only wiring: its Wishbone address output drives \asimemAddrPinInt
+directly, the read data comes back from \asimemDatoPinInt, and ACK is tied to 1.
+STB, CYC, SEL and WE of this master are not connected.
+The only write path is the JTAG I-Mem scan chain (instruction \texttt{I\_MEM}):
+during a JTAG write a multiplexer in \texttt{as\_top\_mem} replaces the PC by
+the address from the scan chain. The data bus of the CPU cannot reach the I-Mem
+(Harvard architecture, Section~\ref{subsec:noCacheVariant}).

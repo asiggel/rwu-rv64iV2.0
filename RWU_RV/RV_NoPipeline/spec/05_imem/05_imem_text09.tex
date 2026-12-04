@@ -1,3 +1,13 @@
 The kernel is one single-port RAM with a synchronous write and a synchronous
 read (Table~\ref{tab:asImemModes}). A write is done at the rising edge of
 TCK when the write bit of the JTAG data register is set.
+In function mode \asimemWePinInt is ignored (\texttt{WEn}\,=\,1), so the
+I-Mem cannot be written with the core clock.
+
+\paragraph{Verification.}
+Block test \texttt{ip\_imem/tb/cc\_imem\_tb.sv} (xsim and Verilator, part
+of the regression): load-mode writes with \texttt{tck\_i}, no read in load
+mode (output keeps the last word), synchronous read in function mode,
+\texttt{addr\_i[1:0]} ignored, no write in function mode, clock selection,
+all 8192 words written and read back. At chip level \texttt{instr99loadimem}
+loads a whole program through JTAG without preload.

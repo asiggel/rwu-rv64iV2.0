@@ -356,9 +356,9 @@ chapter after this one.
   \hline
   \textbf{No.} & \textbf{Method} & \textbf{What is checked} & \textbf{Reference} & \textbf{Status} \\
   \hline
-  1 & Directed system tests (Section~\ref{sec:dirtests}) & one instruction or one peripheral function per test; JTAG load and DFT tests & expected GPIO value, written into each test & 65 of 65 pass \\
+  1 & Directed system tests (Section~\ref{sec:dirtests}) & one instruction or one peripheral function per test; JTAG load and DFT tests & expected GPIO value, written into each test & 78 of 78 pass \\
   \hline
-  2 & ISS scoreboard (Section~\ref{sec:isstest}) & register file after every instruction of the directed tests; trap and interrupt timing & own Python ISS (\texttt{iss.py}) & 57 tests and trap tests pass \\
+  2 & ISS scoreboard (Section~\ref{sec:isstest}) & register file after every instruction of the directed tests; trap and interrupt timing & own Python ISS (\texttt{iss.py}) & 59 programs and trap tests pass \\
   \hline
   3 & Architecture tests against Sail (Section~\ref{sec:sailtest}) & RV64I and Zicsr privilege tests of RISC-V International, own CSR, WFI and interrupt tests & Sail RISC-V model & 73 of 74 pass, 1 known deviation \\
   \hline
@@ -366,7 +366,7 @@ chapter after this one.
   \hline
   5 & Code coverage (Section~\ref{sec:coverage}) & which RTL lines method~1 executes & --- & report per regression \\
   \hline
-  6 & Block tests & each IP alone (\texttt{ip\_*/tb}: UART, ICU, JTAG, GPIO, FIFO, CGU, \ldots) & expected values in the testbench & JTAG, GPIO, CGU, ICU, trap CSR in the regression (\texttt{sim\_blocktests}); others manual \\
+  6 & Block tests & each IP alone (\texttt{ip\_*/tb}: UART, ICU, JTAG, GPIO, FIFO, CGU, \ldots) & expected values in the testbench & JTAG, GPIO, CGU, ICU, D-Mem, I-Mem, trap CSR in the regression (\texttt{sim\_blocktests}); others manual \\
   \hline
   7 & Gate-level simulation & netlist after synthesis and layout & directed tests & lab (Cadence), open \\
   \hline

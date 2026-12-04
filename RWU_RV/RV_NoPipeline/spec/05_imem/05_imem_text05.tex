@@ -2,7 +2,10 @@ The \asimemg is the internal instruction memory of the \aschip.
 
 \paragraph{General Features: }
 \begin{itemize}
-  \item 32\;KiB (8192 words of 32\,bit), word addressed (\texttt{addr\_i[14:2]})
+  \item 32\;KiB (8192 words of 32\,bit), word addressed (\texttt{addr\_i[14:2]});
+    \texttt{addr\_i[1:0]} is ignored. Only PC bits \texttt{[14:0]} are
+    connected: a PC above \texttt{0x7FFC} wraps around to the start of the
+    I-Mem, there is no instruction access fault.
   \item One single-port RAM: on silicon the XH018 low-power SPRAM macro
     (Section~\ref{subsec:sramSelectionA}), in simulation a behavioural
     model with the same clocking

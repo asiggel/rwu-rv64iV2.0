@@ -9,9 +9,13 @@
   \hline
   Supply &  &  \\
   \hline
-  Clock & clk\_i & clk\_i \\
+  Clock & clk\_i & clk\_div\_s (function mode) \\
   \hline
-  Bus & System Bus & Wishbone \\
+  & tck\_i & tck\_i (load mode) \\
+  \hline
+  Mode & im\_mode\_i & im\_mode\_s (JTAG IR = \texttt{I\_MEM}) \\
+  \hline
+  Bus & None & -- (Section~\ref{subsec:imemBus}) \\
   \hline
   Interrupt & None &  - \\
   \hline

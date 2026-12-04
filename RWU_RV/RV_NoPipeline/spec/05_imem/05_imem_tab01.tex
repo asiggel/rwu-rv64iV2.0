@@ -7,8 +7,14 @@
    & Generic \asimemg Feature Set & Details \\
   \hline
   \hline
-  yes & Seperate Kernel Clock & \texttt{clk\_core\_s} (CGU $\div$ 80); 1.25\;MHz recommended,
+  no & Separate Kernel Clock & Function mode: \texttt{clk\_div\_s} (core clock);
+    load mode: \texttt{tck\_i} (clock multiplexer, Table~\ref{tab:asImemModes});
     see Clock Concept Section~\ref{subsec:clockReqNoPipeline} \\
+  \hline
+  yes & Capacity & 32\;KiB = 8192 words $\times$ 32\,bit \\
+  \hline
+  no & Bus Slave & none; the CPU fetches directly, the JTAG loader writes
+    directly (Section~\ref{subsec:imemBus}) \\
   \hline
   no & FIFO Data Buffering & no \\
   \hline
