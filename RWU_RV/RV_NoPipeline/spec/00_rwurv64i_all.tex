@@ -334,36 +334,289 @@
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 \chapter{Test and Debug}
 
-\section{Simulation Test Suite}
+\section{Verification Overview}
 \label{sec:simtest01}
 
-The \texttt{RV\_NoPipeline} project includes a
-regression test suite driven by CMake.
-Each test assembles a dedicated firmware program, runs it under xsim, and checks
-the result via GPIO output (0x55\,=\,pass, 0xFF\,=\,fail) or a waveform monitor.
+The CPU and the SoC are verified with several independent methods. Each
+method has its own reference (oracle), so that an error in one reference
+does not hide an error in the RTL.
+Table~\ref{tab:verifoverview} lists them; the following sections describe
+each method. Design-for-test (scan, boundary scan) is described in the
+chapter after this one.
+
+\begin{table}[H]
+\centering
+\caption{Verification methods of Variant~A (status 2026-12-04)}
+\label{tab:verifoverview}
+{\footnotesize
+\begin{tabularx}{\textwidth}{|p{0.4cm}|p{2.5cm}|X|p{2.3cm}|p{2.0cm}|}
+  \hline
+  \textbf{No.} & \textbf{Method} & \textbf{What is checked} & \textbf{Reference} & \textbf{Status} \\
+  \hline
+  1 & Directed system tests (Section~\ref{sec:dirtests}) & one instruction or one peripheral function per test; JTAG load and DFT tests & expected GPIO value, written into each test & 65 of 65 pass \\
+  \hline
+  2 & ISS scoreboard (Section~\ref{sec:isstest}) & register file after every instruction of the directed tests; trap and interrupt timing & own Python ISS (\texttt{iss.py}) & 57 tests and trap tests pass \\
+  \hline
+  3 & Architecture tests against Sail (Section~\ref{sec:sailtest}) & RV64I and Zicsr privilege tests of RISC-V International, own CSR, WFI and interrupt tests & Sail RISC-V model & 73 of 74 pass, 1 known deviation \\
+  \hline
+  4 & Random programs (Section~\ref{sec:riscvdv}) & random instruction streams, trace compared step by step & Sail RISC-V model & 10 programs pass, generator limited \\
+  \hline
+  5 & Code coverage (Section~\ref{sec:coverage}) & which RTL lines method~1 executes & --- & report per regression \\
+  \hline
+  6 & Block tests & each IP alone (\texttt{ip\_*/tb}: UART, ICU, JTAG, FIFO, CGU, \ldots) & expected values in the testbench & see IP chapters \\
+  \hline
+  7 & Gate-level simulation & netlist after synthesis and layout & directed tests & lab (Cadence), open \\
+  \hline
+\end{tabularx}}
+\end{table}
+
+\section{Directed System Tests}
+\label{sec:dirtests}
+
+The regression is driven by CMake. Each test assembles its own firmware
+(\texttt{rv64Sim/<test>.asm}), simulates the whole chip
+(\texttt{as\_top\_mem}) with xsim or Verilator and checks the result:
+\begin{verbatim}
+rm -rf build
+cmake -S . -B build -DSIMULATOR=xsim  # or verilator
+cmake --build build --target collect_errors
+\end{verbatim}
+The result is written to \texttt{regression.txt}.
+A test passes when the firmware writes the expected value to GPIO0
+(instruction tests: the value given per test in \texttt{CMakeLists.txt};
+peripheral tests: 0x55\,=\,pass, 0xFF\,=\,fail).
+With \texttt{-DCOVERAGE=ON} the same run collects code coverage
+(Section~\ref{sec:coverage}).
+
+\begin{table}[H]
+\centering
+\caption{Directed system tests (regression)}
+\label{tab:dirtests}
+{\footnotesize
+\begin{tabularx}{\textwidth}{|p{3.6cm}|X|}
+  \hline
+  \textbf{Test} & \textbf{Checks} \\
+  \hline
+  \texttt{instr01}\ldots\texttt{instr49} & one RV64I instruction each: loads, stores, ALU (register and immediate, 64 and 32~bit ``W'' forms), branches, \texttt{jal}, \texttt{jalr}, \texttt{lui}, \texttt{auipc} \\
+  \hline
+  \texttt{instr51}\ldots\texttt{instr56} & CSR instructions \texttt{csrrw/s/c} and \texttt{csrrwi/si/ci} \\
+  \hline
+  \texttt{instr57}\ldots\texttt{instr60} & \texttt{mret}, \texttt{fence}, \texttt{ecall}, \texttt{ebreak} \\
+  \hline
+  \texttt{readgpioid} & bus access to a peripheral: read the GPIO0 ID register \\
+  \hline
+  \texttt{uart\_tx}, \texttt{uart\_rx} & UART0 end to end (Section~\ref{subsec:uartsimtest}) \\
+  \hline
+  \texttt{instr99loadimem} & I-Mem built without preload (\texttt{IMEM\_NO\_PRELOAD}); the testbench powers up with the TAP in reset, loads the whole program via JTAG (Section~\ref{subsec:imemLoad}), releases the CPU reset and checks the program result \\
+  \hline
+  \texttt{instr99bscan} & boundary scan: SAMPLE/PRELOAD, EXTEST, INTEST, BYPASS (Section~\ref{sec:dftbscan}) \\
+  \hline
+  \texttt{instr99scantest} & scan mode via JTAG (\texttt{SCANTEST}) and return to functional mode (Section~\ref{sec:dftscan}) \\
+  \hline
+\end{tabularx}}
+\end{table}
 
 \subsection{UART0 Simulation Tests}
 \label{subsec:uartsimtest}
 
-Two system-level tests verify UART0 end-to-end.
-Firmware uses \texttt{CLKDIV\,=\,4}, giving a bit period of
+The firmware uses \texttt{CLKDIV\,=\,4}, giving a bit period of
 $16 \times 4 \times 800\,\text{ns} = 51\,200\,\text{ns}$ at the 1.25\,MHz core clock.
+\begin{itemize}
+  \item \texttt{uart\_tx}: the firmware writes twelve ASCII bytes
+    (\textit{``Hello Rocker''}) to the TX FIFO, polling STATUS[0] (tx\_busy)
+    before each write. The testbench decodes each 8N1 frame on
+    \texttt{uart0\_tx\_o} and compares it with the expected string.
+  \item \texttt{uart\_rx}: the testbench sends an 8N1 stream
+    (\textit{``We will rock you.''}, 17~bytes) to \texttt{uart0\_rx\_i}. The
+    firmware polls FIFOSTAT[21] (rx\_empty), reads DATA and compares every
+    byte.
+\end{itemize}
 
-\paragraph{uart\_tx}
-Firmware writes twelve ASCII bytes (\textit{``Hello Rocker''}) to the UART TX FIFO
-one by one, polling STATUS[0] (tx\_busy) before each write.
-The testbench monitors \texttt{uart0\_tx\_o} and decodes each 8N1 frame,
-comparing against the expected string.
-On success GPIO\,=\,0x55 is written.
+\section{ISS Scoreboard (cocotb)}
+\label{sec:isstest}
 
-\paragraph{uart\_rx}
-The testbench injects a pre-built 8N1 serial stream
-(\textit{``We will rock you.''}, 17\,bytes) onto \texttt{uart0\_rx\_i}.
-Firmware polls FIFOSTAT[21] (rx\_empty) until cleared, then reads the DATA
-register; each received byte is compared against the expected ASCII value.
-On full match GPIO\,=\,0x55; on any mismatch GPIO\,=\,0xFF.
+\texttt{cocotb/} runs the same programs with cocotb~2.1 and compares the
+register file with a Python instruction set simulator (\texttt{iss.py})
+after every retired instruction. Further cocotb tests check traps
+(precise interrupt entry, all exception causes, vectored \texttt{mtvec},
+\texttt{wfi}) and interrupt timing with functional coverage
+(\texttt{test\_traps.py}, \texttt{test\_irq*.py}; the trap test bodies are
+shared with Variant~B). The ISS is our own model: it finds differences
+between RTL and the intended behaviour, but not a misunderstanding of the
+specification that both share. Method~3 closes this gap.
 
-\subsubsection{RX FIFO Pop Bug (Fixed 2026-06-05)}
+\section{Architecture Tests against Sail}
+\label{sec:sailtest}
+
+\texttt{sailtest/} compares the CPU with the Sail RISC-V model, the formal
+reference model of RISC-V International. Both are in the repository:
+the official test suite \texttt{riscv-arch-test}~3.10.0 (subset
+\texttt{rv64i\_m/I} and \texttt{rv64i\_m/privilege}) and the prebuilt Sail
+release 2026-11-16 (\texttt{sail\_riscv\_sim}~0.16).
+\begin{verbatim}
+source /tools/Xilinx/Vivado/2024.2/settings64.sh
+python3 sailtest/run_sailtest.py --out <work dir>
+\end{verbatim}
+For each test the script
+\begin{enumerate}
+  \item compiles the test twice: for the DUT and for Sail. Only the
+    interrupt macros differ (DUT: ICU0 registers, Sail: its interrupt
+    generator); they are padded to the same size, so both programs have the
+    same addresses,
+  \item simulates the DUT with xsim (\texttt{tb/tb\_rv64i\_sailtest.sv}). The
+    tests need more memory than the chip has, so the DUT is built with the
+    simulation define \texttt{ARCHTEST\_MEM} (I-Mem 2\,MiB, D-Mem window
+    4\,MiB); the CPU is unchanged,
+  \item runs Sail with a configuration that describes this CPU
+    (RV64I, Zicsr, M-mode only, misaligned accesses trap, \texttt{ebreak}
+    writes \texttt{mtval}\,=\,0),
+  \item compares the signatures (memory areas written by the test) word by
+    word.
+\end{enumerate}
+
+\begin{table}[H]
+\centering
+\caption{Architecture tests against Sail}
+\label{tab:sailtests}
+{\footnotesize
+\begin{tabularx}{\textwidth}{|p{3.2cm}|X|p{2.0cm}|}
+  \hline
+  \textbf{Tests} & \textbf{Checks} & \textbf{Result} \\
+  \hline
+  \texttt{rv64i\_m/I} (51) & all RV64I instructions with many operand combinations & 51 pass \\
+  \hline
+  \texttt{rv64i\_m/privilege} (18) & \texttt{ecall}, \texttt{ebreak}, misaligned branch/jump targets, misaligned loads and stores & 18 pass \\
+  \hline
+  \texttt{csr-01} & all CSR instruction forms; WARL/WLRL fields of \texttt{mtvec}, \texttt{mepc}, \texttt{mcause}, \texttt{mie}, \texttt{mip}, \texttt{mstatus}; \texttt{misa} and ID CSRs; \texttt{minstret} counting and write priority; \texttt{mcycle} runs; \texttt{mhpmcounter}/\texttt{mhpmevent} read-only zero; \texttt{mcountinhibit} stops the counters & pass \\
+  \hline
+  \texttt{csr-illegal-01} & writes to read-only CSRs, CSRs that must not exist in an M-mode-only hart, reserved SYSTEM encodings: illegal-instruction exception with \texttt{mcause}, \texttt{mepc}, \texttt{mtval} & pass \\
+  \hline
+  \texttt{csr-impl-01} & \texttt{time}, where the DUT knowingly differs (Table~\ref{tab:saildev}) & known deviation \\
+  \hline
+  \texttt{wfi-01} & \texttt{wfi} with an enabled, pending interrupt and \texttt{mstatus.MIE}\,=\,0 continues without trap; \texttt{wfi} woken by an interrupt that arrives during \texttt{wfi} (UART0 TX) traps with \texttt{mepc} after \texttt{wfi} & pass \\
+  \hline
+  \texttt{irq-01} & external interrupt: pending without trap, trap when MIE is set, masking by \texttt{mie}, enabling by \texttt{mret}, vectored \texttt{mtvec}, \texttt{ecall} with a disabled pending interrupt & pass \\
+  \hline
+\end{tabularx}}
+\end{table}
+
+Not tested: Zifencei (the CPU cannot write its I-Mem), software and timer
+interrupts (no CLINT in Variant~A).
+
+\begin{table}[H]
+\centering
+\caption{Known differences between DUT and Sail}
+\label{tab:saildev}
+{\footnotesize
+\begin{tabularx}{\textwidth}{|p{3.0cm}|X|p{2.8cm}|}
+  \hline
+  \textbf{CSR} & \textbf{Behaviour} & \textbf{Assessment} \\
+  \hline
+  \texttt{time} (0xC01) & DUT: illegal instruction (no CLINT); Sail: reads \texttt{mtime} & Zicntr only partially implemented (Table~\ref{tab:asTrapCsr}), test \texttt{csr-impl-01} \\
+  \hline
+  \texttt{mcountinhibit}\newline bits 31\ldots3 & DUT: read-only zero; Sail: writable & both legal (WARL; the hpm counters are zero), not compared \\
+  \hline
+  \texttt{mtvec} MODE 2/3 & DUT clears MODE[1]; Sail keeps the old value & both legal (WARL), not compared \\
+  \hline
+  \texttt{mstatus.MPP} after reset & DUT 3 (M); Sail 0 & Sail value not legal for an M-only hart; not compared \\
+  \hline
+\end{tabularx}}
+\end{table}
+
+\section{Random Programs}
+\label{sec:riscvdv}
+
+\texttt{sailtest/riscvdv/} runs random programs of \texttt{riscv-dv}
+(CHIPS Alliance) on the DUT and on Sail. A signature would only show the
+final state, so the two instruction traces are compared step by step: PC,
+instruction word and the register written with its value.
+\begin{verbatim}
+cd sailtest/riscvdv
+# generate with pygen:
+python3 run_riscvdv.py --out <dir> --python <py>
+# programs generated elsewhere:
+python3 run_riscvdv.py --out <dir> --asm <asm dir>
+\end{verbatim}
+\texttt{<py>} is a Python interpreter with pyvsc and pyboolector.
+The target \texttt{rv64i\_nopipe} describes the CPU: RV64I and Zicsr,
+M-mode only, aligned loads and stores only, implemented CSRs.
+Two generators exist:
+\begin{itemize}
+  \item \texttt{pygen}, the Python port (in the repository, runs
+    locally). It is incomplete: several instruction streams, sub-programs
+    and the \texttt{ebreak} test are missing or fail, and it emits
+    misaligned accesses although the target forbids them. The test handler
+    of riscv-dv then ends the program, so the programs are short
+    (Table~\ref{tab:riscvdvres}).
+  \item The SystemVerilog generator, the reference implementation. It
+    needs a commercial simulator; in the lab Xcelium generates the
+    programs (target \texttt{sailtest/riscvdv/target\_sv/rv64i\_nopipe}),
+    \texttt{--asm} compares them at home.
+\end{itemize}
+\begin{table}[H]
+\centering
+\caption{riscv-dv programs (pygen) against Sail, 2026-12-04, 3 seeds per test}
+\label{tab:riscvdvres}
+{\footnotesize
+\begin{tabularx}{\textwidth}{|p{4.6cm}|X|}
+  \hline
+  \textbf{Test} & \textbf{Result (instructions compared)} \\
+  \hline
+  \texttt{riscv\_arithmetic\_basic\_test} & 3 pass (3\,899, 8\,637, 9\,825) \\
+  \hline
+  \texttt{riscv\_jump\_stress\_test} & 3 pass (278, 2\,138, 3\,843) \\
+  \hline
+  \texttt{riscv\_rand\_instr\_test} & 1 pass (229); 2 do not assemble (generator) \\
+  \hline
+  \texttt{riscv\_rand\_jump\_test} & 2 pass (214, 226); 1 does not assemble \\
+  \hline
+  \texttt{riscv\_mmu\_stress\_test} & 1 pass (213); 2 do not assemble \\
+  \hline
+  \texttt{riscv\_no\_fence\_test}, \texttt{riscv\_illegal\_instr\_test} & generator fails (pygen) \\
+  \hline
+\end{tabularx}}
+\end{table}
+No difference between DUT and Sail was found (10 programs, 29\,502
+instructions). The coverage of random programs is still small; the next
+step is the SystemVerilog generator in the lab.
+
+\section{Code Coverage}
+\label{sec:coverage}
+
+\begin{verbatim}
+cmake -S . -B build_cov -DSIMULATOR=xsim -DCOVERAGE=ON
+cmake --build build_cov --target collect_errors
+cmake --build build_cov --target coverage_report
+\end{verbatim}
+Every test of the regression writes an xsim code-coverage database
+(statement, branch, condition, toggle). \texttt{coverage\_report} creates
+one report per test and merges them with \texttt{scripts/cov\_merge.py}
+into \texttt{build\_cov/coverage/uncovered.txt}: all RTL lines of
+\texttt{src/} and \texttt{ip\_*} that no test executed (\texttt{xcrg}~2024.2
+crashes when it merges more than one database itself).
+Findings of the first run (2026-12-04): \texttt{wfi} was never executed in
+the regression (now covered by \texttt{wfi-01}, Section~\ref{sec:sailtest}),
+the TAP states Pause-DR/IR and Exit2-DR/IR were never visited, several
+ICU, trap-CSR and instruction-decode lines were not reached.
+
+\section{Bugs Found by Simulation}
+\label{sec:bugsfound}
+
+\subsection{Missing Counter CSRs (Fixed 2026-12-04)}
+\label{subsec:csrhpmbug}
+
+The architecture tests against Sail (Section~\ref{sec:sailtest}) showed
+that \texttt{cc\_trap\_csr} raised an illegal-instruction exception for
+\texttt{mhpmcounter3}\ldots\texttt{31} and
+\texttt{mhpmevent3}\ldots\texttt{31}. The privileged specification
+requires these CSRs (they may be read-only zero). They now read zero and
+ignore writes. In the same step the optional \texttt{mcountinhibit} was
+added (CY, IR). The fix is in the shared unit, so it applies to all
+variants; the block test \texttt{cc\_trap\_csr\_tb} and \texttt{csr-01}
+check it. The directed tests and the ISS had not found it, because they
+were written from the same reading of the specification.
+
+\subsection{RX FIFO Pop Bug (Fixed 2026-06-05)}
 \label{subsubsec:rxfifobug}
 
 During development, UART RX reads returned 0x00 for every received byte.

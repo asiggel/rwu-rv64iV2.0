@@ -131,12 +131,26 @@ package as_pack;
   localparam int       nr_regs          = 32;
 
   // memories & peripherals
+`ifdef ARCHTEST_MEM
+  // Simulation only (riscv-arch-test, sailtest/): the tests need up to
+  // 1.2 MB code (jal-01) and 12 KB data. I-Mem 2 MiB from 0x0, D-Mem window
+  // 4 MiB with the test data at 0x200000. The CPU is unchanged.
+  /* verilator lint_off UNUSEDPARAM */
+  localparam int       dmemdepth        = 524288;
+  localparam int       dmem_addr_width  = 22;
+  localparam int       imemdepth        = 524288;
+  /* verilator lint_on UNUSEDPARAM */
+  localparam int       imem_addr_width  = 21;
+  localparam logic [63:0] dmem_window_end = 64'h00000000_003FFFFF;
+`else
   /* verilator lint_off UNUSEDPARAM */ // used by flat-SRAM modules (asIMem, old asTopMem) not compiled in the Cache build
   localparam int       dmemdepth        = 1024; // amount of double words (if reg_width = 64); 1024 doubles = 8192 bytes => addr_width = 13
   localparam int       dmem_addr_width  = 13;   // address for all bytes (8192 double words * 8 Bytes = 65536 Bytes => 16 bit address)
   localparam int       imemdepth        = 8192; // 12 bit address, but the lower 2 will not be used; word alligned
   /* verilator lint_on UNUSEDPARAM */
   localparam int       imem_addr_width  = 15;   // (8192 words accessible => 15 - 2 bits address)
+  localparam logic [63:0] dmem_window_end = 64'h00000000_0000FFFF; // D-Mem decoded 64 KiB, aliases every 8 KiB
+`endif
   localparam int       cgu_addr_width   = 8;
   
 

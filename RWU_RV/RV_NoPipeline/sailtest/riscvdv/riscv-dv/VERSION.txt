@@ -1,0 +1,3 @@
+riscv-dv f557b89ed6881a20515481a2585e9d004cd9642b (2026-10-28)
+https://github.com/chipsalliance/riscv-dv
+subset: pygen/ (Python generator), yaml/base_testlist.yaml, user_extension/

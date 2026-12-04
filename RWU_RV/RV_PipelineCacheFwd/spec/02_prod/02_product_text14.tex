@@ -79,9 +79,17 @@ ignored and they read as the fixed value given.
   0x344 & \texttt{mip}       & 0 & Read-only levels \texttt{MSIP}[3], \texttt{MTIP}[7],
     \texttt{MEIP}[11] of the synchronised inputs. \\
   \hline
+  0x320 & \texttt{mcountinhibit} & 0 & \texttt{CY}[0]\,=\,1 stops \texttt{mcycle},
+    \texttt{IR}[2]\,=\,1 stops \texttt{minstret}; all other bits 0. \\
+  \hline
+  0x323\ldots\newline 0x33F & \texttt{mhpmevent3}\ldots\newline \texttt{mhpmevent31} & 0 & Read-only zero, writes are ignored (no event counters). \\
+  \hline
   0xB00 & \texttt{mcycle}    & 0 & Counts every core clock cycle; writable. \\
   \hline
   0xB02 & \texttt{minstret}  & 0 & Counts retired instructions (not trapping ones); writable. \\
+  \hline
+  0xB03\ldots\newline 0xB1F & \texttt{mhpmcounter3}\ldots\newline \texttt{mhpmcounter31} & 0 & Read-only zero, writes are ignored. The privileged
+    specification requires these CSRs and allows them to be zero. \\
   \hline
   0xC00\newline 0xC02 & \texttt{cycle}\newline \texttt{instret} & -- & Read-only shadows of
     \texttt{mcycle}/\texttt{minstret}. \\
@@ -203,9 +211,15 @@ memory nor \texttt{rd}), vectored \texttt{mtvec} and \texttt{wfi}.
 \paragraph{Open items.}
 \begin{itemize}
   \item A CLINT (\texttt{mtime}, \texttt{mtimecmp}, \texttt{msip}) is not
-    yet on the chip; the CPU inputs are ready for it. The \texttt{time}
-    CSR (0xC01) is not implemented and traps as illegal.
-  \item \texttt{mcountinhibit} is not implemented (illegal).
+    yet on the chip; the CPU inputs are ready for it.
+  \item \textbf{\texttt{time} CSR (0xC01) not implemented.} The counter
+    extension Zicntr is only partially implemented: \texttt{cycle} and
+    \texttt{instret} exist, \texttt{time} raises an illegal-instruction
+    exception, because \texttt{time} is the read-only shadow of the CLINT
+    register \texttt{mtime}, which this chip does not have. The ISA string
+    is therefore RV64I\_Zicsr (without Zicntr). Software measures time with
+    \texttt{cycle} (or \texttt{mcycle}) and the known core clock; a trap
+    handler may emulate \texttt{time} from \texttt{mcycle}.
   \item ICU0 provisions 8 source slots but only 3 are wired to real
     hardware (GPIO0, UART0, QSPI0); connecting a future interrupt-capable peripheral only requires
     wiring it into one of the 5 remaining slots

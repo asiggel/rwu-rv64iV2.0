@@ -1,0 +1,4 @@
+Sail RISC-V model, prebuilt release 2026-11-16-a2ad4b5
+https://github.com/riscv/sail-riscv/releases/tag/2026-11-16-a2ad4b5
+sail-riscv-Linux-x86_64.tar.gz (bin/, share/; include/ omitted)
+sail_riscv_sim --version: 0.16

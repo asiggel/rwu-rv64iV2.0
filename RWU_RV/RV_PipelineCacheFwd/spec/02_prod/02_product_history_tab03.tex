@@ -53,5 +53,10 @@
     bus change confined to the BPIs (kernel-side contract, parameter
     \texttt{BPI\_TYPE}); kernels unchanged (CC) \\
   \hline
+  Trap and Interrupt Unit (CSR table, open items) & 2026-12-04 &
+    \texttt{mhpmcounter3..31}/\texttt{mhpmevent3..31} read-only zero instead of
+    illegal; \texttt{mcountinhibit} (CY, IR) implemented; \texttt{time}
+    not implemented, Zicntr partial (CC) \\
+  \hline
 \end{tabularx}
 \end{table}

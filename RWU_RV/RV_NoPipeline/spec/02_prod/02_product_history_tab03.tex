@@ -45,5 +45,10 @@
     Toolchain version filled in (GCC~14.2.0, Binutils~2.43.1); QSPI removed,
     single core, host link via UART0 (CC) \\
   \hline
+  Trap and Interrupt Unit (CSR table, open items) & 2026-12-04 &
+    \texttt{mhpmcounter3..31}/\texttt{mhpmevent3..31} read-only zero instead of
+    illegal; \texttt{mcountinhibit} (CY, IR) implemented; \texttt{time}
+    not implemented, Zicntr partial (CC) \\
+  \hline
 \end{tabularx}
 \end{table}

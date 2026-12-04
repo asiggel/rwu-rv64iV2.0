@@ -20,8 +20,13 @@ Implemented CSRs (all others raise an illegal-instruction exception)
   0x342  mcause      rw      bit 63 and code[3:0] stored (WLRL)
   0x343  mtval       rw
   0x344  mip         r       MSIP[3], MTIP[7], MEIP[11]: levels of the inputs
+  0x320  mcountinhibit rw    CY[0] stops mcycle, IR[2] stops minstret;
+                             other bits 0 (no hpm counters)
+  0x323..0x33F mhpmevent3..31   rw  read-only zero (writes ignored)
   0xB00  mcycle      rw      counts every clk_i cycle
   0xB02  minstret    rw      counts instret_i
+  0xB03..0xB1F mhpmcounter3..31 rw  read-only zero (writes ignored); the
+                             privileged spec requires them, they may be 0
   0xC00  cycle       r       read-only shadow of mcycle
   0xC02  instret     r       read-only shadow of minstret
   0xF11  mvendorid   r       0 (non-commercial)
@@ -120,10 +125,13 @@ module cc_trap_csr #(parameter logic [63:0] HART_ID   = 64'd0,
   logic [63:0] mtval_r;
   logic [63:0] mcycle_r;
   logic [63:0] minstret_r;
+  logic        mcountinhibit_cy_r;
+  logic        mcountinhibit_ir_r;
 
   logic [63:0] mstatus_s;
   logic [63:0] mcause_s;
   logic [63:0] mip_s;
+  logic [63:0] mcountinhibit_s;
   logic [63:0] irq_act_s;     // pending and enabled in mie
   logic [3:0]  irq_code_s;
   logic        trap_s;
@@ -140,6 +148,7 @@ module cc_trap_csr #(parameter logic [63:0] HART_ID   = 64'd0,
   assign mstatus_s = MPP_M_C | {56'b0, mstatus_mpie_r, 3'b0, mstatus_mie_r, 3'b0};
   assign mcause_s  = {mcause_int_r, 59'b0, mcause_code_r};
   assign mip_s     = {52'b0, sync2_r[0], 3'b0, sync2_r[2], 3'b0, sync2_r[1], 3'b0};
+  assign mcountinhibit_s = {61'b0, mcountinhibit_ir_r, 1'b0, mcountinhibit_cy_r};
   assign irq_act_s = mip_s & mie_r;
 
   assign wfi_wake_o    = |irq_act_s;
@@ -186,6 +195,7 @@ module cc_trap_csr #(parameter logic [63:0] HART_ID   = 64'd0,
       12'h342: rd_data_o = mcause_s;
       12'h343: rd_data_o = mtval_r;
       12'h344: rd_data_o = mip_s;
+      12'h320: rd_data_o = mcountinhibit_s;
       12'hB00: rd_data_o = mcycle_r;
       12'hB02: rd_data_o = minstret_r;
       12'hC00: rd_data_o = mcycle_r;
@@ -198,7 +208,7 @@ module cc_trap_csr #(parameter logic [63:0] HART_ID   = 64'd0,
       default:
       begin
         rd_data_o  = 64'd0;
-        rd_known_s = 1'b0;
+        rd_known_s = (rd_instr_i[31:20] inside {[12'h323:12'h33F], [12'hB03:12'hB1F]});
       end
     endcase
   end
@@ -229,6 +239,7 @@ module cc_trap_csr #(parameter logic [63:0] HART_ID   = 64'd0,
       12'h341: wr_old_s = mepc_r;
       12'h342: wr_old_s = mcause_s;
       12'h343: wr_old_s = mtval_r;
+      12'h320: wr_old_s = mcountinhibit_s;
       12'hB00: wr_old_s = mcycle_r;
       12'hB02: wr_old_s = minstret_r;
       default: wr_old_s = 64'd0;
@@ -361,7 +372,7 @@ module cc_trap_csr #(parameter logic [63:0] HART_ID   = 64'd0,
       mcycle_r <= 64'd0;
     else if (wr_s && (wr_addr_s == 12'hB00))
       mcycle_r <= wr_new_s;
-    else
+    else if (!mcountinhibit_cy_r)
       mcycle_r <= mcycle_r + 64'd1;
   end
 
@@ -371,8 +382,22 @@ module cc_trap_csr #(parameter logic [63:0] HART_ID   = 64'd0,
       minstret_r <= 64'd0;
     else if (wr_s && (wr_addr_s == 12'hB02))
       minstret_r <= wr_new_s;
-    else if (instret_i)
+    else if (instret_i && !mcountinhibit_ir_r)
       minstret_r <= minstret_r + 64'd1;
+  end
+
+  always_ff @(posedge clk_i, posedge rst_i)
+  begin
+    if (rst_i)
+    begin
+      mcountinhibit_cy_r <= 1'b0;
+      mcountinhibit_ir_r <= 1'b0;
+    end
+    else if (wr_s && (wr_addr_s == 12'h320))
+    begin
+      mcountinhibit_cy_r <= wr_new_s[0];
+      mcountinhibit_ir_r <= wr_new_s[2];
+    end
   end
 
 endmodule : cc_trap_csr
