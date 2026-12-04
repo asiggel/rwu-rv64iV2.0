@@ -17,6 +17,13 @@
 //   T9  Masking removes a source from arbitration (lower-prio winner instead)
 //   T10 CTRL.GIE gates icu_irq_o only, not IRQID/valid
 //   T11 All-idle sanity: no sources pending -> valid=0, irq_o=0
+//   T12 Priority 0 is a valid priority: a pending source with PRIO = 0 must
+//       be reported in IRQID (not id 0 = GPIO0)
+//   T13 Bus access rules: ID read-only, partial byte select gets no ACK and
+//       writes nothing, ICR/ISR and unmapped offsets read 0, 256-byte alias
+//   T14 Reserved bits of IMSC/PRIO/CTRL read 0
+//   T15 Source already high at reset release sets RIS once; clearing RIS
+//       while the source stays high does not set it again (edge semantics)
 // =============================================================================
 `timescale 1ns/1ps
 import as_pack::*;
@@ -50,6 +57,11 @@ module cc_icu_tb;
     .wbdAddr_i(wbdAddr_i), .wbdDat_i(wbdDat_i), .wbdDat_o(wbdDat_o),
     .wbdWe_i(wbdWe_i), .wbdSel_i(wbdSel_i), .wbdStb_i(wbdStb_i),
     .wbdAck_o(wbdAck_o), .wbdCyc_i(wbdCyc_i),
+    .s_awaddr_i('0), .s_awvalid_i(1'b0), .s_awready_o(),
+    .s_wdata_i('0), .s_wstrb_i('0), .s_wvalid_i(1'b0), .s_wready_o(),
+    .s_bresp_o(), .s_bvalid_o(), .s_bready_i(1'b0),
+    .s_araddr_i('0), .s_arvalid_i(1'b0), .s_arready_o(),
+    .s_rdata_o(), .s_rresp_o(), .s_rvalid_o(), .s_rready_i(1'b0),
     .irq_src_i(irq_src_i), .icu_irq_o(icu_irq_o)
   );
 
@@ -89,6 +101,15 @@ module cc_icu_tb;
     wbdAddr_i=addr; wbdWe_i=0; wbdSel_i='1; wbdStb_i=1; wbdCyc_i=1;
     @(posedge clk_i); #1; rdata=wbdDat_o;
     @(negedge clk_i); wbdStb_i=0; wbdCyc_i=0;
+  endtask
+
+  task automatic wb_write_sel(input logic [ADDR_W-1:0] addr, input logic [DATA_W-1:0] data,
+                              input logic [wbdSel-1:0] sel, output logic ack);
+    @(negedge clk_i);
+    wbdAddr_i=addr; wbdDat_i=data; wbdWe_i=1; wbdSel_i=sel; wbdStb_i=1; wbdCyc_i=1;
+    #1 ack = wbdAck_o;
+    @(posedge clk_i); #1;
+    @(negedge clk_i); wbdStb_i=0; wbdCyc_i=0; wbdWe_i=0; wbdSel_i='1;
   endtask
 
   task automatic do_reset();
@@ -266,14 +287,88 @@ module cc_icu_tb;
     chk1("T11 icu_irq_o=0", icu_irq_o, 1'b0);
 
     // =========================================================================
+    // T12: priority 0 is a real priority
+    // =========================================================================
+    wb_write(A_PRIO, 64'h0000_0567);   // reset value: sources 3..7 have prio 0
+    wb_write(A_ISR, 64'h08);           // only SPARE0 (index 3) pending
+    wb_read(A_IRQID, rd_g);
+    chk64("T12 only src3 (prio 0) pending: IRQID = valid, id 3", rd_g, 64'h0B);
+    wb_write(A_ISR, 64'h60);           // add src5, src6 (prio 0)
+    wb_read(A_IRQID, rd_g);
+    chk64("T12 src3/5/6 all prio 0: lowest index 3 wins", rd_g, 64'h0B);
+    wb_write(A_ICR, 64'hFF);
+    wb_write(A_PRIO, 64'h0);           // all sources prio 0
+    wb_write(A_ISR, 64'h80);
+    wb_read(A_IRQID, rd_g);
+    chk64("T12 all prio 0, only src7 pending: IRQID = valid, id 7", rd_g, 64'h0F);
+    wb_write(A_ISR, 64'h01);
+    wb_read(A_IRQID, rd_g);
+    chk64("T12 all prio 0, src0+src7: id 0", rd_g, 64'h08);
+    wb_write(A_ICR, 64'hFF);
+    wb_write(A_PRIO, 64'h0000_0567);
+
+    // =========================================================================
+    // T13: bus access rules
+    // =========================================================================
+    begin
+      logic ack;
+      wb_write(A_ID, 64'hFFFF_FFFF_FFFF_FFFF);
+      wb_read(A_ID, rd_g); chk64("T13 write to ID ignored", rd_g, icu_id_reg_rst_c);
+      wb_write_sel(A_IMSC, 64'h0, 8'h0F, ack);
+      chk1("T13 partial byte select: no ACK", ack, 1'b0);
+      wb_read(A_IMSC, rd_g); chk64("T13 partial byte select: IMSC unchanged", rd_g, 64'hFF);
+      wb_write_sel(A_IMSC, 64'hFF, 8'hFF, ack);
+      chk1("T13 full byte select: ACK", ack, 1'b1);
+      wb_write(A_ISR, 64'h02);
+      wb_read(A_ICR, rd_g); chk64("T13 ICR reads 0", rd_g, 64'h0);
+      wb_read(A_ISR, rd_g); chk64("T13 ISR reads 0", rd_g, 64'h0);
+      wb_write(A_ICR, 64'h02);
+      wb_read(8'h48, rd_g); chk64("T13 offset 0x48 reads 0", rd_g, 64'h0);
+      wb_read(8'hF8, rd_g); chk64("T13 offset 0xF8 reads 0", rd_g, 64'h0);
+    end
+
+    // =========================================================================
+    // T14: reserved bits
+    // =========================================================================
+    wb_write(A_PRIO, 64'hFFFF_FFFF_FFFF_FFFF);
+    wb_read(A_PRIO, rd_g); chk64("T14 PRIO[63:32] read 0", rd_g, 64'h0000_0000_FFFF_FFFF);
+    wb_write(A_CTRL, 64'hFFFF_FFFF_FFFF_FFFF);
+    wb_read(A_CTRL, rd_g); chk64("T14 CTRL[63:1] read 0", rd_g, 64'h1);
+    wb_write(A_IMSC, 64'hFFFF_FFFF_FFFF_FFFF);
+    wb_read(A_IMSC, rd_g); chk64("T14 IMSC[63:8] read 0", rd_g, 64'hFF);
+    wb_write(A_PRIO, 64'h0000_0567);
+
+    // =========================================================================
+    // T15: source high at reset release, edge semantics
+    // =========================================================================
+    rst_i = 1;
+    irq_src_i = 8'h02;
+    repeat(3) @(posedge clk_i);
+    @(negedge clk_i); rst_i = 0;
+    repeat(3) @(posedge clk_i); #1;
+    wb_read(A_RIS, rd_g); chk64("T15 source high at reset release: RIS[1] set", rd_g, 64'h02);
+    chk1("T15 icu_irq_o = 1", icu_irq_o, 1'b1);
+    wb_write(A_ICR, 64'h02);
+    repeat(3) @(posedge clk_i); #1;
+    wb_read(A_RIS, rd_g); chk64("T15 ICR while source stays high: RIS[1] stays 0", rd_g, 64'h0);
+    chk1("T15 icu_irq_o = 0", icu_irq_o, 1'b0);
+    @(negedge clk_i); irq_src_i = 8'h00;
+    repeat(2) @(posedge clk_i);
+    @(negedge clk_i); irq_src_i = 8'h02;
+    repeat(3) @(posedge clk_i); #1;
+    wb_read(A_RIS, rd_g); chk64("T15 new 0->1 edge sets RIS[1] again", rd_g, 64'h02);
+    @(negedge clk_i); irq_src_i = 8'h00;
+    wb_write(A_ICR, 64'hFF);
+
+    // =========================================================================
     // Summary
     // =========================================================================
     repeat(5) @(posedge clk_i);
-    $display("\n============================================================");
-    $display("  SUMMARY:  %0d PASSED,  %0d FAILED", pass_cnt, fail_cnt);
     $display("============================================================");
-    if (fail_cnt==0) $display("  ALL TESTS PASSED");
-    else             $display("  SOME TESTS FAILED");
+    $display("cc_icu_tb: %0d PASS, %0d FAIL", pass_cnt, fail_cnt);
+    if (fail_cnt==0) $display("RESULT: ALL TESTS PASSED");
+    else             $display("RESULT: TESTS FAILED");
+    $display("============================================================");
     $finish;
   end
 

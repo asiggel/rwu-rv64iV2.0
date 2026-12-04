@@ -155,10 +155,14 @@ exact same clock edge as a coincident ICR write to the same bit, and RIS is
 confirmed to end up SET, not CLEARed.
 
 Priority arbitration (cc_icu.sv, combinational): among all sources with
-MIS[i]=1, the one with the numerically highest PRIO nibble wins; a strict
-'>' comparison (not '>=') in the scan means an already-found candidate is
-only displaced by a STRICTLY higher priority, which is how "lowest index
-wins ties" (REQ-18) is implemented without a separate tie-break step.
+MIS[i]=1, the one with the numerically highest PRIO nibble wins. The first
+pending source in the scan is always taken (PRIO = 0 is a valid level, not
+"disabled"); later ones only displace it with a STRICTLY higher priority,
+which is how "lowest index wins ties" (REQ-18) is implemented.
+Fixed 2026-12-04: the scan started with best = 0 and '>', so a pending
+source with PRIO 0 never won and IRQID reported VALID with id 0 (GPIO0).
+Reset PRIO of sources 3..7 is 0, so every ISR test on a spare hit this
+(cc_icu_tb T12).
 
 IRQID (irq_valid_o / irq_id_o in the kernel) is derived from MIS and PRIO
 only, independent of CTRL.GIE. icu_irq_o (the one line reaching the CPU) is
@@ -312,10 +316,8 @@ either verification method (REQ-26).
 
   - ID register is truly read-only (a continuous `assign` to a reset
     constant, no write branch), unlike GPIO0's ID register, which is
-    nominally rw in RTL (asGpioTop.sv has a write-enable branch for
-    id_reg_s) despite being documented ro in the spec. Not replicated here;
-    flagged as an existing minor inconsistency worth fixing in GPIO0
-    separately.
+    nominally rw in RTL at that time. (GPIO0's ID was made read-only
+    on 2026-12-04.)
   - RIS/IMSC/MIS/PRIO are declared exactly NUM_SOURCES (or
     4*NUM_SOURCES) bits wide internally and zero-extended only at the read
     mux, rather than being stored as full 64-bit registers with mostly-

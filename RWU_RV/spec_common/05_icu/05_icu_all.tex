@@ -169,9 +169,8 @@ summary of the same content.
     cycle, with a new hardware edge (or software-forced SET via
     \textbf{ICU0\_ISR}) on that same bit: SET \textit{shall} take priority
     over CLEAR. &
-    Root-caused against a documented defect in the graded reference
-    submission this peripheral replaces
-    (\texttt{ip\_icu/DUMMY\_ICU/asInterrupt\-Controller.sv}): a same-cycle
+    Root-caused against a documented defect in the graded student
+    submission this peripheral replaces (no longer in the repository): a same-cycle
     set+clear on the same bit was resolved implicitly, in the clear's
     favour, silently dropping a real interrupt occurrence. \\
   \hline
@@ -234,8 +233,9 @@ summary of the same content.
   \hline
   ICU-SW-001 &
     The ICU \textit{shall} be controllable exclusively through
-    memory-mapped, 64-bit registers on a Wishbone B4 Classic slave
-    interface implemented by \texttt{as\_slave\_bpi}. &
+    memory-mapped, 64-bit registers on \onlyA{a Wishbone B4 Classic slave
+    interface implemented by \texttt{as\_slave\_bpi}}\onlyB{an AXI4-Lite
+    slave interface implemented by \texttt{cc\_axil\_slave\_bpi}}. &
     Consistent with GPIO0, UART0, CGU\onlyB{, QSPI0}. \\
   \hline
   ICU-SW-002 &
@@ -263,9 +263,11 @@ summary of the same content.
     had any chance to configure a real ICU. \\
   \hline
   ICU-SW-006 &
-    The Wishbone interface \textit{shall} respond with zero wait states
-    (combinational ACK). &
-    Consistent with all other Wishbone slaves in the system. \\
+    \onlyA{The Wishbone interface \textit{shall} respond with zero wait states
+    (combinational ACK).}\onlyB{The AXI4-Lite interface \textit{shall} use the
+    shared \texttt{cc\_axil\_slave\_bpi} timing
+    (Section~\ref{subsec:asAxilBpi}).} &
+    Consistent with all other \onlyA{Wishbone}\onlyB{AXI4-Lite} slaves in the system. \\
   \hline
 \end{tabularx}
 \end{table}
@@ -357,6 +359,9 @@ summary of the same content.
     \texttt{ip\_icu/README\_IMPL.txt} after standalone verification and
     integration into both chip variants \\
   \hline
+  2026-12-04 & Claude, A. Siggelkow & Review spec/RTL/tests: priority-0
+    arbitration fix, clear order, Variant~B bus, access rules \\
+  \hline
 \end{tabularx}
 \end{table}
 
@@ -376,8 +381,8 @@ Generic features for ICU0 are listed in Table~\ref{tab:asIcuPer01a}.
    & Generic ICU Feature Set & Details \\
   \hline
   \hline
-  yes & Separate Kernel Clock    & \texttt{clk\_div\_s}, shared with all
-    other peripherals and the CPU on both variants \\
+  no  & Separate Kernel Clock    & Kernel, registers and BPI run on
+    \texttt{clk\_div\_s}, shared with all other peripherals and the CPU \\
   \hline
   yes & Configurable Source Count & 8 slots, 3 wired + 2 spare + 3 reserved
     (Table~\ref{tab:asIcuSrcAssign}) \\
@@ -457,7 +462,7 @@ The following table lists all hardware interfaces relevant for normal operation.
   \hline
   Clock & clk\_i & clk\_div\_s \\
   \hline
-  Bus & Wishbone slave & Wishbone B4 Classic \\
+  Bus & \onlyA{Wishbone slave & Wishbone B4 Classic}\onlyB{AXI4-Lite slave & \texttt{per\_axil[P\_ICU]}} \\
   \hline
   Interrupt out & icu\_irq\_o & icu\_irq\_s $\to$ \onlyA{\texttt{irq\_ext\_i[7]}}\onlyB{\texttt{irq\_ext\_i}} \\
   \hline
@@ -478,10 +483,13 @@ The following table lists all hardware interfaces relevant for normal operation.
 ICU0 exposes one bus interface:
 
 \begin{description}
-  \item[Wishbone Slave (configuration port)] Provides software access to
+  \onlyA{\item[Wishbone Slave (configuration port)] Provides software access to
     all ICU0 registers. Implemented by \texttt{as\_slave\_bpi}.
     Protocol: Wishbone B4 Classic, zero-wait-state, 64-bit data width.
-    See Section~\ref{subsec:asSlaveBpi} (Architecture Concepts: Bus Concept).
+    See Section~\ref{subsec:asSlaveBpi} (Architecture Concepts: Bus Concept).}
+  \onlyB{\item[AXI4-Lite Slave (configuration port)] Provides software access to
+    all ICU0 registers. Implemented by \texttt{cc\_axil\_slave\_bpi},
+    64-bit data width. See Section~\ref{subsec:asAxilBpi}.}
 \end{description}
 
 %------------------------
@@ -530,7 +538,7 @@ ICU0 exposes one bus interface:
     Registers chapter).
   \item Peripheral Architecture Concept in Chapter ``Architecture Concepts'':
   \begin{itemize}
-    \item Slave WB (Wishbone) BPI.
+    \item \onlyA{Slave WB (Wishbone) BPI.}\onlyB{AXI4-Lite slave BPI.}
     \item Peripheral ID Registers.
   \end{itemize}
   \item Requirements: Section~\ref{subsec:icureq01}.
@@ -552,10 +560,10 @@ ICU0 exposes one bus interface:
   \multicolumn{3}{|l|}{History} \\
   \hline
   \multicolumn{1}{|l}{Target Spec.} &
-  \multicolumn{1}{l}{Current version: 0.1, 2026-07-14} &
+  \multicolumn{1}{l}{Current version: 0.2} &
   \multicolumn{1}{l|}{Author: Claude, A. Siggelkow} \\
   \multicolumn{1}{|l}{ } &
-  \multicolumn{1}{l}{Previous version: --- } &
+  \multicolumn{1}{l}{Previous version: 0.1} &
   \multicolumn{1}{l|}{ } \\
   \hline
   \hline
@@ -567,6 +575,14 @@ ICU0 exposes one bus interface:
   --- & \ref{sec:icufunc01} / 2026-07-14 & First draft: requirements,
     system integration, functional/structural overview, service requests,
     kernel description, full register map (AS, Claude) \\
+  \hline
+  \multicolumn{3}{|l|}{Chapter Version: C0.2; Date: 2026-12-04} \\
+  \hline
+  \ref{sec:icufunc01} & \ref{sec:icufunc01} / 2026-12-04 &
+    Review of spec, RTL and tests: priority~0 is a valid level (RTL fix, IRQID
+    reported id~0 for a pending prio-0 source); ICR must come before the
+    peripheral clear loop; AXI4-Lite BPI in Variant~B; access rules;
+    no separate kernel clock (AS, Claude) \\
   \hline
 \end{tabularx}
 \end{table}
@@ -610,9 +626,10 @@ a bit the CPU never reads, so UART0 interrupts had no effect on program flow.}
 
 ICU0 follows the same kernel/BPI split as GPIO0
 (\texttt{as\_gpio}\slash\texttt{as\_gpio\_top}): a stateless kernel performs
-per-source edge detection and priority arbitration, while the top-level
-wrapper owns all Wishbone-addressable register state and instantiates the
-shared \texttt{as\_slave\_bpi} Wishbone-to-kernel translator.
+per-source edge detection and priority arbitration and has no
+software-visible state, while the top-level wrapper owns all registers and
+instantiates the slave BPI (\onlyA{\texttt{as\_slave\_bpi},
+Wishbone}\onlyB{\texttt{cc\_axil\_slave\_bpi}, AXI4-Lite}).
 
 \begin{table}[H]
 \caption{ICU Kernel (\texttt{cc\_icu}) I/O}
@@ -752,8 +769,14 @@ clear and could drop a freshly arriving interrupt. Once
 \textbf{ICU0\_RIS}[i] is set, it stays set regardless of further source
 activity until firmware explicitly clears it via \textbf{ICU0\_ICR} --
 the two-level scheme (peripheral-level cause, then ICU-level pending) is
-deliberately decoupled: firmware normally clears the underlying
-peripheral's own cause first, then ICU0's copy, in either order.
+deliberately decoupled. The order of the two clears matters: firmware
+writes \textbf{ICU0\_ICR} \emph{first} and then handles and clears the
+peripheral's causes in a loop until the peripheral's MIS reads 0
+(Section~\ref{sec:archirq}). The other order loses interrupts: a new
+peripheral event between the peripheral clear and the ICU0 clear produces
+its edge while \textbf{ICU0\_RIS} is still set, and the later ICR write
+removes it; a second cause that keeps the source line high produces no
+new edge at all.
 
 \paragraph{Masking and MIS.} \textbf{ICU0\_MIS} is the bitwise AND of
 \textbf{ICU0\_RIS} and \textbf{ICU0\_IMSC}. The value used by the
@@ -768,11 +791,11 @@ latency.
 
 \paragraph{Priority arbitration.} Among all sources with
 \textbf{ICU0\_MIS}[i]\,=\,1, the kernel selects the one with the
-numerically highest \textbf{ICU0\_PRIO} nibble. The comparison is strict
-(\texttt{>}, not \texttt{>=}), so an already-selected candidate is only
-displaced by a strictly higher priority -- this is how the ``lowest index
-wins on equal priority'' rule (ICU-PR-002) is implemented without a
-separate tie-break step.
+numerically highest \textbf{ICU0\_PRIO} nibble. Priority~0 is the lowest
+valid level, not ``disabled'': the first pending source is always taken,
+later ones only displace it with a strictly higher priority (\texttt{>}),
+which also implements the ``lowest index wins on equal priority'' rule
+(ICU-PR-002). Masking is done only with \textbf{ICU0\_IMSC}.
 
 \paragraph{Cause output.} \textbf{ICU0\_IRQID} reports the arbiter's
 result (bit[3]\,=\,VALID, bits[2:0]\,=\,winning source id) independent of
@@ -782,9 +805,10 @@ the diagnostic register.
 
 \paragraph{Timing summary.}
 \begin{itemize}
-  \item Wishbone access: zero-wait-state, combinational ACK (via the
+  \item \onlyA{Wishbone access: zero-wait-state, combinational ACK (via the
     shared \texttt{as\_slave\_bpi}), identical to every other peripheral
-    in this SoC.
+    in this SoC.}\onlyB{AXI4-Lite access via the shared
+    \texttt{cc\_axil\_slave\_bpi}, identical to every other peripheral.}
   \item Edge-to-RIS latency: 2 clock edges from a source's 0$\to$1
     transition to the corresponding RIS bit being software-readable.
   \item No cross-clock-domain synchronization inside ICU0 (ICU-HW-004):
@@ -832,6 +856,18 @@ the diagnostic register.
   \item \textbf{w1s}: write-1-to-set
 \end{itemize}
 
+\paragraph{Access rules.}
+\begin{itemize}
+  \item Only 64-bit accesses are supported.\onlyA{ A write with a partial
+    byte select (\texttt{SEL}\,$\neq$\,\texttt{0xFF}) is not acknowledged
+    and changes nothing.}\onlyB{ \texttt{WSTRB} is ignored: every write
+    updates the whole register.}
+  \item ICU0 decodes only the low 8 address bits: the registers repeat
+    every 256 bytes within the 512-byte window, and the offsets
+    0x48--0xF8 read 0, writes to them are ignored.
+  \item ICR and ISR read 0. Reserved bits read 0 and are ignored on write.
+\end{itemize}
+
 \subsubsection{ID -- Identification Register (offset 0x00, ro)}
 
 \begin{table}[H]
@@ -844,9 +880,7 @@ the diagnostic register.
   \hline
   \hline
   [63:0] & ID & r & Fixed peripheral identification, \texttt{0x40}.
-    True read-only (no write branch) -- unlike GPIO0's ID register, which
-    is nominally rw in RTL despite being documented ro; not replicated
-    here. \\
+    Writes are ignored. \\
   \hline
 \end{tabularx}
 \end{table}
@@ -984,8 +1018,9 @@ the diagnostic register.
   \hline
 \end{tabularx}
 \end{table}
-\noindent 0\,=\,lowest, 15\,=\,highest priority. On equal priority, the
-lowest source index wins (ICU-PR-002).
+\noindent 0\,=\,lowest, 15\,=\,highest priority; 0 does not disable a
+source (use \textbf{ICU0\_IMSC}). On equal priority, the lowest source
+index wins (ICU-PR-002).
 
 \subsubsection{IRQID -- Cause Register (offset 0x38, ro)}
 

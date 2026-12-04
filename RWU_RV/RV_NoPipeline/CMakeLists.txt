@@ -283,9 +283,34 @@ if(SAILTEST AND SIMULATOR STREQUAL "xsim" AND NOT WAVES)
     )
     add_dependencies(regression sim_sailtest)
     endif()
+
+# -------------------------------------------------
+# Block tests of the IPs (ip_*/tb, own CMakeLists.txt, target simulate)
+#   cmake -B build -DBLOCKTESTS=OFF   -> ohne Blocktests
+# Ergebnis in build/blocktests/sim/error.txt, Logs je IP daneben.
+# -------------------------------------------------
+option(BLOCKTESTS "Blocktests der IPs in der Regression" ON)
+set(BLOCKTEST_IPS ip_jtag ip_gpio ip_cgu ip_icu ip_trapcsr)
+if(BLOCKTESTS AND NOT WAVES)
+    list(JOIN BLOCKTEST_IPS "," BLOCKTEST_CSV)
+    add_custom_target(sim_blocktests
+        COMMAND ${CMAKE_COMMAND}
+                -DIP_ROOT=${IP_ROOT}
+                -DOUT_DIR=${CMAKE_BINARY_DIR}/blocktests/sim
+                -DSIMULATOR=${SIMULATOR}
+                -DBLOCKTESTS=${BLOCKTEST_CSV}
+                -P ${PROJECT_ROOT}/scripts/run_blocktests.cmake
+        COMMENT "AS-TOP: block tests ${BLOCKTEST_CSV} [${SIMULATOR}]"
+    )
+    add_dependencies(regression sim_blocktests)
+endif()
+
 set(ASM_TESTS_ALL ${ASM_TESTS})
 if(TARGET sim_sailtest)
     list(APPEND ASM_TESTS_ALL sailtest)
+endif()
+if(TARGET sim_blocktests)
+    list(APPEND ASM_TESTS_ALL blocktests)
 endif()
 
 # -------------------------------------------------

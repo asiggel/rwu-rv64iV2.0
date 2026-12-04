@@ -1,61 +1,45 @@
 cmake_minimum_required(VERSION 3.20)
 project(ip_icu_sim LANGUAGES NONE)
 
+# cmake -S . -B build [-DSIMULATOR=verilator]; cmake --build build --target simulate
+set(SIMULATOR "xsim" CACHE STRING "xsim or verilator")
 set(TB_TOP cc_icu_tb)
 set(PROJECT_ROOT ${CMAKE_CURRENT_SOURCE_DIR})
-set(RV_ROOT ${PROJECT_ROOT}/../RWU_RV/RV_NoPipeline)
+set(REPO_ROOT ${PROJECT_ROOT}/..)
 
 set(SOURCES_SV
-    ${RV_ROOT}/src/as_pack.sv
-    ${RV_ROOT}/src/asSBpi.sv
-    ${PROJECT_ROOT}/../ip_axi/src/cc_axil_slave_bpi.sv
+    ${REPO_ROOT}/RWU_RV/RV_NoPipeline/src/as_pack.sv
+    ${REPO_ROOT}/RWU_RV/RV_NoPipeline/src/asSBpi.sv
+    ${REPO_ROOT}/ip_axi/src/cc_axil_slave_bpi.sv
     ${PROJECT_ROOT}/src/cc_icu.sv
     ${PROJECT_ROOT}/src/cc_icu_top.sv
     ${PROJECT_ROOT}/tb/${TB_TOP}.sv
 )
 
-set(VERILATOR_OUT ${CMAKE_CURRENT_BINARY_DIR}/obj_dir/V${TB_TOP})
-
-add_custom_command(
-    OUTPUT ${VERILATOR_OUT}
-    COMMAND verilator
-            --cc
-            --exe ${PROJECT_ROOT}/sim/sim_main.cpp
-            --build
-            --sv
-            --timing
-            -Wall
-            -Wno-fatal
-            -Wno-DECLFILENAME
-            -Wno-PINCONNECTEMPTY
-            -Wno-PINNOCONNECT
-            -Wno-UNUSEDSIGNAL
-            -Wno-IMPORTSTAR
-            -Wno-MULTITOP
-            -Wno-UNUSEDPARAM
-            --Mdir ${CMAKE_CURRENT_BINARY_DIR}/obj_dir
-            -DLOGIC_SV
-            --trace-fst
-            --top-module ${TB_TOP}
-            ${SOURCES_SV}
-    DEPENDS ${SOURCES_SV}
-    COMMENT "Verilating and building ${TB_TOP}"
-)
-add_custom_target(verilate DEPENDS ${VERILATOR_OUT})
-
-set(RUN_SIM_SCRIPT ${CMAKE_CURRENT_BINARY_DIR}/run_sim.cmake)
-file(WRITE ${RUN_SIM_SCRIPT}
-    "execute_process(COMMAND \"${VERILATOR_OUT}\")\n")
-
-add_custom_target(simulate
-    COMMAND ${CMAKE_COMMAND} -P ${RUN_SIM_SCRIPT}
-    DEPENDS ${VERILATOR_OUT}
-    COMMENT "Running cc_icu_top simulation"
-)
-
-add_custom_target(waves
-    COMMAND ${CMAKE_COMMAND} -P ${RUN_SIM_SCRIPT}
-    COMMAND gtkwave dump_icu.fst &
-    DEPENDS ${VERILATOR_OUT}
-    COMMENT "Running cc_icu_top simulation + GTKWave"
-)
+if(SIMULATOR STREQUAL "verilator")
+  set(SIM_EXE ${CMAKE_CURRENT_BINARY_DIR}/obj_dir/V${TB_TOP})
+  add_custom_command(
+      OUTPUT ${SIM_EXE}
+      COMMAND verilator --binary --sv --timing -Wno-fatal -Wno-lint -Wno-style
+              --Mdir ${CMAKE_CURRENT_BINARY_DIR}/obj_dir -DLOGIC_SV
+              --top-module ${TB_TOP} ${SOURCES_SV}
+      DEPENDS ${SOURCES_SV}
+      COMMENT "Verilating ${TB_TOP}")
+  add_custom_target(simulate
+      COMMAND ${SIM_EXE}
+      DEPENDS ${SIM_EXE}
+      WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
+else()
+  set(SNAPSHOT ${CMAKE_CURRENT_BINARY_DIR}/xsim.dir/${TB_TOP}_snapshot/xsimk)
+  add_custom_command(
+      OUTPUT ${SNAPSHOT}
+      COMMAND xvlog --sv -d LOGIC_SV ${SOURCES_SV}
+      COMMAND xelab -debug typical -top ${TB_TOP} -snapshot ${TB_TOP}_snapshot
+      DEPENDS ${SOURCES_SV}
+      WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
+      COMMENT "Compiling ${TB_TOP} (xsim)")
+  add_custom_target(simulate
+      COMMAND xsim ${TB_TOP}_snapshot -R
+      DEPENDS ${SNAPSHOT}
+      WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
+endif()

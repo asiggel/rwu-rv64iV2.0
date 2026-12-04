@@ -28,24 +28,26 @@ module cc_icu #( parameter int NUM_SOURCES = icu_num_sources )
   assign irq_o = gie_i & irq_valid_o;
 
   //--------------------------------------------
-  // Priority arbiter (combinational): among all sources with mis_i=1, the
-  // one with the numerically highest prio_i nibble wins. Strict '>' (not
-  // '>=') means an equal-priority source never displaces one already found
-  // by a lower loop index, which is how the documented "lower index wins
-  // ties" rule is implemented.
+  // Priority arbiter: the first pending source is taken whatever its
+  // priority (prio 0 is a valid level, not "disabled"); later sources only
+  // displace it with a strictly higher priority, so the lower index wins
+  // ties.
   //--------------------------------------------
   always_comb
   begin
     logic [3:0] best_prio_v;
+    logic       found_v;
     irq_valid_o = |mis_i;
     irq_id_o    = 3'd0;
     best_prio_v = 4'd0;
+    found_v     = 1'b0;
     for (int i = 0; i < NUM_SOURCES; i++)
     begin
-      if (mis_i[i] && (prio_i[4*i +: 4] > best_prio_v))
+      if (mis_i[i] && (!found_v || (prio_i[4*i +: 4] > best_prio_v)))
       begin
         best_prio_v = prio_i[4*i +: 4];
         irq_id_o    = i[2:0];
+        found_v     = 1'b1;
       end
     end
   end

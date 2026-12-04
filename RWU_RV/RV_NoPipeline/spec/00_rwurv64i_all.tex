@@ -366,7 +366,7 @@ chapter after this one.
   \hline
   5 & Code coverage (Section~\ref{sec:coverage}) & which RTL lines method~1 executes & --- & report per regression \\
   \hline
-  6 & Block tests & each IP alone (\texttt{ip\_*/tb}: UART, ICU, JTAG, GPIO, FIFO, CGU, \ldots) & expected values in the testbench & see IP chapters \\
+  6 & Block tests & each IP alone (\texttt{ip\_*/tb}: UART, ICU, JTAG, GPIO, FIFO, CGU, \ldots) & expected values in the testbench & JTAG, GPIO, CGU, ICU, trap CSR in the regression (\texttt{sim\_blocktests}); others manual \\
   \hline
   7 & Gate-level simulation & netlist after synthesis and layout & directed tests & lab (Cadence), open \\
   \hline
@@ -631,6 +631,14 @@ The same review of the CGU (new section~\ref{sec:cgufunc01}, block test
 four \texttt{clk\_i} cycles (compare \texttt{(div$-$1)/2} instead of
 \texttt{div/2}; the output is not connected) and a writable CGU\_ID; both
 fixed. The old CGU testbench was in no regression.
+
+In the ICU (block test \texttt{cc\_icu\_tb}, T12) a pending source with
+priority~0 never won the arbitration: IRQID reported VALID with id~0
+(GPIO0). The reset priority of sources 3--7 is 0, so a software-forced
+spare interrupt sent the handler to the wrong source while the request
+stayed pending. Fixed: the first pending source is always taken. The ICU
+chapter also stated that the ICU and peripheral clears may come in either
+order; only ``ICU0\_ICR first'' is loss-free (Section~\ref{subsec:icufunc02}).
 
 \subsection{Missing Counter CSRs (Fixed 2026-12-04)}
 \label{subsec:csrhpmbug}

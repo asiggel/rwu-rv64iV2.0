@@ -90,11 +90,6 @@ module cc_icu_top #( parameter int ICU_ADDR_WIDTH = 64,
 
   logic                      wr_icr_s, wr_isr_s;
 
-  //--------------------------------------------
-  // ID: constant, true read-only (no write branch). GPIO0's own ID register
-  // is nominally rw in RTL despite being documented ro in the spec -- an
-  // existing minor inconsistency in this codebase that is not replicated here.
-  //--------------------------------------------
   assign id_reg_s = icu_id_reg_rst_c;
 
   //--------------------------------------------
