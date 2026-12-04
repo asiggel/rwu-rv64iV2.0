@@ -143,6 +143,9 @@
 % C: CPU Core
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 \chapter{RWU-RV64I Core}
+\section{Core Control and Datapath}
+\input{\COMMON 04_core/04_core_all}
+
 \section{ALU}
 \label{sec:alufunc01}
 \subsubsection{History}
@@ -507,7 +510,7 @@ For each test the script
   \hline
   \texttt{wfi-01} & \texttt{wfi} with an enabled, pending interrupt and \texttt{mstatus.MIE}\,=\,0 continues without trap; \texttt{wfi} woken by an interrupt that arrives during \texttt{wfi} (UART0 TX) traps with \texttt{mepc} after \texttt{wfi} & pass \\
   \hline
-  \texttt{irq-01} & external interrupt: pending without trap, trap when MIE is set, masking by \texttt{mie}, enabling by \texttt{mret}, vectored \texttt{mtvec}, \texttt{ecall} with a disabled pending interrupt & pass \\
+  \texttt{irq-01} & external interrupt: pending without trap, trap when MIE is set, masking by \texttt{mie}, enabling by \texttt{mret} (taken before the \texttt{mret} target), vectored \texttt{mtvec}, \texttt{ecall} with a disabled pending interrupt & pass \\
   \hline
 \end{tabularx}}
 \end{table}
@@ -670,6 +673,21 @@ The review of decoder, load/store path and register file found two errors:
     (Section~\ref{sec:decfunc01}). Tests: exhaustive block test
     \texttt{cc\_instr\_decode\_tb}, Sail test \texttt{decode-illegal-01}.
 \end{itemize}
+
+\subsection{Interrupt after MRET (Fixed 2026-12-04)}
+\label{subsec:mretirqbug}
+When \texttt{mret} enabled a pending interrupt (\texttt{mstatus.MPIE}\,=\,1),
+the core executed the instruction at \texttt{mepc} first and took the
+interrupt after it (\texttt{mepc} = target\,+\,4). The privileged spec
+requires the interrupt condition to be evaluated immediately after an
+xRET; Sail takes the interrupt before the target. Fixed: \texttt{mret} and
+the interrupt are taken in the same \texttt{FETCH0\_ST}
+(Section~\ref{sec:corefunc01}). The Sail test \texttt{irq-01} should have
+found it, but its step~4 never raised an interrupt: the
+\texttt{arch\_test.h} handler clears the \texttt{mie} bit of the served
+interrupt, and step~4 did not set it again. Step~4 now sets it and checks
+the trap PC with four \texttt{nop}s at the target; block test
+\texttt{cc\_trap\_csr\_tb} T9.
 
 \subsection{Missing Counter CSRs (Fixed 2026-12-04)}
 \label{subsec:csrhpmbug}

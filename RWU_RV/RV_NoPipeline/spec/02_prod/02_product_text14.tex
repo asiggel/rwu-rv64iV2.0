@@ -139,6 +139,13 @@ younger one has changed a register, a CSR or memory.
     before the next instruction is fetched, so no wrong-path instruction
     ever enters IR. The address of the next instruction in program order is
     registered at commit (\texttt{npc\_r}).
+  \item An interrupt that \texttt{mret} enables (\texttt{mstatus.MPIE}\,=\,1,
+    an enabled interrupt pending) is taken in the same \texttt{FETCH0\_ST},
+    before the instruction at \texttt{mepc} executes: \texttt{mepc} stays,
+    \texttt{mstatus.MPIE}\,=\,1, \texttt{mstatus.MIE}\,=\,0. The privileged
+    spec requires the interrupt condition to be evaluated immediately after
+    an xRET (fixed 2026-12-04, before the instruction at \texttt{mepc} ran
+    first).
 \end{itemize}
 
 \paragraph{Trap entry and return.}

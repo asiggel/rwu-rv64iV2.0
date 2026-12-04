@@ -114,6 +114,7 @@ module as_cpux #(parameter logic [63:0] HART_ID = 64'd0) // -> mhartid
   logic [iaddr_width-1:0] fetch_pc_s;   // address fetched in FETCH0_ST
   logic [iaddr_width-1:0] trap_pc_s;    // -> mepc
   logic                   irq_pending_s;
+  logic                   irq_mret_pending_s;   // pending once MRET has restored MIE
   logic                   irq_take_s;
   logic                   exc_take_s;
   logic                   mret_s;
@@ -384,6 +385,9 @@ module as_cpux #(parameter logic [63:0] HART_ID = 64'd0) // -> mhartid
   //    yet, so mepc = npc_r.
   //  - MRET redirects in FETCH0_ST as well, so no look-ahead decode of the
   //    prefetched instruction is needed.
+  //  - An interrupt that MRET enables is taken in the same FETCH0_ST, with
+  //    mepc = the MRET target: the privileged spec evaluates the interrupt
+  //    condition immediately after an xRET, before the target executes.
 
   assign opcode_s = ir_s[6:0];
 
@@ -463,11 +467,12 @@ module as_cpux #(parameter logic [63:0] HART_ID = 64'd0) // -> mhartid
   assign instret_s   = instr_commit_s && !exc_s;
 
   // Decisions of FETCH0_ST, taken on the instruction that just committed
-  assign irq_take_s = fetch0_phase_s && irq_pending_s && !exc_r && !is_mret_s;
+  assign irq_take_s = fetch0_phase_s && !exc_r &&
+                      (is_mret_s ? irq_mret_pending_s : irq_pending_s);
   assign exc_take_s = fetch0_phase_s && exc_r;
   assign trap_s     = exc_take_s || irq_take_s;
   assign mret_s     = fetch0_phase_s && is_mret_s && !exc_r;
-  assign trap_pc_s  = exc_r ? PC_instr_r : npc_r;
+  assign trap_pc_s  = exc_r ? PC_instr_r : (is_mret_s ? mepc_s : npc_r);
 
   // Registered at commit: in FETCH0_ST a just-written rd may already have
   // changed the operands, so exc_s/take_s must not be re-evaluated there.
@@ -517,6 +522,7 @@ module as_cpux #(parameter logic [63:0] HART_ID = 64'd0) // -> mhartid
             .mret_i       (mret_s),
             .instret_i    (instret_s),
             .irq_pending_o(irq_pending_s),
+            .irq_mret_pending_o(irq_mret_pending_s),
             .wfi_wake_o   (wfi_wake_s),
             .trap_vec_o   (trap_vec_s),
             .mepc_o       (mepc_s)

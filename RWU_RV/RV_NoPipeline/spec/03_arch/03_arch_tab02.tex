@@ -26,13 +26,13 @@ Branch Equal & \textit{beq rs1, rs2, offs} & $if \; rs1 = rs2 \; then \; pc \lef
 \hline
 Branch Not Equal & \textit{bne rs1, rs2, offs} & $if \; rs1 \neq rs2 \; then \; pc \leftarrow pc + offs$ \\
 \hline
-Branch Less Than & \textit{blt rs1, rs2, offs} & $if \; rs1 < rs2 \; then \; pc \leftarrow pc + offs$ \\
+Branch Less Than & \textit{blt rs1, rs2, offs} & $if \; sx(rs1) < sx(rs2) \; then \; pc \leftarrow pc + offs$ \\
 \hline
-Branch Greater than Equal & \textit{bge rs1, rs2, offs} & $if \; rs1 \geq rs2 \; then \; pc \leftarrow pc + offs$ \\
+Branch Greater than Equal & \textit{bge rs1, rs2, offs} & $if \; sx(rs1) \geq sx(rs2) \; then \; pc \leftarrow pc + offs$ \\
 \hline
-Branch Less Than Unsigned & \textit{bltu rs1, rs2, offs} & $if \; rs1 < rs2 \; then \; pc \leftarrow pc + offs$ \\
+Branch Less Than Unsigned & \textit{bltu rs1, rs2, offs} & $if \; ux(rs1) < ux(rs2) \; then \; pc \leftarrow pc + offs$ \\
 \hline
-Branch Greater than Equal Unsigned & \textit{bgeu rs1, rs2, offs} & $if \; rs1 \geq rs2 \; then \; pc \leftarrow pc + offs$ \\
+Branch Greater than Equal Unsigned & \textit{bgeu rs1, rs2, offs} & $if \; ux(rs1) \geq ux(rs2) \; then \; pc \leftarrow pc + offs$ \\
 \hline
 Load Byte & \textit{lb rd, offs(rs1)} & $rd \leftarrow s8[rs1 + offs]$ \\
 \hline
@@ -40,9 +40,9 @@ Load Half & \textit{lh rd, offs(rs1)} & $rd \leftarrow s16[rs1 + offs]$ \\
 \hline
 Load Word & \textit{lw rd, offs(rs1)} & $rd \leftarrow s32[rs1 + offs]$ \\
 \hline
-Load Byte Unsigned & \textit{lbu rd, offs(rs1)} & $rd \leftarrow s8[rs1 + offs]$ \\
+Load Byte Unsigned & \textit{lbu rd, offs(rs1)} & $rd \leftarrow u8[rs1 + offs]$ \\
 \hline
-Load Half Unsigned & \textit{lhu rd, offs(rs1)} & $rd \leftarrow s16[rs1 + offs]$ \\
+Load Half Unsigned & \textit{lhu rd, offs(rs1)} & $rd \leftarrow u16[rs1 + offs]$ \\
 \hline
 Store Byte & \textit{sb rs2, offs(rs1)} & $u8[rs1 + offs] \leftarrow rs2$ \\
 \hline
@@ -90,6 +90,10 @@ And & \textit{and rd, rs1, rs2} & $rd \leftarrow ux(rs1) \wedge ux(rs2)$ \\
 \hline
 Fence & \textit{fence pred, succ} &  \\
 \hline
-Fence Instruction & \textit{fence.i } & 
+Environment Call & \textit{ecall} & trap to M-mode (cause 11) \\
+\hline
+Environment Breakpoint & \textit{ebreak} & trap to M-mode (cause 3) \\
+\hline
+Fence Instruction (Zifencei, not RV32I) & \textit{fence.i } & no-op in this core (Section~\ref{sec:decfunc01})
 \label{tab:ISA01bzzz}
 \end{longtable}

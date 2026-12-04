@@ -13,6 +13,7 @@
 //   T6  WFI wake-up is independent of mstatus.MIE
 //   T7  Exception entry: mcause/mtval/mepc, vectored mtvec ignored
 //   T8  Counters mcycle / minstret
+//   T9  MRET and the interrupt it enables in one step (irq_mret_pending_o)
 // =============================================================================
 `timescale 1ns/1ps
 
@@ -43,6 +44,7 @@ module cc_trap_csr_tb;
   logic        mret_i;
   logic        instret_i;
   logic        irq_pending_o;
+  logic        irq_mret_pending_o;
   logic        wfi_wake_o;
   logic [63:0] trap_vec_o;
   logic [63:0] mepc_o;
@@ -62,7 +64,7 @@ module cc_trap_csr_tb;
     .wr_en_i(wr_en_i), .wr_instr_i(wr_instr_i), .wr_data_i(wr_data_i),
     .exc_i(exc_i), .exc_cause_i(exc_cause_i), .exc_tval_i(exc_tval_i),
     .irq_take_i(irq_take_i), .trap_pc_i(trap_pc_i), .mret_i(mret_i), .instret_i(instret_i),
-    .irq_pending_o(irq_pending_o), .wfi_wake_o(wfi_wake_o),
+    .irq_pending_o(irq_pending_o), .irq_mret_pending_o(irq_mret_pending_o), .wfi_wake_o(wfi_wake_o),
     .trap_vec_o(trap_vec_o), .mepc_o(mepc_o)
   );
 
@@ -311,6 +313,33 @@ module cc_trap_csr_tb;
     csr_read(12'hB00, tmp2_s);
     chk64("T8 CY = 0: mcycle counts again",       tmp2_s - tmp_s, 64'd5);
     csr_write(CSRRW_C, 12'h320, 5'd1, 64'h0);
+
+    // ---------------------------------------------------------------- T9
+    $display("--- T9 MRET + interrupt");
+    csr_write(CSRRW_C, 12'h305, 5'd1, MTVEC_C);            // direct
+    csr_write(CSRRW_C, 12'h304, 5'd1, 64'h800);            // MEIE
+    csr_write(CSRRW_C, 12'h300, 5'd1, 64'h0);              // MIE = 0, MPIE = 0
+    csr_write(CSRRW_C, 12'h341, 5'd1, 64'h400);            // mepc
+    @(negedge clk_i) irq_m_ext_i = 1'b1;
+    repeat (2) @(negedge clk_i);
+    chk1 ("T9 MPIE = 0: no irq after MRET",        irq_mret_pending_o, 1'b0);
+    csr_write(CSRRW_C, 12'h300, 5'd1, 64'h80);             // MIE = 0, MPIE = 1
+    chk1 ("T9 MIE = 0: irq_pending_o = 0",         irq_pending_o, 1'b0);
+    chk1 ("T9 MPIE = 1: irq_mret_pending_o = 1",   irq_mret_pending_o, 1'b1);
+    @(negedge clk_i);
+    mret_i = 1'b1; irq_take_i = 1'b1; trap_pc_i = mepc_o;
+    #1;
+    chk64("T9 trap_vec = base",                    trap_vec_o, MTVEC_C);
+    @(negedge clk_i);
+    mret_i = 1'b0; irq_take_i = 1'b0;
+    chk_csr("T9 mstatus: MIE = 0, MPIE = 1 (as after MRET + trap)", 12'h300, 64'h1880);
+    chk_csr("T9 mcause = interrupt 11",            12'h342, 64'h8000_0000_0000_000B);
+    chk64("T9 mepc = MRET target",                 mepc_o, 64'h400);
+    pulse_mret();
+    chk_csr("T9 handler MRET: MIE = 1",            12'h300, 64'h1888);
+    @(negedge clk_i) irq_m_ext_i = 1'b0;
+    csr_write(CSRRW_C, 12'h300, 5'd1, 64'h0);
+    csr_write(CSRRW_C, 12'h304, 5'd1, 64'h0);
 
     $display("==================================================");
     $display("cc_trap_csr_tb: %0d PASS, %0d FAIL", pass_cnt, fail_cnt);

@@ -555,7 +555,9 @@ module cc_cpupipefwd #(parameter logic [63:0] HART_ID = 64'd0) (
     .mret_i       (wb_mret_s),
     .instret_i    (instret_s),
     .irq_pending_o(irq_pending_s),
-    /* verilator lint_off PINCONNECTEMPTY */ // WFI runs as a NOP here
+    /* verilator lint_off PINCONNECTEMPTY */ // WFI runs as a NOP here; MRET and
+    // an interrupt never commit together, the target instruction takes it in WB
+    .irq_mret_pending_o(),
     .wfi_wake_o   (),
     /* verilator lint_on PINCONNECTEMPTY */
     .trap_vec_o   (trap_vec_s),

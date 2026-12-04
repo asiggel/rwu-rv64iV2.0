@@ -54,6 +54,9 @@ irq3_ret:
   csrci mstatus, 8
 
   // 4.
+  // The arch_test.h handler clears the mie bit of the interrupt it served.
+  li    t0, 0x800
+  csrs  mie, t0
   RVMODEL_SET_MEXT_INT
   LA(t0, irq4_tgt)
   csrw  mepc, t0
@@ -62,6 +65,12 @@ irq3_ret:
   mret
   SIGDI(0xbad)
 irq4_tgt:
+  // The interrupt must come before the first nop; a core that takes it
+  // later records mepc = irq4_tgt + 4, + 8, ...
+  nop
+  nop
+  nop
+  nop
   csrr  t2, mepc
   LA(t1, irq4_tgt)
   sub   t2, t2, t1;   SIGD(t2)

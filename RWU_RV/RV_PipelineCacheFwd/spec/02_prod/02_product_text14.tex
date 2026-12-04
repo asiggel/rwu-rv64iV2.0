@@ -142,7 +142,11 @@ younger one has changed a register, a CSR or memory.
     taken on the instruction in WB before it commits (it is squashed,
     \texttt{mepc} = its address), except for a load/store, whose memory
     access in MEM has already happened: it commits, and the interrupt is
-    taken on the next instruction that reaches WB.
+    taken on the next instruction that reaches WB. If \texttt{mret} or a
+    CSR write enables a pending interrupt and the next instruction is a
+    load/store, the interrupt is therefore taken one instruction later than
+    the privileged spec asks (``immediately following an xRET or a CSR
+    write''); open item, Section~\ref{sec:corefunc01}.
 \end{itemize}
 
 \paragraph{Trap entry and return.}

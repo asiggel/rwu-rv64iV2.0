@@ -1,0 +1,460 @@
+% 04_core_all.tex -- Core Control and Datapath (PC, instruction register,
+% sequencing, immediates, multiplexers, commit), shared by Variant A and B
+\label{sec:corefunc01}
+
+%=============================================================
+% System Integration
+%=============================================================
+\subsection{System Integration of the Core Control and Datapath}
+
+\subsubsection{History}
+
+\begin{table}[H]
+\caption{Core Control and Datapath Authors}
+\label{tab:coreauth01}
+\centering
+\begin{tabularx}{\textwidth}{|X |X |X|}
+  \hline
+  Author & Department & From \\
+  \hline
+  \hline
+  Andreas Siggelkow (RTL Variant~A) & Fac. E & February 2025 \\
+  \hline
+  Claude Code (RTL Variant~B, precise traps, this section) & -- & 2026 \\
+  \hline
+\end{tabularx}
+\end{table}
+
+\begin{table}[H]
+\caption{Core Control and Datapath Section History}
+\label{tab:corehistory01}
+\centering
+\begin{tabularx}{\textwidth}{|X |X |X|}
+  \hline
+  Date & Name & Content Changes \\
+  \hline
+  \hline
+  \multicolumn{3}{|l|}{Version of this document: V0.1} \\
+  \hline
+  2026-12-04 & Claude Code & First version, written from the RTL;
+    \onlyA{interrupt enabled by \texttt{mret} taken before the
+    \texttt{mret} target (fix)}\onlyB{interrupt after \texttt{mret} before
+    a load/store documented as open item} \\
+  \hline
+\end{tabularx}
+\end{table}
+
+\subsubsection{Functional Configuration of the Core Control and Datapath}
+
+This section describes the parts of the core that are not covered by the
+ALU (Section~\ref{sec:alufunc01}), the instruction decoder
+(Section~\ref{sec:decfunc01}), the register file
+(Section~\ref{sec:rffunc01}), the load/store path
+(Section~\ref{sec:lsufunc01}) and the trap/CSR unit
+(Section~\ref{subsec:irqconcept}): the program counter and the next-PC
+selection, the instruction register, the sequencing of an instruction
+(\onlyA{state machine}\onlyB{pipeline}), the immediate generator, the
+operand, target and result multiplexers, and the commit logic that
+suppresses an instruction that traps.
+
+\begin{table}[H]
+\caption{Core Control and Datapath Feature Set}
+\label{tab:asCoreFeat}
+\centering
+\begin{tabularx}{\textwidth}{|l |l |X|}
+  \hline
+   & Feature & Details \\
+  \hline
+  \hline
+  yes & ISA & RV64I\_Zicsr\_Zifencei, M-mode only, IALIGN = 32 (no C extension) \\
+  \hline
+  yes & Reset PC & \texttt{0x0}; \onlyA{IR}\onlyB{instruction buffer} reset value \texttt{0x00000013} (\texttt{nop}) \\
+  \hline
+  \onlyA{no}\onlyB{yes} & Pipelining &
+    \onlyA{multi-cycle, one instruction at a time: 3 cycles, loads 4}%
+    \onlyB{5 stages IF/ID/EX/MEM/WB, forwarding (Section~\ref{subsec:pipehazard})} \\
+  \hline
+  no & Branch prediction & \onlyA{the next PC is known before the fetch}\onlyB{predict not taken; a taken branch or jump flushes IF/ID/EX (2 cycles)} \\
+  \hline
+  yes & Precise traps & a trapping instruction changes no register, CSR or memory \\
+  \hline
+  \onlyA{yes}\onlyB{no} & WFI & \onlyA{waits in \texttt{EXEC\_ST} until an enabled interrupt is pending}\onlyB{executed as \texttt{nop}} \\
+  \hline
+  \onlyA{no}\onlyB{yes} & Instruction access fault & \onlyA{the I-Mem address wraps around (Section~\ref{sec:imemfunc01})}\onlyB{yes, from \texttt{ic\_err} (cause 1)} \\
+  \hline
+\end{tabularx}
+\end{table}
+
+\subsubsection{HW Interfaces}
+
+\begin{table}[H]
+\caption{HW Interfaces of the Core \onlyA{\texttt{as\_cpux}}\onlyB{\texttt{cc\_cpupipefwd}}}
+\label{tab:asCoreHw}
+\centering
+\begin{tabularx}{\textwidth}{|p{4.2cm} |l |X|}
+  \hline
+  Port & Dir., width & Connection \\
+  \hline
+  \hline
+  \texttt{clk\_i}, \texttt{rst\_i} & in, 1 & core clock \texttt{clk\_core\_s} (CGU0), core reset (asynchronous, active high) \\
+  \hline
+\onlyA{
+  \texttt{iBusAddr\_o} & out, 64 & fetch address $\to$ \texttt{mInstrBpi} $\to$ I-Mem0 \\
+  \hline
+  \texttt{iBusDataRd\_i} & in, 32 & instruction from I-Mem0 \\
+  \hline
+  \texttt{dBus*} & & data bus, Section~\ref{sec:lsufunc01} \\
+  \hline
+  \texttt{ir\_o} & out, 32 & instruction register, to D-Mem0 (access size) \\
+  \hline
+  \texttt{icpu\_if}, \texttt{dcpu\_if} & & cache interfaces, unused (outputs tied to 0) \\
+  \hline
+  \texttt{irq\_ext\_i} & in, 8 & bit 7 = ICU0 $\to$ \texttt{mip.MEIP}; bits 6:0 unused \\
+  \hline
+}
+\onlyB{
+  \texttt{icpu\_if} & & I-cache: \texttt{ic\_req}, \texttt{ic\_addr}; \texttt{ic\_rvalid}, \texttt{ic\_err}, \texttt{ic\_rdata} \\
+  \hline
+  \texttt{dcpu\_if} & & D-cache, Section~\ref{sec:lsufunc01} \\
+  \hline
+  \texttt{ir\_o} & out, 32 & instruction in WB (MEM/WB register) \\
+  \hline
+  \texttt{irq\_ext\_i} & in, 1 & ICU0 $\to$ \texttt{mip.MEIP} \\
+  \hline
+  \texttt{tck\_i}, \texttt{dr\_cap\_i},\newline \texttt{sc01\_*} & & four-cell demonstration scan chain inside the core (clock gate marked \texttt{CLOCK GATE}) \\
+  \hline
+}
+  \texttt{irq\_m\_soft\_i},\newline \texttt{irq\_m\_timer\_i} & in, 1 & CLINT \texttt{msip}/\texttt{mtip} $\to$ \texttt{mip.MSIP}/\texttt{mip.MTIP} \\
+  \hline
+  Parameter \texttt{HART\_ID} & & value of \texttt{mhartid} \\
+  \hline
+\end{tabularx}
+\end{table}
+
+\subsubsection{Bus Interface}
+\onlyA{Instruction and data bus through the master BPIs
+\texttt{mInstrBpi}/\texttt{mDataBpi} (Section~\ref{subsec:asMasterBpi}).}%
+\onlyB{I-cache and D-cache interfaces (Section~\ref{sec:memsysfunc01}).}
+
+\subsubsection{Registers}
+No memory-mapped registers. The CSRs are described in
+Section~\ref{subsec:irqconcept}.
+
+\subsubsection{Related Sections of this Spec}
+\begin{itemize}
+  \item ALU and branch ALU: Section~\ref{sec:alufunc01}.
+  \item Instruction decoder (all multiplexer selects): Section~\ref{sec:decfunc01}.
+  \item Register file: Section~\ref{sec:rffunc01}; load/store path: Section~\ref{sec:lsufunc01}.
+  \item Traps, interrupts, CSRs: Section~\ref{subsec:irqconcept}, Table~\ref{tab:asTrapCause}.
+  \onlyB{\item Hazards and forwarding: Section~\ref{subsec:pipehazard}.}
+\end{itemize}
+
+%=============================================================
+\subsection{History of the Core Control and Datapath}
+
+\begin{table}[H]
+\caption{History of the Core Control and Datapath Section}
+\label{tab:corehistory02}
+\centering
+\begin{tabularx}{\textwidth}{|X |X |X|}
+  \hline
+  \multicolumn{3}{|l|}{History} \\
+  \hline
+  \multicolumn{1}{|l}{Target Spec.} &
+  \multicolumn{1}{l}{Current version: 0.1} &
+  \multicolumn{1}{l|}{Author: Claude Code} \\
+  \hline
+  \hline
+  Paragraph (prev.) & Paragraph (current) / date & Changes \\
+  \hline
+  \hline
+  \multicolumn{3}{|l|}{Chapter Version: C0.1; Date: 2026-12-04} \\
+  \hline
+  --- & \ref{sec:corefunc01} / 2026-12-04 & First version (CC) \\
+  \hline
+\end{tabularx}
+\end{table}
+
+%=============================================================
+\subsection{Functional Overview}
+\label{subsec:corefunc01}
+
+\onlyA{
+\paragraph{Instruction sequencing.} A state machine (3-block style:
+\texttt{state\_s}, \texttt{nextstate\_s}, phase outputs) runs every
+instruction through the states of Table~\ref{tab:asCoreFsm}.
+
+\begin{table}[H]
+\caption{Instruction Sequencing of \texttt{as\_cpux}}
+\label{tab:asCoreFsm}
+\centering
+\begin{tabularx}{\textwidth}{|l |X |p{3.6cm}|}
+  \hline
+  State & Action & Next state \\
+  \hline
+  \hline
+  \texttt{FETCH0\_ST} & trap/\texttt{mret} decision for the instruction that
+    just committed; fetch address \texttt{fetch\_pc\_s} on the instruction
+    bus; \texttt{PC\_instr\_r} $\leftarrow$ \texttt{fetch\_pc\_s},
+    \texttt{PC\_s} $\leftarrow$ \texttt{fetch\_pc\_s}\,+\,4 & \texttt{FETCH1\_ST} \\
+  \hline
+  \texttt{FETCH1\_ST} & I-Mem0 delivers the instruction; IR $\leftarrow$ instruction & \texttt{EXEC\_ST} \\
+  \hline
+  \texttt{EXEC\_ST} & decode, operands, ALU, branch decision, exception
+    check; commit of all instructions except loads and a waiting
+    \texttt{wfi} & load: \texttt{EXECLD\_ST}; \texttt{wfi} without wake-up:
+    \texttt{EXEC\_ST}; else \texttt{FETCH0\_ST} \\
+  \hline
+  \texttt{EXECLD\_ST} & load data valid; commit of the load & \texttt{FETCH0\_ST} \\
+  \hline
+\end{tabularx}
+\end{table}
+
+\paragraph{Program counter.} Three registers hold instruction addresses:
+\begin{itemize}
+  \item \texttt{PC\_instr\_r}: address of the instruction in IR (base of
+    branches, JAL and AUIPC; \texttt{mepc} of an exception);
+  \item \texttt{PC\_s}: \texttt{PC\_instr\_r}\,+\,4 (next sequential address);
+  \item \texttt{npc\_r}: next instruction in program order, registered at
+    commit: the branch/jump target if taken, else \texttt{PC\_s}.
+\end{itemize}
+The address fetched in \texttt{FETCH0\_ST} is, in this priority:
+trap vector (\texttt{trap\_vec\_s}, exception or interrupt) $>$
+\texttt{mepc} (\texttt{mret}) $>$ \texttt{npc\_r}. All three are known
+before the fetch, so no wrong-path instruction enters IR and the core needs
+no flush. Outside \texttt{FETCH0\_ST} the instruction bus carries
+\texttt{PC\_s}; I-Mem0 has no read side effect.
+
+\paragraph{Instruction register.} IR is loaded in \texttt{FETCH1\_ST} and
+holds the instruction until the next \texttt{FETCH1\_ST}, so that the
+trap and \texttt{mret} decision in \texttt{FETCH0\_ST} is taken on the
+instruction that just committed.
+}%
+\onlyB{
+\paragraph{Pipeline.} \texttt{cc\_cpupipefwd} consists of one unit and one
+pipeline register per stage (Table~\ref{tab:asCoreStages}). Every pipeline
+register carries a valid bit; a flush clears it and all enables.
+
+\begin{table}[H]
+\caption{Pipeline Stages of \texttt{cc\_cpupipefwd}}
+\label{tab:asCoreStages}
+\centering
+\begin{tabularx}{\textwidth}{|l |l |X|}
+  \hline
+  Stage & Module & Function \\
+  \hline
+  \hline
+  IF & \texttt{cc\_fetch\_unit} & PC, I-cache request, instruction buffer \\
+  \hline
+  ID & \texttt{cc\_id\_unit}, \texttt{as\_regfile} & decoder, immediate generator, register read (WBR bypass) \\
+  \hline
+  EX & \texttt{cc\_ex\_unit} & forwarding muxes, operand muxes, ALU, branch ALU, target adder, misalignment check, store lanes \\
+  \hline
+  MEM & \texttt{cc\_mem\_unit} & D-cache request, response buffer \\
+  \hline
+  WB & \texttt{cc\_wb\_unit} & result mux, commit, trap decision \\
+  \hline
+\end{tabularx}
+\end{table}
+
+\paragraph{Program counter.} \texttt{PC\_r} in \texttt{cc\_fetch\_unit} is
+the address of the next fetch. It is updated in this priority: trap vector
+(WB) $>$ \texttt{mepc} (\texttt{mret} in WB) $>$ branch/jump target (EX)
+$>$ \texttt{PC\_r}\,+\,4 (a fetch was started). The older instruction in
+WB wins over a branch in EX. The fetch address travels with the
+instruction (\texttt{fetch\_pc\_r}, IF/ID and later registers) and is the
+base of branches, JAL and AUIPC, and \texttt{mepc} of an exception.
+
+\paragraph{Fetch.} One I-cache request is outstanding at a time. A response
+that arrives while ID is stalled is kept in the instruction buffer; a
+response to a fetch overtaken by a flush is discarded, and the new fetch
+starts only after it, because the I-cache accepts a request only when idle.
+An I-cache error is passed on as a \texttt{nop} with a fault flag and raises
+an instruction access fault (cause 1) in WB.
+}
+
+\paragraph{Immediate generator.} \onlyA{In \texttt{as\_cpux}}\onlyB{In
+\texttt{cc\_id\_unit}}, selected by \texttt{sel\_immSrc\_o} of the decoder
+(Table~\ref{tab:asCoreImm}). All immediates are sign-extended from
+instruction bit 31.
+
+\begin{table}[H]
+\caption{Immediate Formats}
+\label{tab:asCoreImm}
+\centering
+\begin{tabularx}{\textwidth}{|p{3.4cm} |p{2.6cm} |X|}
+  \hline
+  Select & Instructions & Value (\texttt{i} = instruction) \\
+  \hline
+  \hline
+  \texttt{IMM\_I} & loads, OP-IMM, OP-IMM-32, JALR & \texttt{sext(i[31:20])} \\
+  \hline
+  \texttt{IMM\_S} & stores & \texttt{sext(\{i[31:25], i[11:7]\})} \\
+  \hline
+  \texttt{IMM\_B} & branches & \texttt{sext(\{i[31], i[7], i[30:25], i[11:8], 0\})} \\
+  \hline
+  \texttt{IMM\_J} & JAL & \texttt{sext(\{i[31], i[19:12], i[20], i[30:21], 0\})} \\
+  \hline
+  \texttt{IMM\_U} & LUI, AUIPC & \texttt{sext(\{i[31:12], 12'b0\})} (bits 63:32 = bit 31) \\
+  \hline
+  \texttt{IMM\_NONE} & others & 0 \\
+  \hline
+\end{tabularx}
+\end{table}
+
+\paragraph{Multiplexers.} Table~\ref{tab:asCoreMux} lists the data
+multiplexers. Their selects come from the decoder
+(Section~\ref{sec:decfunc01}). \onlyB{In EX the register operands pass the
+forwarding multiplexers first (Section~\ref{subsec:pipehazard}).}
+
+\begin{table}[H]
+\caption{Data Multiplexers of the Core}
+\label{tab:asCoreMux}
+\centering
+\begin{tabularx}{\textwidth}{|p{3.4cm} |p{2.6cm} |X|}
+  \hline
+  Multiplexer & Select & Inputs \\
+  \hline
+  \hline
+  ALU operand A (\texttt{srcA\_s}) & \texttt{mux\_aluSrcA\_o} & \texttt{SRC\_REGA}: rs1; \texttt{SRC\_PC}: instruction address (AUIPC); \texttt{SRC\_ZERO}: 0 (LUI) \\
+  \hline
+  ALU operand B (\texttt{srcB\_s}) & \texttt{mux\_aluSrcB\_o} & 0: rs2 (OP, OP-32, branches); 1: immediate \\
+  \hline
+  Target base (\texttt{PCorRS1\_s}) & \texttt{mux\_jump\_o} & 0: instruction address (branches, JAL); 1: rs1 (JALR) \\
+  \hline
+  Target (\texttt{PCtarget\_s}\onlyB{/\texttt{target\_s}}) & \texttt{mux\_jump\_o} & base + immediate; for JALR bit 0 cleared \\
+  \hline
+  Result (\texttt{result\_s}) & \texttt{mux\_resultSrc\_o} & \texttt{RES\_ALU}: ALU result; \texttt{RES\_MEM}: load data; \texttt{RES\_PC4}: instruction address + 4 (JAL, JALR); \texttt{RES\_CSR}: old CSR value \\
+  \hline
+  CSR write data & instruction bit 14 & 0: rs1; 1: zero-extended \texttt{uimm} = instruction bits 19:15 \\
+  \hline
+\end{tabularx}
+\end{table}
+
+Both ALUs see the same operands: for branches \texttt{srcA\_s} = rs1 and
+\texttt{srcB\_s} = rs2; the branch ALU signals \texttt{take} (always 1 for
+JAL/JALR). The target is computed by a separate adder, so the ALU result of
+JAL/JALR is not used.
+
+\paragraph{Commit and precise traps.}
+\onlyA{An instruction commits in \texttt{EXEC\_ST} or, for loads, in
+\texttt{EXECLD\_ST} (\texttt{instr\_commit\_s}). An exception detected in
+that state (\texttt{exc\_s}) suppresses every architectural effect:
+register write (\texttt{regWr\_final\_s}), store write and bus cycle
+(\texttt{dBusWe\_o}, \texttt{dBusReq\_o}), CSR write and \texttt{minstret}.
+The exception, its cause and \texttt{mtval} are registered at commit
+(\texttt{exc\_r}) and the trap is taken in the following
+\texttt{FETCH0\_ST} with \texttt{mepc} = \texttt{PC\_instr\_r}. Registering
+is necessary: in \texttt{FETCH0\_ST} the operands may already have been
+changed by the instruction's own register write.}%
+\onlyB{An instruction commits in WB, once, even if WB is held by a stall.
+Exceptions detected in ID or EX travel as flags to WB; the trap is taken
+there before the instruction commits (no register or CSR write, no
+\texttt{minstret}). A load/store with an exception sends no
+\texttt{dc\_req}; a trap or \texttt{mret} in WB flushes all younger
+instructions, and the instruction in MEM sends no \texttt{dc\_req} in that
+cycle.}
+
+\begin{table}[H]
+\caption{Exception Priority (one instruction)}
+\label{tab:asCoreExcPrio}
+\centering
+\begin{tabularx}{\textwidth}{|l |l |X|}
+  \hline
+  Priority & Cause & \texttt{mtval} \\
+  \hline
+  \hline
+\onlyB{
+  1 & instruction access fault (1) & instruction address \\
+  \hline
+}
+  \onlyA{1}\onlyB{2} & illegal instruction (2) & instruction \\
+  \hline
+  \onlyA{2}\onlyB{3} & instruction address misaligned (0), taken branch/jump & target \\
+  \hline
+  \onlyA{3}\onlyB{3} & load/store address misaligned (4/6) & address \\
+  \hline
+\onlyB{
+  4 & load/store access fault (5/7) & address \\
+  \hline
+}
+  \onlyA{4}\onlyB{5} & \texttt{ecall} (11), \texttt{ebreak} (3) & 0 \\
+  \hline
+\end{tabularx}
+\end{table}
+
+\paragraph{Interrupts.}
+\onlyA{An interrupt is taken in \texttt{FETCH0\_ST}, between two
+instructions, with \texttt{mepc} = \texttt{npc\_r} (the next instruction
+in program order). After \texttt{mret} the decision uses
+\texttt{mstatus.MPIE} instead of \texttt{mstatus.MIE}
+(\texttt{irq\_mret\_pending\_o} of \texttt{cc\_trap\_csr}): an interrupt
+that \texttt{mret} enables is taken in the same \texttt{FETCH0\_ST},
+before the instruction at \texttt{mepc} executes, with \texttt{mepc}
+unchanged, as the privileged spec requires (``evaluated immediately
+following the execution of an xRET''). Interrupts enabled by a CSR write
+are taken in the next \texttt{FETCH0\_ST}, i.e.\ before the next
+instruction. \texttt{wfi} stays in \texttt{EXEC\_ST} until an enabled
+interrupt is pending, independent of \texttt{mstatus.MIE}.}%
+\onlyB{An interrupt is taken on the instruction in WB before it commits
+(\texttt{mepc} = its address), except for a load/store, whose memory
+access has already happened: the interrupt is then taken on the next
+instruction. \texttt{mret} and an interrupt never commit together; the
+\texttt{mret} target takes the interrupt when it reaches WB.}
+
+%=============================================================
+\subsection{Structural Overview}
+
+\onlyA{All parts are in \texttt{as\_cpux} (\texttt{asCPUx.sv}) except the
+ALUs (\texttt{as\_alu}, \texttt{as\_alu\_branch}), the decoder
+(\texttt{as\_instr\_decode}), the register file (\texttt{as\_regfile}) and
+the CSR/trap unit (\texttt{cc\_trap\_csr}): state machine, \texttt{PC\_s},
+\texttt{PC\_instr\_r}, \texttt{npc\_r}, IR, the fetch address mux, the
+immediate generator, the multiplexers of Table~\ref{tab:asCoreMux}, the
+target adder, the misalignment checks, the exception priority and the
+commit gating.}%
+\onlyB{The stage units and pipeline registers of
+Table~\ref{tab:asCoreStages} plus \texttt{cc\_hazard\_unit} (stall, flush,
+forwarding) are instantiated in \texttt{cc\_cpupipefwd}
+(\texttt{cc\_cpupipefwd.sv}) together with the register file and
+\texttt{cc\_trap\_csr}.}
+
+%=============================================================
+\subsection{Service Requests of the Core Control and Datapath}
+The synchronous exceptions of Table~\ref{tab:asCoreExcPrio}; the
+interrupts are inputs (Section~\ref{subsec:irqconcept}).
+
+%=============================================================
+\subsection{Verification}
+
+\begin{itemize}
+  \item Every instruction: directed tests with the ISS
+    scoreboard\onlyA{ (Section~\ref{sec:isstest})}, the riscv-arch-test
+    suite against Sail \onlyA{(Section~\ref{sec:sailtest})}\onlyB{(run on
+    Variant~A, the decoder, ALUs and register file are shared)}, cocotb
+    with an ISS.
+  \item Traps: Sail tests \texttt{rv64i\_m/privilege} (misaligned targets,
+    loads, stores, \texttt{ecall}, \texttt{ebreak}),
+    \texttt{csr-illegal-01}, \texttt{decode-illegal-01}, \texttt{irq-01},
+    \texttt{wfi-01}; block test \texttt{cc\_trap\_csr\_tb} (T9: \texttt{mret}
+    and interrupt in one step).
+  \item \texttt{irq-01} step 4 checks that an interrupt enabled by
+    \texttt{mret} is taken before the \texttt{mret} target. Until
+    2026-12-04 the step never raised an interrupt (the \texttt{arch\_test.h}
+    handler clears the \texttt{mie} bit of the served interrupt) and so did
+    not find that Variant~A executed the target first.
+  \onlyB{\item Hazards: cocotb hazard suite (Section~\ref{subsec:pipehazard}).}
+\end{itemize}
+
+%=============================================================
+\subsection{Limitations}
+\begin{itemize}
+  \onlyA{\item No instruction access fault: a PC above the I-Mem wraps around.}
+  \onlyA{\item One instruction at a time: 3 cycles per instruction, 4 per load.}
+  \onlyB{\item Open item: if \texttt{mret} or a CSR write enables a pending
+    interrupt and the next instruction is a load/store, the interrupt is
+    taken one instruction late (after the load/store). Fixing it requires
+    holding the memory access in MEM while an interrupt is about to be
+    taken in WB.}
+  \onlyB{\item \texttt{wfi} is a \texttt{nop}.}
+\end{itemize}

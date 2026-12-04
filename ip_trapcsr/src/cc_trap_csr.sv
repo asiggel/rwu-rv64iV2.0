@@ -59,6 +59,13 @@ Core interface
               trap_pc_i: written to mepc.
               trap_vec_o: target address for the trap of this cycle.
               mret_i: MRET commits; the core jumps to mepc_o.
+              irq_take_i together with mret_i: MRET and the interrupt it
+              enables in one step (allowed while irq_mret_pending_o = 1).
+              The privileged spec requires the interrupt condition to be
+              evaluated immediately after an xRET, i.e. before the
+              instruction at mepc executes; trap_pc_i is then mepc_o.
+  irq_mret_pending_o  an enabled interrupt is pending and MRET would set
+              mstatus.MIE (MPIE = 1).
   wfi_wake_o  an enabled interrupt is pending, independent of mstatus.MIE
               (WFI resumes on this even if interrupts are globally off).
 
@@ -97,6 +104,7 @@ module cc_trap_csr #(parameter logic [63:0] HART_ID   = 64'd0,
                       input  logic        mret_i,
                       input  logic        instret_i,
                       output logic        irq_pending_o,
+                      output logic        irq_mret_pending_o,
                       output logic        wfi_wake_o,
                       output logic [63:0] trap_vec_o,
                       output logic [63:0] mepc_o
@@ -153,6 +161,7 @@ module cc_trap_csr #(parameter logic [63:0] HART_ID   = 64'd0,
 
   assign wfi_wake_o    = |irq_act_s;
   assign irq_pending_o = mstatus_mie_r & wfi_wake_o;
+  assign irq_mret_pending_o = mstatus_mpie_r & wfi_wake_o;
   assign mepc_o        = mepc_r;
   assign trap_s        = exc_i | irq_take_i;
 
@@ -280,7 +289,8 @@ module cc_trap_csr #(parameter logic [63:0] HART_ID   = 64'd0,
     end
     else if (trap_s)
     begin
-      mstatus_mpie_r <= mstatus_mie_r;
+      // Trap together with MRET: MIE as MRET would have set it (= MPIE)
+      mstatus_mpie_r <= mret_i ? mstatus_mpie_r : mstatus_mie_r;
       mstatus_mie_r  <= 1'b0;
     end
     else if (mret_i)

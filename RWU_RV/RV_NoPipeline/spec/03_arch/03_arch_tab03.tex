@@ -20,13 +20,13 @@ Load Double & \textit{ld rd, offs(rs1)} & $rd \leftarrow u64[rs1 + offs]$ \\
 \hline
 Store Double & \textit{sd rs2, offs(rs1)} & $u64[rs1 + offs] \leftarrow rs2$ \\
 \hline
-Shift Left Logical Immediate & \textit{slli rd, rs1, imm} & $rd \leftarrow ux(rs1) << sx(imm)$ \\
+Shift Left Logical Immediate & \textit{slli rd, rs1, imm} & $rd \leftarrow ux(rs1) << u6(imm)$ \\
 \hline
-Shift Right Logical Immediate & \textit{srli rd, rs1, imm} & $rd \leftarrow ux(rs1) >> sx(imm)$ \\
+Shift Right Logical Immediate & \textit{srli rd, rs1, imm} & $rd \leftarrow ux(rs1) >> u6(imm)$ \\
 \hline
-Shift Right Arithmetic Immediate & \textit{srai rd, rs1, imm} & $rd \leftarrow sx(rs1) >> sx(imm)$ \\
+Shift Right Arithmetic Immediate & \textit{srai rd, rs1, imm} & $rd \leftarrow sx(rs1) >> u6(imm)$ \\
 \hline
-Add Immediate Word & \textit{addiw rd, rs1, imm} & $rd \leftarrow s32(rs1) + imm$ \\
+Add Immediate Word & \textit{addiw rd, rs1, imm} & $rd \leftarrow s32(rs1 + imm)$ \\
 \hline
 Shift Left Logical Immediate Word & \textit{slliw rd, rs1, imm} & $rd \leftarrow s32(u32(rs1) << imm)$ \\
 \hline
@@ -34,9 +34,9 @@ Shift Right Logical Immediate Word& \textit{srliw rd, rs1, imm} & $rd \leftarrow
 \hline
 Shift Right Arithmetic Immediate Word& \textit{sraiw rd, rs1, imm} & $rd \leftarrow s32(rs1) >> imm$ \\
 \hline
-Add Word& \textit{addw rd, rs1, rs2} & $rd \leftarrow s32(rs1) + s32(rs2)$ \\
+Add Word& \textit{addw rd, rs1, rs2} & $rd \leftarrow s32(rs1 + rs2)$ \\
 \hline
-Subtract Word& \textit{subw rd, rs1, rs2} & $rd \leftarrow s32(rs1) - s32(rs2)$ \\
+Subtract Word& \textit{subw rd, rs1, rs2} & $rd \leftarrow s32(rs1 - rs2)$ \\
 \hline
 Shift Left Logical Word& \textit{sllw rd, rs1, rs2} & $rd \leftarrow s32(u32(rs1) << rs2)$ \\
 \hline
