@@ -47,7 +47,7 @@ set_case_analysis 0 [get_pins core/as_jtag/bs_intest_o]
 # functional crossing in either mode.
 set_clock_groups -asynchronous -group {clk_i clk_core} -group {tck_i}
 
-# The CGU bus side (BPI, id_reg_r) runs on clk_div_s like the other
+# The CGU bus side (BPI, constant ID) runs on clk_div_s like the other
 # Wishbone slaves, so CPU accesses to the CGU stay inside clk_core.
 
 set_clock_uncertainty -setup 0.300 [all_clocks]

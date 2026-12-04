@@ -2,7 +2,13 @@
 # Write 16 (0x10) to mscratch, set bits 9 (0x09) -> mscratch = 0x19 = 25; read back.
 # mscratch has no WARL restriction (mepc[1:0] is always 0).
 .global _start
-_start: addi x2, x0, 0x100
+_start:
+	# GPIO pins are inputs after reset: GPIO_DIR = 0 (outputs) for the result
+	addi x31, x0, 1
+	slli x31, x31, 32
+	sd   x0, 8(x31)
+	addi x31, x0, 0
+	addi x2, x0, 0x100
         slli x2, x2, 24         # GPIO base
         addi x1, x0, 16         # base value 0x10
         csrrw  x0,  0x340, x1   # mscratch = 0x10

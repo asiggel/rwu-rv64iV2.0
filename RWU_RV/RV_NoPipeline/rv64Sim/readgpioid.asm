@@ -3,7 +3,13 @@
 
 	# GPIO is at address 64'h00000001_00000000 - 64'h00000001_0000005F
 	# Our debug output is at 0x0000_0001_0000_0010
-_start: addi x2, x0, 0x100     # GPIO ID registers address, x2=0x100
+_start:
+	# GPIO pins are inputs after reset: GPIO_DIR = 0 (outputs) for the result
+	addi x31, x0, 1
+	slli x31, x31, 32
+	sd   x0, 8(x31)
+	addi x31, x0, 0
+	addi x2, x0, 0x100     # GPIO ID registers address, x2=0x100
 	slli x2, x2, 24        # generate GPIO base address, x2=0x00000001_00000000
 	# set GPIO direction
 	addi x4, x0, 0x80      # bit 7 is input, rest is output

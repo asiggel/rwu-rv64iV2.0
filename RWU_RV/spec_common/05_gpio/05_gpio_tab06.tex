@@ -13,7 +13,7 @@ Table \ref{tab:asGpioPer06} shows the input and outputs of the GPIO Top.
   \hline
   rst\_i & in & 1 & System reset. Active high. \\
   \hline
-  wbdAddr\_i(3:0) & in & 4 &  From WB-Bus. Peripherals addresses. \\
+  wbdAddr\_i(7:0) & in & 8 &  From WB-Bus. Address bits 7:0. \\
   \hline
   wbdDat\_i(63:0) & in & 64 &  From WB-Bus. Peripherals data input. \\
   \hline
@@ -31,9 +31,13 @@ Table \ref{tab:asGpioPer06} shows the input and outputs of the GPIO Top.
   \hline
   gpio\_irq\_o & out & 1 &  GPIO interrupt. \\
   \hline
-  gpio\_o(7:0) & out & 8 &  To chip pins. GPIO outputs for one block. \\
+  gpio\_o(7:0) & out & 8 &  To the pads: output value. \\
   \hline
-  cs\_o & out & 1 &  To chip pins. Chip select for outside GPIO blocks.   \\
+  gpio\_oe\_o(7:0) & out & 8 &  To the pads: output enable, active high (= NOT \asgpioDirRegExt). \\
+  \hline
+  gpio\_i(7:0) & in & 8 &  From the pads: pin level (asynchronous). \\
+  \hline
+  cs\_o & out & 1 &  To a chip pin. One-cycle pulse after a write to \asgpioDatRegExt.   \\
   \hline
 \end{tabularx}
 \end{table}
@@ -85,11 +89,11 @@ each interrupt request source: 0 - Interrupt Request Source Disabled, 1 - Interr
   \hline
   \asgpioMISRegInt  & 64 & GPIO Masked Interrupt Status \asgpioMISRegExt = \asgpioRISRegExt \& \asgpioIMSCRegExt (combinatorial). gpio\_irq\_o = |\asgpioMISRegExt. \\
   \hline
-  \asgpioIDRegInt  & 64 & GPIO ID Register \asgpioIDRegExt. \\
+  \asgpioIDRegInt  & 64 & GPIO ID Register \asgpioIDRegExt: constant 0x0001\_0000\_0000\_C001, no flip-flops. \\
   \hline
-  \asgpioDirRegInt  & 64 & GPIO Direction Register \asgpioDirRegExt. \\
+  \asgpioDirRegInt  & 64 & GPIO Direction Register \asgpioDirRegExt. Reset 0xFF (all pins inputs). \\
   \hline
-  \asgpioDatRegInt  & 64 & GPIO Data Register \asgpioDatRegExt. If the direction is input, the values from the pad will be written to the register. If the direction is output, the values from the bus will be written to the register. \\
+  \asgpioDatRegInt  & 64 & GPIO Data Register \asgpioDatRegExt. Bits 7:0: an input pin bit is loaded with the synchronized pad level in every cycle (bus writes to it are ignored); an output pin bit is loaded by a bus write. Bits 63:8 are plain storage. \\
   \hline
 \end{tabularx}
 \end{table}

@@ -1,7 +1,13 @@
 # RISC-V Assembly              Description
 .global _start
 
-_start: addi x2, x0, 0x0       # lower address of D-Mem
+_start:
+	# GPIO pins are inputs after reset: GPIO_DIR = 0 (outputs) for the result
+	addi x31, x0, 1
+	slli x31, x31, 32
+	sd   x0, 8(x31)
+	addi x31, x0, 0
+	addi x2, x0, 0x0       # lower address of D-Mem
 	# according memory map, the register contains 8192 (0x2000) double words = 65636 (0x10000) bytes
 	#   so, address from 0x0 to 0x10000-8 -> upper address is 0xfff8
 	lui  x3, 0xfff8        # sign extended set of bits 12 to 31, lower 12 bits are 0

@@ -52,11 +52,14 @@ module as_cgu_top #(parameter cguaddr_width = 64,
                output logic clk_core_o);
 
   // registers
-  logic [reg_width-1:0]      id_reg_r;      // CGU peripheral ID-register;                    address=00
+  logic [reg_width-1:0]      id_reg_s;      // CGU peripheral ID (constant);                  address=00
 
+  // The CGU has no writable register: write strobe and write data are unused.
+  /* verilator lint_off UNUSEDSIGNAL */
   logic                      en_s;
-  logic [cguaddr_width-1:0]  addr_s;
   logic [reg_width-1:0]      data_s;    // data from bus/BPI to kernel
+  /* verilator lint_on UNUSEDSIGNAL */
+  logic [cguaddr_width-1:0]  addr_s;
   logic [reg_width-1:0]      dataob_s;  // data from BPI to bus
   
   //--------------------------------------------
@@ -137,22 +140,15 @@ module as_cgu_top #(parameter cguaddr_width = 64,
   //--------------------------------------------
   // SFR: all other registers
   //--------------------------------------------
-  // Peripheral ID: 64 bit, rw
-  always_ff @(posedge clk_wb_i, posedge rst_wb_i)
-  begin
-    if(rst_wb_i == 1)
-      id_reg_r        <= cgu_id_reg_addr_rst_c;
-    else
-      if ( (en_s == 1) & (addr_s == cgu_id_reg_addr_offs_c[cguaddr_width-1:0]) )
-        id_reg_r      <= data_s;
-  end
+  // Peripheral ID: read-only constant, like UART0 and ICU0
+  assign id_reg_s = cgu_id_reg_addr_rst_c;
 
   // read internal (BPI) register or data from core
   always_comb
   begin
     case(addr_s)
-      cgu_id_reg_addr_offs_c[cguaddr_width-1:0]         : dataob_s = id_reg_r;
-      default                                           : dataob_s = 0; // should not happen
+      cgu_id_reg_addr_offs_c[cguaddr_width-1:0]         : dataob_s = id_reg_s;
+      default                                           : dataob_s = 0;
     endcase
   end
   

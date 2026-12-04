@@ -62,7 +62,7 @@ module as_gpio_top #( parameter gpioaddr_width = 64,
   logic [reg_width-1:0]      irq_dataob_s; // read data of the IRQ registers
 
   // registers
-  logic [reg_width-1:0]      id_reg_s;      // GPIO peripheral ID-register;                    address=00 (0x00)
+  logic [reg_width-1:0]      id_reg_s;      // GPIO peripheral ID-register (constant);         address=00 (0x00)
   logic [reg_width-1:0]      dir_reg_s;     // GPIO direction register;                        address=08 (0x08)
   logic [reg_width-1:0]      data_reg_s;    // GPIO data register;                             address=16 (0x10)
   // IRQSS 0x18, IRQSM 0x20, IRQSC 0x28, ISR 0x30, RIS 0x38, IMSC 0x40, MIS 0x48, ICR 0x50: as_irq_peripheral
@@ -188,15 +188,8 @@ module as_gpio_top #( parameter gpioaddr_width = 64,
   //      in:  en_s
   //      out: dataob_s
   //--------------------------------------------
-  // Peripheral ID: 64 bit, rw
-  always_ff @(posedge clk_i, posedge rst_i)
-  begin
-    if(rst_i == 1)
-      id_reg_s        <= gpio_id_reg_addr_rst_c;
-    else
-      if ( (en_s == 1) & (addr_s == gpio_id_reg_addr_offs_c[gpioaddr_width-1:0]) )
-        id_reg_s      <= data_s;
-  end
+  // Peripheral ID: 64 bit, read-only constant (spec GPIO_ID)
+  assign id_reg_s = gpio_id_reg_addr_rst_c;
 
   // GPIO direction register: 64 bit, rw
   always_ff @(posedge clk_i, posedge rst_i)

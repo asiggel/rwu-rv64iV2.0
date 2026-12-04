@@ -30,6 +30,11 @@
 .global _start
 
 _start:
+	# GPIO pins are inputs after reset: GPIO_DIR = 0 (outputs) for the result
+	addi x31, x0, 1
+	slli x31, x31, 32
+	sd   x0, 8(x31)
+	addi x31, x0, 0
     li   x2,  0x1FF8        # SP = top of scratchpad (addr 0x0000_1FF8)
     addi x1,  x0,  0x100
     slli x1,  x1,  24       # x1  = GPIO base 0x1_0000_0000

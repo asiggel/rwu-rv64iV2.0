@@ -90,6 +90,17 @@ module tb_rv64i ();
     end
   end
 
+  // A program that prints a wrong value once and then loops would keep
+  // the simulation running forever; the longest test needs about 13 ms.
+  initial
+  begin
+    #50ms;
+    $display("Simulation %s: timeout after 50 ms, %0d GPIO outputs", test_name, cs_count);
+    $fdisplay(fd, "%s - %s: Test fail (timeout)", get_time(), test_name);
+    $fclose(fd);
+    $stop;
+  end
+
   function string get_time();
     int file_pointer;
     void'($system("date +%x > sys_time"));

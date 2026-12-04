@@ -54,7 +54,7 @@ There is no PLL: every derived clock is an integer division of \texttt{clk\_i}.
   \texttt{clk\_bus2\_o} & \texttt{clk\_bus2\_div} = 100 & Reserved & Not currently consumed in \texttt{as\_top\_mem} \\
   \hline
   \texttt{clk\_qspi\_o} & \texttt{clk\_qspi\_div} = 4 & Reserved &
-    Not consumed in this variant (no QSPI controller) \\
+    Not consumed in this variant (50\,\% duty cycle since 2026-12-04, before 25\,\%) \\
   \hline
   \texttt{tck\_i} & --- (external JTAG clock) & JTAG TAP, I-Mem scan chain, boundary scan &
     Fully asynchronous to \texttt{clk\_i}; no timing relationship is analysed
@@ -66,8 +66,8 @@ There is no PLL: every derived clock is an integer division of \texttt{clk\_i}.
 \textbf{The divider ratios are fixed at RTL compile time, not run-time
 configurable.}
 Unlike the UART peripheral (which exposes a genuine \texttt{CLKDIV}
-Wishbone register), the CGU implements only a read/write peripheral
-\textbf{ID register}; the four divider ratios above are SystemVerilog
+Wishbone register), the CGU implements only a read-only peripheral
+\textbf{ID register} (Section~\ref{sec:cgufunc01}); the four divider ratios above are SystemVerilog
 \texttt{localparam}s in \texttt{as\_pack.sv} and take effect unconditionally.
 Changing a divider therefore requires an RTL/constant change and a full
 re-synthesis -- it cannot be adjusted by software or by writing a register.
@@ -132,13 +132,15 @@ insertion (DFT-01).
   \item \texttt{clk\_i}: the external clock, drives only the divider
     counters in \texttt{as\_cgucore}.
   \item \texttt{clk\_wb\_i}: the clock of the Wishbone master. Both
-    variants connect \texttt{clk\_div\_s}. The slave BPI and the ID
-    register \texttt{id\_reg\_r} run on it.
+    variants connect \texttt{clk\_div\_s}. The slave BPI runs on it
+    (the ID is a constant since 2026-12-04).
 \end{itemize}
 The CGU register interface is therefore in the same clock domain as the CPU
 and the other Wishbone slaves. A write to the ID register takes effect with
 the \texttt{clk\_div\_s} edge that ends the bus cycle, as for GPIO0 or
-UART0.
+UART0. Since 2026-12-04 the ID register is a read-only constant
+(Section~\ref{subsec:cguregs}), so there is no CGU register left that a
+write could change.
 
 Up to 2026-11-25 the ID register was clocked by \texttt{clk\_i}. A CPU
 write then crossed from \texttt{clk\_core} into \texttt{clk\_i}: the

@@ -141,7 +141,7 @@ module tb_rv64i ();
          245      : begin $display("SRAI Passed!"); end
          244      : begin $display("ORI Passed!"); end
          243      : begin $display("ANDI Passed!"); end
-         196      : begin $display("AUIPC Passed!"); end
+         212      : begin $display("AUIPC Passed!"); end
          242      : begin $display("SB Passed! One Byte Offset."); end
          241      : begin $display("SH Passed! One Half-Word Offset."); end
          240      : begin $display("SW Passed! One Word Offset."); end

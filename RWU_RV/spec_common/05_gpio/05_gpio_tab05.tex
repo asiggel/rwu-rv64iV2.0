@@ -13,15 +13,15 @@ Table \ref{tab:asGpioPer05} shows the input and outputs of the GPIO BPI.
   \hline
   rst\_i & in & 1 & System reset. Active high. \\
   \hline
-  addr\_o(3:0) & out & 4 & To GPIO kernel. Address for external GPIO devices. addr\_o = addr\_i. \\
+  addr\_o(7:0) & out & 8 & To GPIO kernel and registers. Register offset, addr\_o = addr\_i. \\
   \hline
-  dat\_from\_core\_i(7:0) & in & 8 &  From GPIO kernel. \\
+  dat\_from\_core\_i(63:0) & in & 64 &  Read data of the addressed register. \\
   \hline
-  dat\_to\_core\_o(7:0) & out & 8 &  To GPIO kernel. GPIO outputs for one block. dat\_to\_core\_o = dat\_i \\
+  dat\_to\_core\_o(63:0) & out & 64 &  Write data, dat\_to\_core\_o = dat\_i. \\
   \hline
-  wr\_o & out & 1 &  To GPIO kernel. Enable for GPIO data and address, and chip select for outside GPIO blocks. wr\_o = we\_i AND stb\_i. \\
+  wr\_o & out & 1 &  Write strobe: wr\_o = cyc\_i AND stb\_i AND we\_i AND (all sel\_i bits 1). \\
   \hline
-  addr\_i(3:0) & in & 4 &  From WB-Bus. Peripherals addresses. \\
+  addr\_i(7:0) & in & 8 &  From WB-Bus. Address bits 7:0; the 512-byte window of GPIO0 therefore repeats the 256-byte register map twice. \\
   \hline
   dat\_i(63:0) & in & 64 &  From WB-Bus. Peripherals data input. \\
   \hline
@@ -29,13 +29,13 @@ Table \ref{tab:asGpioPer05} shows the input and outputs of the GPIO BPI.
   \hline
   we\_i & in & 1 &  From WB-Bus. Peripherals write enable. \\
   \hline
-  sel\_i(7:0) & in & 8 &  From WB-Bus. Peripherals byte select. Not used here. \\
+  sel\_i(7:0) & in & 8 &  From WB-Bus. Byte select. Only full 64-bit transfers are accepted (all bits 1); the master BPI always drives all bits to 1. \\
   \hline
   stb\_i & in & 1 &  From WB-Bus. Valid bus cycle. Combined (AND) with we\_i for wr\_o.  \\
   \hline
-  ack\_o & out & 1 &  To WB-Bus. Error free bus transaction. Here, ack\_o = stb\_i.  \\
+  ack\_o & out & 1 &  To WB-Bus. Error free bus transaction. ack\_o = cyc\_i AND stb\_i AND (all sel\_i bits 1), in the same cycle (no wait state).  \\
   \hline
-  cyc\_i & in & 1 &  From WB-Bus. High for complete bus cycle. Not used here.  \\
+  cyc\_i & in & 1 &  From WB-Bus. High for complete bus cycle.  \\
   \hline
 \end{tabularx}
 \end{table}

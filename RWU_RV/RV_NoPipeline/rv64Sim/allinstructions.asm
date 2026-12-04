@@ -1,7 +1,13 @@
 # RISC-V Assembly              Description
 .global _start
 
-_start: addi x2, x0, 5         # 00 x2 = 5
+_start:
+	# GPIO pins are inputs after reset: GPIO_DIR = 0 (outputs) for the result
+	addi x31, x0, 1
+	slli x31, x31, 32
+	sd   x0, 8(x31)
+	addi x31, x0, 0
+	addi x2, x0, 5         # 00 x2 = 5
         addi x3, x0, 12        # 04 x3 = 12
 	addi x4, x0, 8         # 08 base address
 	addi x28, x0, 0x100    # load GPIO base address
@@ -132,11 +138,11 @@ _start: addi x2, x0, 5         # 00 x2 = 5
 	andi x5, x2, 243       # 1111_0011
 	addi x10, x5, 0        # mov x10, x5 - functions argument -> GPIO
 	jal x1, print
-	# auipc - test15       (GPIO = 188, 000000bch = 1011_1100)
+	# auipc - test15       (GPIO = 212, low byte of PC 0x1d4)
 	addi x10, x0, 0        # erase x10 (register written to GPIO)
 	addi x2, x0, 255       # 1111_1111 - not needed
 	addi x3, x0, 243       # 1111_0011 - not needed
-	auipc x5, 0            # PC=1bc (=444) -> 1bc = 2^8+188
+	auipc x5, 0            # PC=0x1d4 (16 bytes of GPIO_DIR init before _start code)
 	addi x10, x5, 0        # mov x10, x5 - functions argument -> GPIO
 	jal x1, print
 	# sb - test16          (GPIO = 242, 000000F2h = 1111_0010)

@@ -11,11 +11,9 @@ In the following the registers of a GPIO peripheral are listed and described. So
   Register Group & Register Name & Register Symbol \\
   \hline
   \hline
-  System Registers & (Clock Control Register) & (\textbf{CLC}) \\
-  & Identification Register & \textbf{ID} \\
+  System Register & Identification Register & \textbf{GPIO\_ID} \\
   \hline
-  Special  & (Run Control Register) & (\textbf{RUN\_CTRL}) \\
-  Function & Direction Register & \asgpioDirRegExt \\
+  Special Function & Direction Register & \asgpioDirRegExt \\
   Registers & Data Register & \asgpioDatRegExt \\
   \hline
   Interrupt & Interrupt Mask Control Register & \asgpioIMSCRegExt \\
@@ -40,7 +38,7 @@ In the following the registers of a GPIO peripheral are listed and described. So
 
 \subsubsection{System Registers}
 \paragraph{GPIO\_ID} -:
-Identification register of this peripheral. A write will have no effect, a read will return the fixed ID. The ID will be defined on chip level.
+Identification register of this peripheral, offset 0x00. A write has no effect, a read returns the fixed ID 0x0001\_0000\_0000\_C001 (constant in \texttt{as\_pack}, no flip-flops).
            
 \asregkopf{ID register (in BPI)}{$000100000000C001_H$}
 \asregfourxsixteen{\multicolumn{16}{|c|}{MOD\_NUMBER}}
@@ -61,6 +59,33 @@ Identification register of this peripheral. A write will have no effect, a read 
            REV\_NUMBER & 7:0 & r & Module Revision Number: Bits 7-0 are used for module revision numbering.}
 
 \subsubsection{Special Function Registers}
+\label{subsec:gpiosfr}
+
+\begin{table}[H]
+\caption{GPIO0 Special Function Registers}
+\label{tab:asGpioSfr}
+\centering
+\begin{tabularx}{\textwidth}{|l |l |l |l |X|}
+  \hline
+  Offset & Register & Bits & Reset & Function \\
+  \hline
+  \hline
+  0x08 & \asgpioDirRegExt & 7:0 & 0xFF & rw. Direction per pin: 1 = input, 0 = output (\texttt{gpio\_oe\_o} = NOT DIR). \\
+       &                  & 63:8 & 0 & rw, no function. \\
+  \hline
+  0x10 & \asgpioDatRegExt & 7:0 & 0 & Output pin: rw, drives the pin. Input pin: r, synchronized pad level; writes are ignored. A write pulses cs\_o. \\
+       &                  & 63:8 & 0 & rw, no function. \\
+  \hline
+\end{tabularx}
+\end{table}
+
+\paragraph{Access rules.} Registers are 64 bits wide. A write always
+updates the whole register (the master BPI drives all byte selects). Write
+\asgpioDatRegExt with \texttt{sd}, or with \texttt{sb} to offset 0x10
+(store data in byte lane 0); a store to offsets 0x11\ldots0x17 hits no
+register. Offsets 0x58\ldots0xFF read 0 and ignore writes; the address
+bits above bit~7 are not decoded, so the register map repeats in the second
+half of the 512-byte window.
 
 \subsubsection{Interrupt Registers}
 \label{subsec:gpioirqregs}

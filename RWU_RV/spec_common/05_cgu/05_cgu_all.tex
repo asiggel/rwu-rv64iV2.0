@@ -1,0 +1,366 @@
+%% 05_cgu_all.tex -- Clock Generation Unit (CGU), shared by Variants A and B.
+%% Same structure as the GPIO chapter.
+
+\section{CGU}
+\label{sec:cgufunc01}
+
+\subsection{System Integration of the CGU}
+
+\subsubsection{History}
+
+\begin{table}[H]
+\caption{Authors of the CGU Section}
+\label{tab:cguauth01a}
+\centering
+\begin{tabularx}{\textwidth}{|X |X |X |}
+  \hline
+  Author & Department & From \\
+  \hline
+  \hline
+  Andreas Siggelkow & Fac. E & 2025 (RTL) \\
+  \hline
+  Claude Code & -- & December 2026 (section) \\
+  \hline
+\end{tabularx}
+\end{table}
+
+\begin{table}[H]
+\caption{History of the CGU Section}
+\label{tab:cguhistory01a}
+\centering
+\begin{tabularx}{\textwidth}{|l |l |X|}
+  \hline
+  Date & Name & Content Changes \\
+  \hline
+  \hline
+  2026-11-26 & Claude & Register interface on \texttt{clk\_div\_s} (CLK-02),
+    described in the Clock Concept. \\
+  \hline
+  2026-12-04 & Claude & First version of this section, written from the RTL
+    and checked against it and the tests; CGU\_ID read-only, counters sized,
+    \texttt{clk\_qspi\_o} 50\,\% duty cycle; block test \texttt{cc\_cgu\_tb}. \\
+  \hline
+\end{tabularx}
+\end{table}
+
+\subsubsection{Functional Configuration of the CGU}
+
+The CGU divides the external clock \texttt{clk\_i} by fixed integer ratios.
+Table~\ref{tab:asCguFeat} lists the generic features and how they are set
+in this product.
+
+\begin{table}[H]
+\caption{CGU Feature Set}
+\label{tab:asCguFeat}
+\centering
+\begin{tabularx}{\textwidth}{|l |l |X|}
+  \hline
+   & Generic CGU Feature & Details \\
+  \hline
+  \hline
+  no  & PLL & Every output is an integer division of \texttt{clk\_i}. \\
+  \hline
+  no  & Run-time divider setting & The ratios are constants in
+    \texttt{as\_pack.sv}; a change needs a new synthesis. \\
+  \hline
+  no  & Clock gating, clock enable registers & -- \\
+  \hline
+  4   & Divided clocks & \texttt{clk\_core\_o} ($\div$\,80),
+    \texttt{clk\_qspi\_o} ($\div$\,4), \texttt{clk\_bus1\_o} ($\div$\,80),
+    \texttt{clk\_bus2\_o} ($\div$\,100); only \texttt{clk\_core\_o} is used. \\
+  \hline
+  yes & Glitch-free outputs & Every output comes from a flip-flop. \\
+  \hline
+  yes & Separate register clock & Dividers on \texttt{clk\_i}, register
+    interface on the bus clock \texttt{clk\_div\_s} (CLK-02). \\
+  \hline
+\end{tabularx}
+\end{table}
+
+\subsubsection{HW Interfaces}
+
+\begin{table}[H]
+\caption{HW Interfaces of the CGU}
+\label{tab:asCguHw}
+\centering
+\begin{tabularx}{\textwidth}{|l |l |X|}
+  \hline
+   & Module internal name & Chip level name \\
+  \hline
+  \hline
+  Clock & \texttt{clk\_i}, \texttt{clk\_wb\_i} & \texttt{clk\_i} (pad),
+    \texttt{clk\_div\_s} \\
+  \hline
+  Reset & \texttt{rst\_i}, \texttt{rst\_wb\_i} & \texttt{rst\_clk\_s},
+    \texttt{rst\_core\_s}\onlyA{ (Section~\ref{subsubsec:resetSync})} \\
+  \hline
+  Bus & System Bus & \onlyA{Wishbone}\onlyB{AXI4-Lite} \\
+  \hline
+  Interrupt & none & -- \\
+  \hline
+  DMA & none & -- \\
+  \hline
+  Clock outputs & \texttt{clk\_core\_o} & \texttt{clk\_core\_s}
+    $\rightarrow$ scan clock multiplexer $\rightarrow$ \texttt{clk\_div\_s} \\
+                & \texttt{clk\_qspi\_o}, \texttt{clk\_bus1\_o},
+                  \texttt{clk\_bus2\_o} & not connected \\
+  \hline
+\end{tabularx}
+\end{table}
+
+\subsubsection{Bus Interface}
+
+\onlyA{Wishbone slave BPI (\texttt{as\_slave\_bpi}).}\onlyB{AXI4-Lite slave
+BPI (\texttt{cc\_axil\_slave\_bpi}, \texttt{BPI\_TYPE} = \texttt{"AXIL"}).}
+Base address \texttt{0x0000\_0001\_0000\_0400}, window 512 bytes.
+
+\subsubsection{Registers}
+
+\begin{table}[H]
+\caption{Register List of the CGU}
+\label{tab:asCguRegList}
+\centering
+\begin{tabularx}{\textwidth}{|l |l |X|}
+  \hline
+  Register name in chip & Name in module & Comment \\
+  \hline
+  \hline
+  \ascguIDRegExt & \ascguIDRegInt & Peripheral ID, read-only constant \\
+  \hline
+\end{tabularx}
+\end{table}
+
+\subsubsection{Related Sections of this Spec}
+\begin{itemize}
+  \item Clock Concept, Section~\ref{subsec:cguOverview} (clock domains),
+    Section~\ref{subsubsec:cguRegClock} (register clock)\onlyA{,
+    Section~\ref{subsec:clockReqNoPipeline} (frequencies, STA)}.
+\onlyA{  \item Reset synchronizers, Section~\ref{subsubsec:resetSync}.}
+  \item Slave BPI, Bus Concept.
+\end{itemize}
+
+\subsection{History of the CGU}
+
+\begin{table}[H]
+\caption{History of the CGU (chapter version C0.1)}
+\label{tab:cguhistory02}
+\centering
+\begin{tabularx}{\textwidth}{|X |X |X |}
+  \hline
+  Paragraph (in previous version) & Paragraph (in current version) / date & Subjects (major changes since last revision) \\
+  \hline
+  \hline
+  \multicolumn{3}{|l|}{Current Chapter Version: C0.1; Date: 2026-12-04} \\
+  \hline
+  -- & \ref{sec:cgufunc01} / 2026-12-04 & New section. RTL: CGU\_ID
+    read-only (no flip-flops), divider counters sized to the ratio,
+    \texttt{clk\_qspi\_o} high for div/2 instead of (div$-$1)/2 cycles. (CC) \\
+  \hline
+\end{tabularx}
+\end{table}
+
+\subsection{Functional Overview}
+\label{subsec:cgufunc01}
+
+The CGU has one input clock, \texttt{clk\_i}, and four divided output
+clocks. Each output is produced by its own free-running counter. The
+divide ratios are fixed. The only register is the read-only peripheral ID.
+
+\paragraph{General Features:}
+\begin{itemize}
+  \item Four integer dividers, ratios fixed at compile time
+  \item Outputs directly from flip-flops (no glitches)
+  \item All outputs 1 during reset
+  \item Read-only ID register on the bus clock
+  \item No interrupt, no DMA
+\end{itemize}
+
+\subsection{Structural Overview}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[font=\small, >=stealth,
+    blk/.style={draw, minimum height=1.0cm, align=center}]
+  \node[blk, minimum width=3.6cm] (core) at (0,0)
+       {\texttt{as\_cgucore}\\4 counters + output FFs};
+  \node[blk, minimum width=3.6cm] (bpi) at (0,-2.0)
+       {slave BPI\\+ ID constant};
+  \draw[dashed] (-2.4,0.9) rectangle (2.4,-2.9);
+  \node at (0,1.15) {\texttt{as\_cgu\_top}};
+  \draw[->] (-4.2,0.2) -- node[above]{\texttt{clk\_i}} (core.west |- 0,0.2);
+  \draw[->] (-4.2,-0.2) -- node[below]{\texttt{rst\_i}} (core.west |- 0,-0.2);
+  \draw[<->] (-4.2,-2.0) -- node[above]{bus} (bpi.west);
+  \draw[->] (-4.2,-2.6) -- node[below]{\texttt{clk\_wb\_i}, \texttt{rst\_wb\_i}} (-1.8,-2.6) -- (-1.8,-2.5);
+  \draw[->] (core.east |- 0,0.35) -- (4.6,0.35) node[right]{\texttt{clk\_core\_o}};
+  \draw[->] (core.east |- 0,0.1) -- (4.6,0.1) node[right]{\texttt{clk\_qspi\_o}};
+  \draw[->] (core.east |- 0,-0.15) -- (4.6,-0.15) node[right]{\texttt{clk\_bus1\_o}};
+  \draw[->] (core.east |- 0,-0.4) -- (4.6,-0.4) node[right]{\texttt{clk\_bus2\_o}};
+\end{tikzpicture}
+\caption{CGU block diagram}
+\label{fig:ascgu01}
+\end{figure}
+
+\paragraph{CGU Kernel (\texttt{as\_cgucore}):} the four dividers, clocked
+by \texttt{clk\_i} and reset by \texttt{rst\_i}.
+
+\paragraph{Bus Peripheral Interface BPI:} the standard slave BPI on
+\texttt{clk\_wb\_i}/\texttt{rst\_wb\_i}. The CGU has no writable register;
+write cycles are acknowledged and have no effect.
+
+\subsubsection{I/O of the CGU Kernel}
+
+\begin{table}[H]
+\caption{CGU Kernel I/O (\texttt{as\_cgucore})}
+\label{tab:asCguKernelIo}
+\centering
+\begin{tabularx}{\textwidth}{|l |l |l |X|}
+  \hline
+  Pin & Direction & Width & Explanation \\
+  \hline
+  \hline
+  clk\_i & in & 1 & External clock, 100\,MHz recommended \onlyA{(Table~\ref{tab:asNoPipelineClk})} \\
+  \hline
+  rst\_i & in & 1 & Asynchronous reset, active high, released synchronously to \texttt{clk\_i} (\texttt{rst\_clk\_s}). \\
+  \hline
+  clk\_core\_o & out & 1 & \texttt{clk\_i} / \texttt{clk\_core\_div} (80) \\
+  \hline
+  clk\_qspi\_o & out & 1 & \texttt{clk\_i} / \texttt{clk\_qspi\_div} (4) \\
+  \hline
+  clk\_bus1\_o & out & 1 & \texttt{clk\_i} / \texttt{clk\_bus1\_div} (80) \\
+  \hline
+  clk\_bus2\_o & out & 1 & \texttt{clk\_i} / \texttt{clk\_bus2\_div} (100) \\
+  \hline
+\end{tabularx}
+\end{table}
+
+\subsubsection{I/O of the CGU BPI}
+
+As for GPIO0 (Table~\ref{tab:asGpioPer05}): register offset bits 7:0,
+64-bit data, only full 64-bit transfers are acknowledged, no wait states.
+
+\subsubsection{I/O of the CGU Top}
+
+\begin{table}[H]
+\caption{CGU Top I/O (\texttt{as\_cgu\_top})}
+\label{tab:asCguTopIo}
+\centering
+\begin{tabularx}{\textwidth}{|l |l |l |X|}
+  \hline
+  Pin & Direction & Width & Explanation \\
+  \hline
+  \hline
+  clk\_i, rst\_i & in & 1 & To the kernel (see above). \\
+  \hline
+  clk\_wb\_i & in & 1 & Bus clock (\texttt{clk\_div\_s}): BPI. \\
+  \hline
+  rst\_wb\_i & in & 1 & Bus-side reset (\texttt{rst\_core\_s}). \\
+  \hline
+  wbdAddr\_i(7:0) & in & 8 & \onlyB{(Variant A only) }Wishbone address bits 7:0. \\
+  \hline
+  wbdDat\_i/o(63:0) & in/out & 64 & Wishbone write/read data. \\
+  \hline
+  wbdWe\_i, wbdStb\_i, wbdCyc\_i & in & 1 & Wishbone control. \\
+  \hline
+  wbdSel\_i(7:0) & in & 8 & Byte select; all bits must be 1. \\
+  \hline
+  wbdAck\_o & out & 1 & Acknowledge, same cycle. \\
+  \hline
+  s\_aw*, s\_w*, s\_b*, s\_ar*, s\_r* & & & AXI4-Lite slave port (\texttt{BPI\_TYPE} = \texttt{"AXIL"}, Variant B). \\
+  \hline
+  clk\_*\_o & out & 1 & Divided clocks from the kernel. \\
+  \hline
+\end{tabularx}
+\end{table}
+
+\subsection{Service Requests of the CGU}
+
+The CGU has no interrupt and no DMA request.
+
+\subsection{The CGU Kernel}
+\label{subsec:cgufunc02}
+
+\paragraph{Divider.} Each output $x$ with ratio $n$ = \texttt{clk\_x\_div}
+has a counter of $\lceil\log_2 n\rceil$ bits that counts
+$0, 1, \ldots, n-1, 0, \ldots$ at every rising edge of \texttt{clk\_i}. The
+output flip-flop is loaded with the compare \texttt{cnt < n/2}:
+\begin{itemize}
+  \item period $n$ \texttt{clk\_i} cycles, high for $\lfloor n/2\rfloor$
+    and low for $n - \lfloor n/2\rfloor$ cycles (50\,\% for even $n$; all
+    ratios in this product are even),
+  \item the output changes only at a rising edge of \texttt{clk\_i},
+    directly from a flip-flop: a decoded counter value could glitch while
+    several counter bits switch, and a glitch on a clock line is an extra
+    clock edge.
+\end{itemize}
+
+\begin{table}[H]
+\caption{CGU Output Clocks at \texttt{clk\_i} = 100\,MHz}
+\label{tab:asCguFreq}
+\centering
+\begin{tabularx}{\textwidth}{|l |l |l |l |X|}
+  \hline
+  Output & Ratio & Frequency & High / low [ns] & Use \\
+  \hline
+  \hline
+  \texttt{clk\_core\_o} & 80  & 1.25\,MHz & 400 / 400 & CPU, D-Mem, peripherals, bus (\texttt{clk\_div\_s}) \\
+  \hline
+  \texttt{clk\_qspi\_o} & 4   & 25\,MHz   & 20 / 20   & not connected \\
+  \hline
+  \texttt{clk\_bus1\_o} & 80  & 1.25\,MHz & 400 / 400 & not connected \\
+  \hline
+  \texttt{clk\_bus2\_o} & 100 & 1\,MHz    & 500 / 500 & not connected \\
+  \hline
+\end{tabularx}
+\end{table}
+
+\paragraph{Reset.} While \texttt{rst\_i} = 1 all counters are 0 and all
+outputs are 1 (asynchronous, also when the reset is asserted during
+operation). Holding \texttt{clk\_core} at 1 means that the core clock has no
+edge while the reset is active; the I-Mem load procedure depends on this
+(the CPU must not run while the I-Mem is clocked by TCK). After the release
+the outputs stay 1 for $n/2$ more cycles: the first falling edge comes
+$n/2 + 1$ \texttt{clk\_i} edges after the release, the first rising edge
+of \texttt{clk\_core\_o} after $n + 1$ edges (81 for the core clock).
+
+\paragraph{Timing constraints.} \texttt{scripts/as\_top\_mem.sdc} defines
+\texttt{clk\_core} as a generated clock (\texttt{-divide\_by 80}) on
+\texttt{core/cgu/CGUCore/clk\_core\_o}. The unused outputs need no
+constraint; synthesis removes their counters because they have no load.
+
+\paragraph{DFT.} The divider flip-flops are not scanned
+(\texttt{dft\_dont\_scan}): in scan test the core runs on TCK and the
+tester stops \texttt{clk\_i}\onlyA{ (Section~\ref{subsubsec:resetSync})}.
+
+\paragraph{Limitations.}
+\begin{itemize}
+  \item The ratios cannot be changed by software. Another core frequency
+    needs a different \texttt{clk\_i} or a new synthesis.
+  \item \texttt{clk\_qspi\_o}, \texttt{clk\_bus1\_o} and
+    \texttt{clk\_bus2\_o} are not used in Variant A or B; they are kept for
+    later variants.
+\end{itemize}
+
+\subsection{Registers}
+\label{subsec:cguregs}
+
+\begin{table}[H]
+\caption{CGU Registers (base \texttt{0x0000\_0001\_0000\_0400})}
+\label{tab:asCguRegs}
+\centering
+\begin{tabularx}{\textwidth}{|l |l |l |l |X|}
+  \hline
+  Offset & Register & Mode & Reset & Function \\
+  \hline
+  \hline
+  0x00 & \ascguIDRegExt & r & 0x10 & Peripheral identification,
+    constant 0x0000\_0000\_0000\_0010 (\texttt{cgu\_id\_reg\_addr\_rst\_c}).
+    Writes are acknowledged and ignored. \\
+  \hline
+  0x08\ldots0xFF & -- & -- & 0 & Read 0, writes ignored. Address bits above
+    bit~7 are not decoded: the map repeats in the second half of the window. \\
+  \hline
+\end{tabularx}
+\end{table}
+
+Up to 2026-12-04 \ascguIDRegExt was a writable register (reset 0x10); like
+UART0\_ID and ICU0\_ID it is now a constant without flip-flops.

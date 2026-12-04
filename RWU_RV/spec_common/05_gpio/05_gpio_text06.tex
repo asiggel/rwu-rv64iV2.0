@@ -1,1 +1,6 @@
-The GPIO is a Wishbone slave (asSlaveBPI) peripheral. This peripheral architecture aims for high bus performance by dividing peripherals into two clock domains. Figure \ref{fig:asgpio01} shows a simplified block diagram of the GPIO asSlaveBPI peripheral.
+The GPIO is a bus slave peripheral. \onlyA{The Wishbone slave BPI
+(\texttt{as\_slave\_bpi})}\onlyB{The AXI4-Lite slave BPI
+(\texttt{cc\_axil\_slave\_bpi}, \texttt{BPI\_TYPE} = \texttt{"AXIL"})} connects
+the registers to the bus. All parts run on the bus clock; there is no
+separate kernel clock domain. Figure~\ref{fig:asgpio01} shows a simplified
+block diagram.

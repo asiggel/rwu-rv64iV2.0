@@ -1,7 +1,39 @@
-As common for asSlaveBPI peripherals there are also two main states of the GPIO’s kernel.
+Figure~\ref{fig:asgpio02} shows the principal function of the GPIO kernel.
+There is no configuration or run state: all registers can be written at any
+time and take effect in the next clock cycle.
 
-Before it can actually start operation, it has to be configured. This configuration state is left by setting bit RUN in register RUN\_CTRL. Thereby the configuration registers are locked for write accesses, the functional blocks of peripheral kernel and asSlaveBPI block are reset (e.g. the FIFOs are flushed) and working state is entered. The different functional blocks of the GPIO peripheral kernel start operating as described in the following.
+\paragraph{Direction.} A '1' in \asgpioDirRegExt makes the pin an input,
+a '0' an output (\texttt{gpio\_oe\_o} = NOT \asgpioDirRegExt). After reset
+\asgpioDirRegExt = 0xFF: all pins are inputs and the chip drives none of
+them, so an external driver on the board cannot conflict with the chip
+before the software has set the direction. Software that uses a pin as an
+output first writes \asgpioDirRegExt.
+\texttt{cc\_pad\_bidir} has no pull resistor: the board must give every
+pin a defined level (driver or pull resistor) while it is an input,
+including the time from power-up until the software has set the direction.
 
-Figure \ref{fig:asgpio02} shows the principal functionality of the GPIO kernel. The shown registers are part of the SFR block of the peripheral. When there is a '1' written to the direction register, the pad acts as an input and the captured value will be written to the data register. When there is a '0' written to the direction register, the pad acts as an output and the value from the data register will be written to the pad. The data register is rw from the bus side. 
+\paragraph{Output.} An output pin drives bit $n$ of \asgpioDatRegExt.
+Reading \asgpioDatRegExt returns the written value for output pins.
 
-In case of an input setting, a signal change will be detected and written to the IRQ register inside the SRB.
+\paragraph{Input.} The pad level passes a 2-FF synchronizer
+(\texttt{gpio\_sync1\_r}, \texttt{gpio\_sync2\_r}) and is loaded into
+\asgpioDatRegExt in every cycle: a pin change is visible in
+\asgpioDatRegExt three clock cycles later. A bus write does not change the
+bits of input pins.
+
+\paragraph{Edge interrupt.} The kernel compares the synchronized level with
+its value one cycle earlier (\texttt{gpio\_prev\_r}). A difference on an
+input pin is an edge (rising or falling) and gives a one-cycle pulse to the
+SRB, which sets the pin's bit in \asgpioIRQSSRegExt (Section
+\ref{subsec:gpioirqregs}). The comparison register follows the pad also
+while the pin is an output, so changing the direction does not compare with
+a stale value. Output pins raise no interrupt.
+
+Switching a pin from output to input: if the external level differs from
+the level the pin drove, the pad level changes after the switch and this is
+reported as an edge. Software that does not want this interrupt waits three
+clock cycles after the switch and then clears the pin's bit with
+\asgpioIRQSCRegExt.
+
+\paragraph{Pulse width.} An input pulse must last longer than one clock
+period to be seen reliably; shorter pulses may be missed.

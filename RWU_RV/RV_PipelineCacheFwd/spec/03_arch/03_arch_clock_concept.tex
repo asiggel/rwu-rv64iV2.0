@@ -51,7 +51,7 @@ There is no PLL: every derived clock is an integer division of \texttt{clk\_i}.
   \hline
   \texttt{clk\_bus2\_o} & \texttt{clk\_bus2\_div} = 100 & Reserved & Not currently consumed in \texttt{as\_top\_mem} \\
   \hline
-  \texttt{clk\_qspi\_o} & \texttt{clk\_qspi\_div} = 4 & QSPI controller & \\
+  \texttt{clk\_qspi\_o} & \texttt{clk\_qspi\_div} = 4 & Reserved & Not connected: QSPI0 runs on \texttt{clk\_div\_s} and derives SCLK with its own divider (50\,\% duty cycle since 2026-12-04, before 25\,\%) \\
   \hline
   \texttt{tck\_i} & --- (external JTAG clock) & JTAG TAP, boundary scan &
     Fully asynchronous to \texttt{clk\_i}; no timing relationship is analysed
@@ -63,8 +63,8 @@ There is no PLL: every derived clock is an integer division of \texttt{clk\_i}.
 \textbf{The divider ratios are fixed at RTL compile time, not run-time
 configurable.}
 Unlike the QSPI and UART peripherals (which expose a genuine \texttt{CLKDIV}
-peripheral register), the CGU implements only a read/write peripheral
-\textbf{ID register}; the four divider ratios above are SystemVerilog
+peripheral register), the CGU implements only a read-only peripheral
+\textbf{ID register} (Section~\ref{sec:cgufunc01}); the four divider ratios above are SystemVerilog
 \texttt{localparam}s in \texttt{as\_pack.sv} and take effect unconditionally.
 Changing a divider therefore requires an RTL/constant change and a full
 re-synthesis -- it cannot be adjusted by software or by writing a register.
@@ -90,8 +90,8 @@ The CGU dividers (\texttt{as\_cgucore}) always run on the undivided
 \label{subsubsec:cguRegClock}
 
 \texttt{as\_cgu\_top} has two clock inputs: \texttt{clk\_i} drives only
-the divider counters, \texttt{clk\_wb\_i} the slave BPI and the ID
-register. Both variants connect \texttt{clk\_wb\_i} to
+the divider counters, \texttt{clk\_wb\_i} the slave BPI (the ID is a
+read-only constant since 2026-12-04, Section~\ref{subsec:cguregs}). Both variants connect \texttt{clk\_wb\_i} to
 \texttt{clk\_div\_s}, so the CGU register interface is in the clock
 domain of the CPU and the other peripheral slaves. Up to 2026-11-25 the ID
 register was clocked by \texttt{clk\_i}; a CPU write then crossed into

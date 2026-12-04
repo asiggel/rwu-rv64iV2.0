@@ -1,6 +1,12 @@
 # Row 49 (Table B.2): sraw - shift right arithmetic word (sign-extends)
 .global _start
-_start: addi x2, x0, 0x100
+_start:
+	# GPIO pins are inputs after reset: GPIO_DIR = 0 (outputs) for the result
+	addi x31, x0, 1
+	slli x31, x31, 32
+	sd   x0, 8(x31)
+	addi x31, x0, 0
+	addi x2, x0, 0x100
 	slli x2, x2, 24
 	# negative: -98 sraw 1 = -49 (0xFF...CF)
 	addi x4, x0, -98

@@ -23,22 +23,32 @@ module as_gpio ( input  logic                       rst_i,
   logic [nr_gpios-1:0]  gpio_out_s;
   logic [nr_gpios-1:0]  gpio_in_s;
 
-  logic [nr_gpios-1:0][1:0] shift_reg_s;
-  logic	[nr_gpios-1:0]      irq_pulse_s;
+  // gpio_i is asynchronous to clk_i: two flip-flops before any use.
+  logic [nr_gpios-1:0]  gpio_sync1_r;
+  logic [nr_gpios-1:0]  gpio_sync2_r;
+  // Previous synchronized level. It follows the pad also while the pin is an
+  // output, so switching a pin to input compares with the current pad level
+  // and not with a value frozen when the pin was last an input.
+  logic [nr_gpios-1:0]  gpio_prev_r;
 
   //--------------------------------------------
   // resolution function: direction = 0: output
   //                      direction = 1: input
   //--------------------------------------------
   assign gpio_out_s = data_i;
-  
+
   assign gpio_o     = gpio_out_s;
   assign gpio_oe_o  = ~direction_i;
   // An output pin reads back as 0, as with the former in-core tri-state.
-  assign gpio_in_s  = direction_i & gpio_i;
+  assign gpio_in_s  = direction_i & gpio_sync2_r;
 
   assign data_o = gpio_in_s;
-  
+
+  //--------------------------------------------
+  // IRQ generation: edge (rising or falling) on an input pin
+  //--------------------------------------------
+  assign irq_o = direction_i & (gpio_sync2_r ^ gpio_prev_r);
+
   //--------------------------------------------
   // delay/register cs_s
   //--------------------------------------------
@@ -54,41 +64,23 @@ module as_gpio ( input  logic                       rst_i,
   end
 
   //--------------------------------------------
-  // IRQ generation: signal change on input
+  // Input synchronizer and edge-detector register
   //--------------------------------------------
-  // Shift register
-  genvar k;
-  generate
-    for (k=0; k < nr_gpios; k++)
+  always_ff @(posedge clk_i, posedge rst_i)
+  begin
+    if(rst_i == 1)
     begin
-      always_ff @(posedge clk_i, posedge rst_i)
-      begin
-        if(rst_i == 1)
-        begin
-          shift_reg_s[k][0] <= 0;
-          shift_reg_s[k][1] <= 0;
-        end
-        else
-	begin
-	  if (direction_i[k] == 1)
-	  begin
-            shift_reg_s[k][0] <= gpio_in_s[k];
-            shift_reg_s[k][1] <= shift_reg_s[k][0];
-	  end
-	end
-      end
-    end // for (k=0; k < nr_gpios; k++)
-  endgenerate
+      gpio_sync1_r <= '0;
+      gpio_sync2_r <= '0;
+      gpio_prev_r  <= '0;
+    end
+    else
+    begin
+      gpio_sync1_r <= gpio_i;
+      gpio_sync2_r <= gpio_sync1_r;
+      gpio_prev_r  <= gpio_sync2_r;
+    end
+  end
 
-  // Edge detector
-  genvar l;
-  generate
-    for (l=0; l < nr_gpios; l++)
-      assign irq_pulse_s[l] =  shift_reg_s[l][0] ^ shift_reg_s[l][1];
-  endgenerate
-
-  // To IRQ Register
-  assign irq_o = irq_pulse_s;
-  
 endmodule : as_gpio
 

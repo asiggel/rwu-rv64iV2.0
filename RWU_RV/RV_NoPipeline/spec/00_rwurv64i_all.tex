@@ -264,6 +264,9 @@
 \subsection{Registers}
 \input{\TEXTgpio 05_gpio_text10}
 
+% CGU
+\input{\COMMON 05_cgu/05_cgu_all}
+
 % I-Mem
 \section{Instruction Memory (I-Mem)}
 \label{sec:imemfunc01}
@@ -363,7 +366,7 @@ chapter after this one.
   \hline
   5 & Code coverage (Section~\ref{sec:coverage}) & which RTL lines method~1 executes & --- & report per regression \\
   \hline
-  6 & Block tests & each IP alone (\texttt{ip\_*/tb}: UART, ICU, JTAG, FIFO, CGU, \ldots) & expected values in the testbench & see IP chapters \\
+  6 & Block tests & each IP alone (\texttt{ip\_*/tb}: UART, ICU, JTAG, GPIO, FIFO, CGU, \ldots) & expected values in the testbench & see IP chapters \\
   \hline
   7 & Gate-level simulation & netlist after synthesis and layout & directed tests & lab (Cadence), open \\
   \hline
@@ -602,6 +605,33 @@ ICU, trap-CSR and instruction-decode lines were not reached.
 \section{Bugs Found by Simulation}
 \label{sec:bugsfound}
 
+\subsection{GPIO Input Path and Reset State (Fixed 2026-12-04)}
+\label{subsec:gpiobug}
+
+The block review of GPIO0 (specification against RTL against tests, new
+block test \texttt{cc\_gpio\_tb}) found:
+\begin{itemize}
+  \item The pin inputs had no synchronizer: \texttt{gpio\_i} went through
+    one flip-flop into GPIO0\_DATA, and that flip-flop fed the edge
+    detector directly (metastability). Now two flip-flops.
+  \item The edge detector stopped while a pin was an output and compared
+    with that stale value after a switch to input, raising an interrupt
+    although the pad had not changed. It now follows the pad all the time.
+  \item All pins were outputs driving 0 after reset; on a board this
+    conflicts with external drivers. Now all pins are inputs after reset;
+    the test programs set GPIO0\_DIR first.
+  \item GPIO0\_ID was writable with reset value 0x1; the specification
+    requires a read-only 0x0001\_0000\_0000\_C001.
+\end{itemize}
+The only system test, \texttt{readgpioid}, checked just the lowest ID byte at
+the pins and stimulated the interrupt path without checking it.
+
+The same review of the CGU (new section~\ref{sec:cgufunc01}, block test
+\texttt{cc\_cgu\_tb}) found \texttt{clk\_qspi\_o} high for only one of
+four \texttt{clk\_i} cycles (compare \texttt{(div$-$1)/2} instead of
+\texttt{div/2}; the output is not connected) and a writable CGU\_ID; both
+fixed. The old CGU testbench was in no regression.
+
 \subsection{Missing Counter CSRs (Fixed 2026-12-04)}
 \label{subsec:csrhpmbug}
 
@@ -728,9 +758,9 @@ are in the peripheral's own chapter/section as noted below each table.
   Offset & Symbol & Mode & Description \\
   \hline
   \hline
-  \texttt{0x00} & \asgpioIDRegExt   & rw & Peripheral ID \\
+  \texttt{0x00} & \asgpioIDRegExt   & ro & Peripheral ID 0x0001\_0000\_0000\_C001 \\
   \hline
-  \texttt{0x08} & \asgpioDirRegExt  & rw & Direction, per pin: 1\,=\,input (pad\,$\rightarrow$\,reg), 0\,=\,output (reg\,$\rightarrow$\,pad, SW-writable) \\
+  \texttt{0x08} & \asgpioDirRegExt  & rw & Direction, per pin: 1\,=\,input (pad\,$\rightarrow$\,reg), 0\,=\,output (reg\,$\rightarrow$\,pad); reset 0xFF (inputs) \\
   \hline
   \texttt{0x10} & \asgpioDatRegExt  & rw & Pin data: reads pad value (input pins) or driven value (output pins); writes set output pins \\
   \hline
@@ -766,7 +796,7 @@ are in the peripheral's own chapter/section as noted below each table.
   Offset & Symbol & Mode & Description \\
   \hline
   \hline
-  \texttt{0x00} & \ascguIDRegExt & rw & Peripheral ID \\
+  \texttt{0x00} & \ascguIDRegExt & ro & Peripheral ID, constant 0x10 \\
   \hline
 \end{tabularx}}
 

@@ -1,6 +1,12 @@
 # Row 41 (Table B.2): slliw - shift left logical immediate word
 .global _start
-_start: addi x2, x0, 0x100
+_start:
+	# GPIO pins are inputs after reset: GPIO_DIR = 0 (outputs) for the result
+	addi x31, x0, 1
+	slli x31, x31, 32
+	sd   x0, 8(x31)
+	addi x31, x0, 0
+	addi x2, x0, 0x100
 	slli x2, x2, 24
 	# 1 slliw 31 -> 0x80000000 -> sign-extended to 0xFFFFFFFF80000000
 	addiw x4, x0, 1

@@ -1,19 +1,16 @@
-The GPIO peripheral allows to drive 8 bit data from the Wishbone data bus to GPIO pins \asgpioPinExt(7:0) (input and output).  The direction must be programmed with the \asgpioDirRegExt  register. A chip select (cs) is used to activate the GPIO output (dummy citation \cite{lehm}).
+The GPIO peripheral connects 8 pins \asgpioPinExt(7:0) to the system bus.
+The direction of every pin is set in \asgpioDirRegExt (1 = input, 0 =
+output); after reset all pins are inputs. Output pins drive the value
+written to \asgpioDatRegExt; input pins are read through \asgpioDatRegExt.
+An edge (rising or falling) on an input pin raises an interrupt. The output
+cs\_o pulses for one clock cycle after every write to \asgpioDatRegExt, so
+that an external register can latch the output value.
 
 \paragraph{General Features: }
 \begin{itemize}
-  \item Chip select
-  \item FIFO data buffering (future)
-  \item I/O 
-  \item Interrupt 
-\end{itemize}
-
-\paragraph{Synchronous Mode: }
-\begin{itemize}
-  \item 8 data bits
-\end{itemize}
-
-\paragraph{Asynchronous Mode: }
-\begin{itemize}
-  \item -
+  \item 8 pins, direction per pin, inputs after reset
+  \item 2-FF input synchronizer
+  \item Interrupt on both edges of every input pin, per-pin mask
+  \item cs\_o strobe after a write to \asgpioDatRegExt
+  \item No FIFO, no DMA
 \end{itemize}

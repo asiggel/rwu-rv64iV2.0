@@ -94,8 +94,9 @@ module tb_rv64i ();
 
   // Load I-Mem - im_scan_length
   // Built with IMEM_NO_PRELOAD: the I-Mem is undefined as on silicon, the
-  // whole program comes through JTAG. Word 2 is patched (addi 0x1E -> 0x1D),
-  // so GPIO = 29 proves that the CPU runs the JTAG-loaded code.
+  // whole program comes through JTAG. Word 6 is patched (addi 0x1E -> 0x1D),
+  // so GPIO = 29 proves that the CPU runs the JTAG-loaded code (words 0..3:
+  // GPIO_DIR initialisation, words 4..5: GPIO base address).
   initial
   begin
     rst_s = 1;
@@ -108,9 +109,9 @@ module tb_rv64i ();
     for (int w = 0; w < imemdepth; w++)
       if (iram_s[w] !== '0 && !$isunknown(iram_s[w]))
         nwords_s = w + 1;
-    if (iram_s[2] !== 32'h01E00513)
+    if (iram_s[6] !== 32'h01E00513)
     begin
-      $display("Unexpected program: word 2 = 0x%0h", iram_s[2]);
+      $display("Unexpected program: word 6 = 0x%0h", iram_s[6]);
       $fdisplay(fd,"%s - Load I-Mem: Test fail (program)", get_time());
       $fclose(fd);
       $stop;
@@ -118,7 +119,7 @@ module tb_rv64i ();
     for (int w = 0; w < nwords_s; w++)
     begin
       imScanAddr_s = imem_addr_width'(w*4);
-      imScanData_s = (w == 2) ? 32'h01D00513 : iram_s[w];
+      imScanData_s = (w == 6) ? 32'h01D00513 : iram_s[w];
       jtag_shift_in_imdr_to_rti(tclk_2_t, {imScanAddr_s, imScanData_s, 1'b1});
     end
     // write bit 0 before the IR changes (spec, I-Mem load procedure)
