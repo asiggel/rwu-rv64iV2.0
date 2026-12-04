@@ -57,8 +57,12 @@ module as_imem (input  logic                       tck_i,
 `else
 
   // Simulation start-up content; on silicon JTAG loads the program.
+  // IMEM_NO_PRELOAD: contents undefined as on silicon, the testbench loads
+  // the whole program through JTAG (instr99loadimem).
+`ifndef IMEM_NO_PRELOAD
   initial
     $readmemh("riscvtest.mem", iram_s);
+`endif
 
   always_ff @(posedge mem_clk_s)
   begin

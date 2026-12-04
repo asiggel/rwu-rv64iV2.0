@@ -31,6 +31,15 @@ else()
     set(SIM_TARGET "simulate")
 endif()
 
+# -------------------------------------------------
+# Code-Coverage (nur xsim): Statement/Branch/Condition/Toggle
+#   cmake -B build -DCOVERAGE=ON
+#   cmake --build build --target coverage_report
+# Report: build/coverage/report/dashboard.html
+# -------------------------------------------------
+option(COVERAGE "xsim Code-Coverage (sbct) je Test sammeln" OFF)
+set(COV_DIR ${CMAKE_BINARY_DIR}/coverage)
+
 message(STATUS "AS-TOP: SIMULATOR = ${SIMULATOR}")
 message(STATUS "AS-TOP: SIM_TARGET = ${SIM_TARGET}")
 
@@ -205,6 +214,10 @@ foreach(TEST ${ASM_TESTS})
         set(_TB_FILE    ${PROJECT_ROOT}/tb/tb_rv64i_${TEST}.sv)
         set(_EXTRA_ARGS "")
     endif()
+    # JTAG load test: I-Mem starts undefined as on silicon
+    if("${TEST}" STREQUAL "instr99loadimem")
+        list(APPEND _EXTRA_ARGS "-DSIM_DEFINES=IMEM_NO_PRELOAD")
+    endif()
 
     # ---------------- ASM ----------------
     add_custom_command(
@@ -228,6 +241,9 @@ foreach(TEST ${ASM_TESTS})
                 -DRV64_MEM=${TEST_BUILD_DIR}/asm/rv64i.mem                       # points to the generated rv64i.mem file
                 -DTB_FILE=${_TB_FILE}                                            # points to the test bench
                 -DSIMULATOR=${SIMULATOR}                                         # indicates the simulator
+                -DCOVERAGE=${COVERAGE}
+                -DCOV_DIR=${COV_DIR}
+                -DCOV_NAME=${TEST}
                 ${_EXTRA_ARGS}                                                   # specifies the test (instr38ld, ld, 38)
                 -S ${PROJECT_ROOT}/sim                                           # shows where the source directory is, especially the CMakeLists.txt
                 -B ${TEST_BUILD_DIR}/sim                                         # sets and prepares where to build it
@@ -256,3 +272,31 @@ add_custom_target(collect_errors
 )
 
 add_dependencies(collect_errors regression)
+
+# -------------------------------------------------
+# Coverage-Report: ein xcrg-Report pro Test, dann Merge per Skript
+# (xcrg 2024.2 stuerzt beim Mergen mehrerer Code-Coverage-DBs ab)
+# Ergebnis: build/coverage/uncovered.txt
+# -------------------------------------------------
+if(COVERAGE)
+    find_package(Python3 REQUIRED COMPONENTS Interpreter)
+    set(_XCRG_CMDS "")
+    foreach(TEST ${ASM_TESTS})
+        list(APPEND _XCRG_CMDS
+             COMMAND ${CMAKE_COMMAND} -E make_directory ${COV_DIR}/report/${TEST}
+             COMMAND xcrg -cc_dir ${COV_DIR} -cc_db ${TEST}
+                          -cc_report ${COV_DIR}/report/${TEST}
+                          -log ${COV_DIR}/report/${TEST}.log > /dev/null)
+    endforeach()
+    add_custom_target(coverage_report
+        COMMAND ${CMAKE_COMMAND} -E rm -rf ${COV_DIR}/report
+        COMMAND ${CMAKE_COMMAND} -E make_directory ${COV_DIR}/report
+        ${_XCRG_CMDS}
+        COMMAND ${Python3_EXECUTABLE} ${PROJECT_ROOT}/scripts/cov_merge.py
+                ${COV_DIR}/report ${COV_DIR}/uncovered.txt
+                /src/ /ip_
+        WORKING_DIRECTORY ${COV_DIR}
+        COMMENT "AS-TOP: Code coverage report per test (xcrg) and merge"
+    )
+    add_dependencies(coverage_report regression)
+endif()

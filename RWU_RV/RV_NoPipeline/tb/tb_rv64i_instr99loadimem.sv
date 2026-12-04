@@ -30,6 +30,7 @@ module tb_rv64i ();
   logic [im_scan_length-1:0]  imScanTdi_s;
   
   int fd;
+  int nwords_s;                               // program length in words
   
   as_top_mem DUT (.clk_i(clk_s),
               .rst_i(rst_s),
@@ -54,17 +55,24 @@ module tb_rv64i ();
     end
   endgenerate
   // read instructions
+  // Zero-filled first: Verilator has no X, the program ends at the last
+  // non-zero word.
   initial
+  begin
+    foreach (iram_s[i]) iram_s[i] = '0;
     $readmemh("riscvtest.mem",iram_s);
+  end
 
   assign instr_s = iram_s[0];
 
   initial
   begin
     fd = $fopen("./error.txt", "a");
-    trst_s <= 1;
+    // Power-up: TRST# active, the TAP starts in Test-Logic-Reset (spec,
+    // JTAG in normal operation).
+    trst_s <= 0;
     tdi_s  <= 0;
-    tms_s  <= 0;
+    tms_s  <= 1;
   end
   
   // clock
@@ -85,54 +93,46 @@ module tb_rv64i ();
   end
 
   // Load I-Mem - im_scan_length
+  // Built with IMEM_NO_PRELOAD: the I-Mem is undefined as on silicon, the
+  // whole program comes through JTAG. Word 2 is patched (addi 0x1E -> 0x1D),
+  // so GPIO = 29 proves that the CPU runs the JTAG-loaded code.
   initial
   begin
     rst_s = 1;
+    #(4*2*tclk_2_t);
+    trst_s = 1;
     jtag_sw_rst(tclk_2_t);
-    jtag_load_ir(tclk_2_t, 8'h80);
+    jtag_load_ir(tclk_2_t, 8'h80);   // I_MEM
 
-    //imScanAddr_s = { {(imem_addr_width-12){1'b0}}, 12'b111111110000 };
-    //imScanData_s = {instr_width{4'ha}};
-    //imScanWe_s   = 1;
-    //imScanTdi_s  = {imScanAddr_s, imScanData_s, imScanWe_s};
-    //jtag_shift_in_imdr_to_rti(tclk_2_t, imScanTdi_s);
-    //imScanAddr_s = { {(imem_addr_width-12){1'b0}}, 12'b111111110100 };
-    //imScanData_s = {instr_width{4'h5}};
-    //imScanWe_s   = 1;
-    //imScanTdi_s  = {imScanAddr_s, imScanData_s, imScanWe_s};
-    //jtag_shift_in_imdr_to_rti(tclk_2_t, imScanTdi_s);
-    // erase I-Mem
-    jtag_shift_in_imdr_to_rti(tclk_2_t, 43'b0000000000_00000000000000000000000000000000_1); // LSB=we=1
-    jtag_shift_in_imdr_to_rti(tclk_2_t, 43'b0000000100_00000000000000000000000000000000_1);
-    jtag_shift_in_imdr_to_rti(tclk_2_t, 43'b0000001000_00000000000000000000000000000000_1);
-    jtag_shift_in_imdr_to_rti(tclk_2_t, 43'b0000001100_00000000000000000000000000000000_1);
-    jtag_shift_in_imdr_to_rti(tclk_2_t, 43'b0000010000_00000000000000000000000000000000_1);
-    // load new program to I-Mem
-    assign imScanAddr_s = 10'b0000000000;
-    assign imScanData_s = iram_s[0];
-    jtag_shift_in_imdr_to_rti(tclk_2_t, {imScanAddr_s, imScanData_s, 1'b1});
-    assign imScanAddr_s = 10'b0000000100;
-    assign imScanData_s = iram_s[1];
-    jtag_shift_in_imdr_to_rti(tclk_2_t, {imScanAddr_s, imScanData_s, 1'b1});
-    assign imScanAddr_s = 10'b0000001000;
-    assign imScanData_s = 32'h01D00513; // here is the check, the compiled data contains 1E, not 1D
-    jtag_shift_in_imdr_to_rti(tclk_2_t, {imScanAddr_s, imScanData_s, 1'b1});
-    assign imScanAddr_s = 10'b0000001100;
-    assign imScanData_s = iram_s[3];
-    jtag_shift_in_imdr_to_rti(tclk_2_t, {imScanAddr_s, imScanData_s, 1'b1});
-    assign imScanAddr_s = 10'b0000010000;
-    assign imScanData_s = iram_s[4];
-    jtag_shift_in_imdr_to_rti(tclk_2_t, {imScanAddr_s, imScanData_s, 1'b1});
+    nwords_s = 0;
+    for (int w = 0; w < imemdepth; w++)
+      if (iram_s[w] !== '0 && !$isunknown(iram_s[w]))
+        nwords_s = w + 1;
+    if (iram_s[2] !== 32'h01E00513)
+    begin
+      $display("Unexpected program: word 2 = 0x%0h", iram_s[2]);
+      $fdisplay(fd,"%s - Load I-Mem: Test fail (program)", get_time());
+      $fclose(fd);
+      $stop;
+    end
+    for (int w = 0; w < nwords_s; w++)
+    begin
+      imScanAddr_s = imem_addr_width'(w*4);
+      imScanData_s = (w == 2) ? 32'h01D00513 : iram_s[w];
+      jtag_shift_in_imdr_to_rti(tclk_2_t, {imScanAddr_s, imScanData_s, 1'b1});
+    end
+    // write bit 0 before the IR changes (spec, I-Mem load procedure)
+    jtag_shift_in_imdr_to_rti(tclk_2_t, {im_scan_length{1'b0}});
+    $display("Loaded %0d words through JTAG", nwords_s);
 
-    jtag_shift_in_imdr_to_rti(tclk_2_t, 45'b000000000000_01001010101010101010101010001000_0);
-    #(50*2*tclk_2_t);
     // Leave I_MEM before the CPU runs: im_mode_o = 0 switches the I-Mem clock
     // back to clk_i (spec, I-Mem load procedure).
     jtag_load_ir(tclk_2_t, 8'hFF);
-    
+    // Normal operation: JTAG held in reset (TRST# = 0, TMS = 1).
+    tms_s  = 1;
+    trst_s = 0;
+    #(2*tclk_2_t);
     rst_s = 0;
-    #(1*2*tclk_2_t);
-    
   end
 
   // check results

@@ -12,6 +12,7 @@
 %%   \input{\TEXTarch 03_arch_sysctrl_concept}
 %%
 %% v0.1  2026-12-01  Claude-AI  Reset concept, reset synchronizers per clock domain (RST-01)
+%% v0.2  2026-12-04  Claude-AI  JTAG held in reset in normal operation (TRST#=0, TMS=1)
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
 \subsection{Reset Concept}
@@ -35,6 +36,32 @@ The chip has two reset pins, both asynchronous and Schmitt-trigger inputs:
   \hline
 \end{tabularx}
 \end{table}
+
+\subsubsection{JTAG in Normal Operation}
+\label{subsubsec:jtagNormalOp}
+
+\texttt{rst\_i} does not reset the TAP. The test modes are decoded from
+the instruction register, which comes up with a random value at power-up:
+\texttt{SCANTEST} switches the core clock to TCK and holds the core reset
+inactive, \texttt{I\_MEM} clocks the I-Mem with TCK, \texttt{EXTEST} and
+\texttt{INTEST} drive the pins from the boundary-scan register. Therefore:
+\begin{itemize}
+  \item \textbf{In normal operation the JTAG is held in reset:}
+    \texttt{trst\_i}\,=\,0 (TRST\#, active low) and
+    \texttt{tms\_i}\,=\,1. The TAP stays in Test-Logic-Reset, the IR holds
+    \texttt{IDCODE}, all test modes are off and the boundary-scan register
+    is transparent.
+  \item At power-up \texttt{trst\_i}\,=\,0 together with
+    \texttt{rst\_i}\,=\,1, until both supplies are stable. The board
+    pulls TRST\# low (pull-down) and drives it high only while a JTAG
+    probe works with the chip.
+  \item TRST\# is released (\texttt{trst\_i}\,=\,1) only to load the
+    I-Mem (Section~\ref{subsec:imemLoad}) or for test (boundary scan, scan
+    test). Afterwards TRST\# is asserted again before \texttt{rst\_i} is
+    released.
+  \item Without a TRST\# line, five TCK cycles with TMS\,=\,1 reset the TAP
+    as well; then TMS must stay 1.
+\end{itemize}
 
 \subsubsection{Reset Synchronizer}
 \label{subsubsec:resetSync}

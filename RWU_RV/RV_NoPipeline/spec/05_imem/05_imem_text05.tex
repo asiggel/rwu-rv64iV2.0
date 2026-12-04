@@ -39,15 +39,21 @@ selects the clock with \texttt{im\_mode\_i} (from \texttt{ir\_decode},
 \end{table}
 
 \paragraph{Load procedure.}
+\label{subsec:imemLoad}
 The select changes when the JTAG IR is updated, asynchronously to the core
 clock. The multiplexer is therefore glitch-free only if the core clock stands
 still while the IR changes:
 \begin{enumerate}
   \item Set \texttt{rst\_i}\,=\,1. The CGU counter is reset, so
-    \texttt{clk\_core} is constant.
+    \texttt{clk\_core} is constant. Release TRST\#
+    (\texttt{trst\_i}\,=\,1) and bring the TAP to Test-Logic-Reset.
   \item Load the IR with \texttt{I\_MEM}, shift and update one data register
     per word (address, data, write bit).
-  \item Load another instruction into the IR (e.g.\ \texttt{BYPASS}).
+  \item Shift one more data register with write bit 0, then load another
+    instruction into the IR (e.g.\ \texttt{BYPASS}).
+  \item Assert TRST\# (\texttt{trst\_i}\,=\,0) with TMS\,=\,1: in
+    normal operation the JTAG is held in reset
+    (Section~\ref{subsubsec:jtagNormalOp}).
   \item Release \texttt{rst\_i}; the CPU starts at the reset vector.
 \end{enumerate}
 Static timing covers both modes: constraint mode \texttt{func} for
@@ -55,5 +61,9 @@ Static timing covers both modes: constraint mode \texttt{func} for
 \texttt{im\_mode\_o}\,=\,1 (Section~\ref{subsec:techOpenA}, TECH-05). The
 switch itself is not timed; it is safe because \texttt{wr\_i}\,=\,0 while
 the IR changes, so a short clock pulse at the macro can at most cause a read.
+The I-Mem has no reset value: every word the program can reach must be
+loaded. The regression test \texttt{instr99loadimem} runs without the
+simulation preload (define \texttt{IMEM\_NO\_PRELOAD}) and loads the whole
+program through JTAG in this order.
 The first access after power-up must respect the power-up time of the macro
 data sheet; with the reset sequence above this is always met.

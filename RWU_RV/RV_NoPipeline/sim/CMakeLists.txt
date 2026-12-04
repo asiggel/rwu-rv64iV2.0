@@ -33,6 +33,14 @@ endif()
 
 set(TB_TOP tb_rv64i)
 
+# Extra defines of a single test (e.g. IMEM_NO_PRELOAD), list
+set(_XVLOG_DEFINES "")
+set(_VERILATOR_DEFINES "")
+foreach(_d ${SIM_DEFINES})
+    list(APPEND _XVLOG_DEFINES -d ${_d})
+    list(APPEND _VERILATOR_DEFINES -D${_d})
+endforeach()
+
 # -------------------------------------------------
 # SystemVerilog Sources
 # -------------------------------------------------
@@ -106,7 +114,7 @@ if(SIMULATOR STREQUAL "xsim")
     # ---------------- Compile ----------------
     add_custom_command(
         OUTPUT compile.stamp
-        COMMAND xvlog --sv --incr --relax -d LOGIC_SV ${SOURCES_SV}
+        COMMAND xvlog --sv --incr --relax -d LOGIC_SV ${_XVLOG_DEFINES} ${SOURCES_SV}
         COMMAND ${CMAKE_COMMAND} -E copy ${RV64_MEM} riscvtest.mem
         COMMAND ${CMAKE_COMMAND} -E touch compile.stamp
         DEPENDS ${RV64_MEM}
@@ -114,10 +122,16 @@ if(SIMULATOR STREQUAL "xsim")
     )
     add_custom_target(compile DEPENDS compile.stamp)
 
+    if(COVERAGE)
+        set(_XELAB_COV -cc_type sbct -cc_dir ${COV_DIR} -cc_db ${COV_NAME})
+    else()
+        set(_XELAB_COV "")
+    endif()
+
     # ---------------- Elaborate ----------------
     add_custom_command(
         OUTPUT elaborate.stamp
-        COMMAND xelab -debug all -top ${TB_TOP} -snapshot ${TB_TOP}_snapshot
+        COMMAND xelab -debug all ${_XELAB_COV} -top ${TB_TOP} -snapshot ${TB_TOP}_snapshot
         COMMAND ${CMAKE_COMMAND} -E touch elaborate.stamp
         DEPENDS compile.stamp
         COMMENT "AS-sim: Elaborating (xelab)"
@@ -171,6 +185,7 @@ elseif(SIMULATOR STREQUAL "verilator")
                 -Wno-IMPORTSTAR         # import as_pack::* at $unit scope in all 27 RTL files; single-package design, namespace pollution is benign; mass-refactor to module-level import not worthwhile
                 --Mdir ${CMAKE_CURRENT_BINARY_DIR}/obj_dir
                 -DLOGIC_SV
+                ${_VERILATOR_DEFINES}
                 --trace-fst
                 --top-module ${TB_TOP}
                 ${PROJECT_ROOT}/sim/tb_waivers.vlt

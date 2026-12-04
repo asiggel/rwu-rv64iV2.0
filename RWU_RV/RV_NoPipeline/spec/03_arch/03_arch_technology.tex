@@ -344,7 +344,9 @@ The lower supply must never exceed the higher one by more than 0.5\,V:
 \texttt{VDDO} (3.3\,V) ramps up before or together with \texttt{VDD}
 (1.8\,V), and goes down after or together with it. On the board this
 follows naturally if the 1.8\,V regulator is fed from the 3.3\,V rail.
-\texttt{rst\_i} is held active until both supplies are stable.
+\texttt{rst\_i} is held active until both supplies are stable, and
+TRST\# (\texttt{trst\_i}\,=\,0) as well: the TAP has no power-on reset
+(Section~\ref{subsubsec:jtagNormalOp}).
 
 \paragraph{Carrier board (chip-on-board).}
 \begin{itemize}

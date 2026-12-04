@@ -93,6 +93,9 @@ provides \texttt{tdo\_o} and the enable \texttt{tdo\_oe\_o}
                       JTAG-OI-01\ldots06 found by simulation and fixed in
                       the RTL the same day; IDCODE 0x1A064001 (CC) \\
   \hline
+  C0.2 & 2026-12-04 & JTAG held in reset in normal operation and at
+                      power-up (TRST\#\,=\,0, TMS\,=\,1) (CC) \\
+  \hline
 \end{tabularx}
 \end{table}
 
@@ -290,6 +293,9 @@ None. JTAG0 has no interrupt and no bus interface.
 TRST\# (\texttt{trst\_i}\,=\,0) resets it asynchronously to
 Test-Logic-Reset; from every state, five TCK cycles with TMS\,=\,1 lead there
 as well.
+There is no power-on reset and \texttt{rst\_i} does not reach the TAP: in
+normal operation and at power-up the JTAG is held in reset with
+TRST\#\,=\,0 and TMS\,=\,1 (Section~\ref{subsubsec:jtagNormalOp}).
 
 \begin{table}[H]
 \caption{JTAG0 -- TAP Controller States}
