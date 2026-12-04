@@ -1120,48 +1120,6 @@ Offen:
   LVS_BOX_CELLS-Zellen mit PVS oder X-FAB-Support klaeren,
   Calibre-Pfad (keine Lizenz im Labor)
 
-AS:
-RTL Simulation ist gemacht (xrun), Synthese mit scanpath insertion ist gemacht (genus), place&route ist genacht (innovus), gatelevel simulation ist gemacht (xrun).
-ihenfolge und Tools
-
-┌───────────────────┬────────────────────────────────┬─────────────────────────────────────────┬─────────────────────────────────────────────────────────────────────────────────────────────────────────┐
-│      Schritt      │          Cadence-Tool          │                 Eingabe                 │                                                  Zweck                                                  │
-├───────────────────┼────────────────────────────────┼─────────────────────────────────────────┼─────────────────────────────────────────────────────────────────────────────────────────────────────────┤
-│ 1. RC-Extraktion  │ Quantus                        │ DEF aus Innovus und die                 │ Erzeugt die SPEF mit den echten Leitungs-RCs.                                                           │
-│                   │                                │ Technologiedatei aus dem PDK            │                                                                                                         │
-├───────────────────┼────────────────────────────────┼─────────────────────────────────────────┼─────────────────────────────────────────────────────────────────────────────────────────────────────────┤
-│ 2. STA            │ Tempus                         │ Netzliste, SPEF, Liberty aller Corner   │ Signoff für Setup und Hold. Laufen müssen der Funktionsmodus und der Scanmodus (SCANTEST, TCK) sowie    │
-│                   │                                │ (ss/tt/ff) und die SDC                  │ der JTAG-Takt. Danach gibt Tempus die Signoff-SDF für die Gate-Level-Simulation aus.                    │
-├───────────────────┼────────────────────────────────┼─────────────────────────────────────────┼─────────────────────────────────────────────────────────────────────────────────────────────────────────┤
-│ 3. Formale        │ Conformal LEC                  │ RTL, die Genus-Netzliste und die        │ Siehe unten.                                                                                            │
-│ Äquivalenz        │                                │ Innovus-Netzliste                       │                                                                                                         │
-├───────────────────┼────────────────────────────────┼─────────────────────────────────────────┼─────────────────────────────────────────────────────────────────────────────────────────────────────────┤
-│ 4. GDS-Merge      │ Innovus streamOut oder         │ Die GDS der Standardzellen, der         │ Fügt alles zum Chip-GDS zusammen.                                                                       │
-│                   │ Virtuoso                       │ IO-Zellen und der SPRAM-Makros          │                                                                                                         │
-├───────────────────┼────────────────────────────────┼─────────────────────────────────────────┼─────────────────────────────────────────────────────────────────────────────────────────────────────────┤
-│ 5. DRC, LVS, ERC  │ Pegasus, alternativ Calibre    │ Die Regeldateien (Runsets) aus dem      │ Das ERC steckt meist mit im LVS-Runset. Für das LVS braucht man eine Netzliste mit Power-Pins und       │
-│                   │ (Siemens) oder Assura          │ X-FAB-PDK                               │ physischen Zellen (Innovus saveNetlist mit Power-Pins und Physical Cells).                              │
-├───────────────────┼────────────────────────────────┼─────────────────────────────────────────┼─────────────────────────────────────────────────────────────────────────────────────────────────────────┤
-│ optional          │ Voltus                         │                                         │ IR-Drop, Elektromigration, Leistung                                                                     │
-└───────────────────┴────────────────────────────────┴─────────────────────────────────────────┴─────────────────────────────────────────────────────────────────────────────────────────────────────────┘
-
-Welches Tool du für DRC und LVS nimmst, entscheidet das PDK, nicht die Cadence-Lizenz. X-FAB liefert die Regeldateien nicht für jedes Tool. Prüf im Labor zuerst, welche Runsets im PDK-Verzeichnis liegen (Pegasus, PVS, Assura oder Calibre), und dann mit which quantus tempus lec pegasus voltus, welche Tools installiert sind. Das Europractice-Paket enthält diese Tools in der Regel. Für das LVS musst du die SPRAM-Makros als Black Box behandeln oder deren CDL vom SRAM-Compiler einbinden.
-
-Formale Verifikation ohne Jasper
-
-1. Äquivalenzprüfung mit Conformal LEC (Empfehlung)
-
-Conformal LEC ist ein eigenes Cadence-Tool und hat mit Jasper nichts zu tun. Das ist die formale Prüfung, die im Signoff wirklich gebraucht wird.
-- Geprüft wird RTL gegen die Genus-Netzliste und die Genus-Netzliste gegen die Innovus-Netzliste. Damit ist bewiesen, dass Synthese, Scan-Insertion, CTS und Optimierung die Funktion nicht verändert haben.
-- Genus schreibt dir mit write_do_lec das passende Dofile.
-- Wegen der Scan-Insertion muss im Funktionsvergleich der Scanmodus abgeschaltet sein: SCANTEST aus und das Scan-Enable auf 0 per Pin-Constraint. Sonst meldet LEC Unterschiede an den Scan-Flipflops.
-
-2. Eigenschaftsprüfung (Model Checking) mit Open Source
-
-Das ersetzt Jasper für Ausbildungszwecke recht gut:
-- SymbiYosys (Yosys mit SMT-Solvern wie Boolector oder Yices) prüft SVA-Properties (assert, assume, cover) per Bounded Model Checking oder vollständigem Beweis. Für SystemVerilog brauchst du das Plugin yosys-slang oder vorher sv2v, weil der eingebaute Yosys-Parser nur einen Teil von SV versteht.
-- Gut geeignet sind kleine Blöcke: das TAP-FSM gegen IEEE 1149.1, der Speicher-Arbiter (keine zwei Grants gleichzeitig), FIFO, UART und CGU.
-- riscv-formal (YosysHQ) prüft den ganzen RV64I-Kern formal gegen die ISA. Dafür muss der Kern die RVFI-Schnittstelle bekommen, einen Trace-Port nur für die Verifikation. Das ist mehr Aufwand, aber für einen eigenen RISC-V-Kern der eigentliche Gewinn. Gerade die Pipeline-Variante B mit Forwarding und Hazards hat genau die Fehler, die Simulation leicht übersieht.
 
 ================================================================================
  Kontakt

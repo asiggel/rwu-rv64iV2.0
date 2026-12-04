@@ -257,11 +257,43 @@ foreach(TEST ${ASM_TESTS})
 endforeach()
 
 # -------------------------------------------------
+# sailtest: riscv-arch-test + eigene Tests gegen Sail (sailtest/README.txt)
+# Nur mit xsim (run_sailtest.py baut tb_rv64i_sailtest mit xsim).
+#   cmake -B build -DSAILTEST=OFF   -> ohne sailtest
+# Ergebnis wie bei den anderen Tests in build/sailtest/sim/error.txt;
+# execute_process, damit ein Abbruch des Skripts die Regression nicht
+# anhaelt (fehlendes error.txt meldet collect_errors als Fehler).
+# -------------------------------------------------
+option(SAILTEST "sailtest (Sail-Referenztests) in der Regression" ON)
+if(SAILTEST AND SIMULATOR STREQUAL "xsim" AND NOT WAVES)
+    find_package(Python3 REQUIRED COMPONENTS Interpreter)
+    set(SAILTEST_OUT ${CMAKE_BINARY_DIR}/sailtest/sim)
+    set(SAILTEST_SCRIPT ${CMAKE_BINARY_DIR}/run_sailtest.cmake)
+    file(WRITE ${SAILTEST_SCRIPT}
+        "file(REMOVE_RECURSE \"${SAILTEST_OUT}\")\n"
+        "file(MAKE_DIRECTORY \"${SAILTEST_OUT}\")\n"
+        "execute_process(COMMAND \"${Python3_EXECUTABLE}\"\n"
+        "    \"${PROJECT_ROOT}/sailtest/run_sailtest.py\"\n"
+        "    --out \"${SAILTEST_OUT}\" --report \"${SAILTEST_OUT}/error.txt\"\n"
+        "    OUTPUT_FILE \"${SAILTEST_OUT}/../sailtest.log\"\n"
+        "    ERROR_FILE \"${SAILTEST_OUT}/../sailtest.log\")\n")
+    add_custom_target(sim_sailtest
+        COMMAND ${CMAKE_COMMAND} -P ${SAILTEST_SCRIPT}
+        COMMENT "AS-TOP: sailtest against Sail (log: ${CMAKE_BINARY_DIR}/sailtest/sailtest.log)"
+    )
+    add_dependencies(regression sim_sailtest)
+    endif()
+set(ASM_TESTS_ALL ${ASM_TESTS})
+if(TARGET sim_sailtest)
+    list(APPEND ASM_TESTS_ALL sailtest)
+endif()
+
+# -------------------------------------------------
 # Regression-Fehler sammeln
 # Semicolons in CMake lists werden von der Shell als Befehlstrenner
 # interpretiert → kommagetrennte Liste verwenden
 # -------------------------------------------------
-list(JOIN ASM_TESTS "," TESTS_CSV)
+list(JOIN ASM_TESTS_ALL "," TESTS_CSV)
 add_custom_target(collect_errors
     COMMAND ${CMAKE_COMMAND}
         -DPROJECT_ROOT=${PROJECT_ROOT}

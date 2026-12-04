@@ -39,6 +39,10 @@ For every test:
   3. run Sail with the DUT configuration (<work dir>/sail.json, checked with
      sail_riscv_sim --validate-config),
   4. compare the signatures.
+In the regression: target sim_sailtest of ../CMakeLists.txt (part of
+"regression" and "collect_errors" with SIMULATOR=xsim; -DSAILTEST=OFF leaves
+it out). It runs this script with --report, the lines "sailtest <test>" go
+to regression.txt; log: build/sailtest/sailtest.log.
 Result: <work dir>/summary.txt, one line per test: PASS, FAIL (first
 differing word), KNOWN-DEVIATION, TIMEOUT, NO-SIGNATURE, COMPILE, SAIL-ERROR.
 Debug:

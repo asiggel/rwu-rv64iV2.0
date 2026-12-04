@@ -28,6 +28,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PROJECT_ROOT = os.path.dirname(HERE)
@@ -229,6 +230,9 @@ def main():
     ap.add_argument("--ref", default="")
     ap.add_argument("--sail", default=DEF_SAIL)
     ap.add_argument("--jobs", type=int, default=os.cpu_count())
+    ap.add_argument("--report", default="",
+                    help="also write one line per test in the format of the "
+                         "CMake regression (error.txt)")
     a = ap.parse_args()
     out = os.path.abspath(a.out)
     env_dirs = [os.path.join(HERE, "env"), os.path.join(a.suite, "env")]
@@ -278,11 +282,24 @@ def main():
         for n in skipped:
             f.write("%-24s SKIPPED (ISA %s)\n" % (n, ISA))
     print(open(os.path.join(out, "summary.txt")).read())
+    if a.report:
+        write_report(a.report, result)
     npass = sum(1 for v in result.values() if v == "PASS")
     nknown = sum(1 for v in result.values() if v.startswith("KNOWN"))
     print("SAILTEST: %d tests, %d pass, %d known deviations, %d fail, "
           "%d skipped" % (len(result), npass, nknown,
                           len(result) - npass - nknown, len(skipped)))
+
+
+def write_report(path, result):
+    """Lines as the directed tests write them, for collect_errors.cmake."""
+    date = time.strftime("%m/%d/%y")
+    with open(path, "w") as f:
+        for n in sorted(result):
+            v = result[n]
+            ok = v == "PASS" or v.startswith("KNOWN")
+            f.write("%s - sailtest %s (%s):   %s\n"
+                    % (date, n, v, "Test ok" if ok else "Test FAIL"))
 
 
 if __name__ == "__main__":

@@ -96,6 +96,11 @@ provides \texttt{tdo\_o} and the enable \texttt{tdo\_oe\_o}
   C0.2 & 2026-12-04 & JTAG held in reset in normal operation and at
                       power-up (TRST\#\,=\,0, TMS\,=\,1) (CC) \\
   \hline
+  C0.3 & 2026-12-04 & Known limitation JTAG-KL-01: mode outputs decoded
+                      combinationally from the IR update flip-flops, glitch
+                      at Update-IR; documented, IR change only with
+                      \texttt{rst\_i}\,=\,1 (CC) \\
+  \hline
 \end{tabularx}
 \end{table}
 
@@ -394,6 +399,44 @@ update flip-flops, so the instruction changes only in Update-IR.
     the new instruction (and e.g.\ \texttt{bs\_mode\_o}) is valid from
     there.
 \end{itemize}
+
+\paragraph{Known limitation: decode glitches at Update-IR (JTAG-KL-01).}
+\label{par:jtagirglitch}
+The static mode outputs \texttt{sc01\_mode\_o} (SCANTEST),
+\texttt{im\_mode\_o} (I\_MEM), \texttt{bs\_mode\_o} (EXTEST) and
+\texttt{bs\_intest\_o} (INTEST) are decoded combinationally from the eight
+update flip-flops. These change on the same falling TCK edge, but not at
+exactly the same time; while several bits change, the decoder can see an
+intermediate opcode for a few hundred picoseconds. Examples:
+\begin{itemize}
+  \item \texttt{I\_MEM} (0x80) $\rightarrow$ \texttt{BYPASS} (0xFF) can
+    pass 0x81 = \texttt{SCANTEST}: a pulse on \texttt{sc01\_mode}, which
+    selects the core clock multiplexer (TCK) and masks the core reset
+    (Section~\ref{subsubsec:resetSync}).
+  \item \texttt{I\_MEM} (0x80) $\rightarrow$ \texttt{IDCODE} (0x04) can
+    pass 0x00 = \texttt{EXTEST}: a pulse on \texttt{bs\_mode}, the
+    output pins briefly show the boundary-scan update cells.
+\end{itemize}
+Assessment: no change of the RTL (decision 2026-12-04, documented only).
+\begin{itemize}
+  \item The I-Mem content is safe: a write needs \texttt{im\_mode} and the
+    write strobe of Update-DR together; at Update-IR there is no write
+    strobe.
+  \item A glitch on \texttt{sc01\_mode} can release the core reset and
+    pulse the core clock for a moment. As long as \texttt{rst\_i}~=~1 the
+    reset is asserted again at once and clears every flip-flop the pulse may
+    have changed.
+  \item The rule therefore is: change the IR only with \texttt{rst\_i}~=~1
+    (I-Mem load procedure, scan test) or while TRST\#~=~0 holds the TAP in
+    Test-Logic-Reset (normal operation). Keep \texttt{rst\_i}~=~1 for at
+    least the reset synchronizer depth after the last Update-IR.
+  \item Pin glitches in EXTEST transitions only matter for board logic that
+    reacts to pulses (clock or edge inputs); a board test does not change the
+    IR during functional operation.
+\end{itemize}
+A registered decode (a flip-flop per mode output, clocked after Update-IR)
+would remove the glitches; it changes the DFT netlist and is left for a
+later tape-out.
 
 Up to 2026-12-03 the IR and the IDCODE register had the reverse order
 (MSB next to TDO), the IR reset value was 0x96 (not decoded, no register
