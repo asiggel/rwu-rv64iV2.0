@@ -1,0 +1,207 @@
+% 04_regfile_all.tex -- Register File (as_regfile, shared by Variant A and B)
+\label{sec:rffunc01}
+
+%=============================================================
+% System Integration
+%=============================================================
+\subsection{System Integration of the Register File}
+
+\subsubsection{History}
+
+\begin{table}[H]
+\caption{Register File Authors}
+\label{tab:rfauth01}
+\centering
+\begin{tabularx}{\textwidth}{|X |X |X|}
+  \hline
+  Author & Department & From \\
+  \hline
+  \hline
+  Andreas Siggelkow (RTL) & Fac. E & February 2025 \\
+  \hline
+  Claude Code (WBR bypass, this section) & -- & 2026 \\
+  \hline
+\end{tabularx}
+\end{table}
+
+\begin{table}[H]
+\caption{Register File Section History}
+\label{tab:rfhistory01}
+\centering
+\begin{tabularx}{\textwidth}{|X |X |X|}
+  \hline
+  Date & Name & Content Changes \\
+  \hline
+  \hline
+  \multicolumn{3}{|l|}{Version of this document: V0.1} \\
+  \hline
+  2026-12-04 & Claude Code & First version, written from the RTL; block test
+    \texttt{cc\_regfile\_tb} \\
+  \hline
+\end{tabularx}
+\end{table}
+
+\subsubsection{Functional Configuration of the Register File}
+
+\texttt{as\_regfile} (\texttt{asRegFile.sv}) holds the integer registers
+\texttt{x0}\ldots\texttt{x31} of the hart. The same module is used in both
+variants; the parameter \texttt{WBR} selects the read behaviour during a
+write (Table~\ref{tab:asRfFeat}).
+
+\begin{table}[H]
+\caption{Register File Feature Set}
+\label{tab:asRfFeat}
+\centering
+\begin{tabularx}{\textwidth}{|l |l |X|}
+  \hline
+   & Feature & Details \\
+  \hline
+  \hline
+  yes & Registers & 32 $\times$ 64 bit (\texttt{nr\_regs}, \texttt{reg\_width}); \texttt{x0} reads 0 \\
+  \hline
+  yes & Read ports & 2, combinational (\texttt{rs1}, \texttt{rs2}) \\
+  \hline
+  yes & Write port & 1, at the rising edge of \texttt{clk\_i} when \texttt{we\_i}\,=\,1 \\
+  \hline
+  yes & Reset & asynchronous, \texttt{rst\_i}\,=\,1 sets all registers to 0 \\
+  \hline
+  \onlyA{no}\onlyB{yes} & Write-before-read bypass &
+    \onlyA{\texttt{WBR}\,=\,0: a read in the cycle of a write returns the old value}%
+    \onlyB{\texttt{WBR}\,=\,1: a read of the register being written returns the new value in the same cycle}
+    (Section~\ref{subsec:rffunc01}) \\
+  \hline
+  no & Separate Kernel Clock & core clock \texttt{clk\_div\_s} \\
+  \hline
+  no & Bus interface, registers, interrupts & none \\
+  \hline
+\end{tabularx}
+\end{table}
+
+\subsubsection{HW Interfaces}
+
+\begin{table}[H]
+\caption{HW Interfaces of the Register File (instance \texttt{regfile})}
+\label{tab:asRfHw}
+\centering
+\begin{tabularx}{\textwidth}{|l |l |X|}
+  \hline
+  Port & Dir., width & Connection \onlyA{(\texttt{as\_cpux})}\onlyB{(\texttt{cc\_cpupipefwd})} \\
+  \hline
+  \hline
+  \texttt{clk\_i}, \texttt{rst\_i} & in, 1 & core clock, core reset \\
+  \hline
+  \texttt{we\_i} & in, 1 & \onlyA{\texttt{regWr\_final\_s} = decoder \texttt{en\_regWr\_o} $\wedge$ no exception $\wedge$ commit (\texttt{EXEC\_ST}, or \texttt{EXECLD\_ST} for loads)}\onlyB{register write of the instruction in WB} \\
+  \hline
+  \texttt{raddr01\_i} & in, 5 & \texttt{rs1}, instruction bits [19:15]\onlyB{ (ID stage)} \\
+  \hline
+  \texttt{raddr02\_i} & in, 5 & \texttt{rs2}, instruction bits [24:20]\onlyB{ (ID stage)} \\
+  \hline
+  \texttt{waddr01\_i} & in, 5 & \texttt{rd}, instruction bits [11:7]\onlyB{ of the WB instruction} \\
+  \hline
+  \texttt{wdata01\_i} & in, 64 & result mux (ALU, load data, PC+4, CSR) \\
+  \hline
+  \texttt{rdata01\_o} & out, 64 & \texttt{rs1} value: ALU input A, JALR base, CSR write data \\
+  \hline
+  \texttt{rdata02\_o} & out, 64 & \texttt{rs2} value: ALU input B, branch compare, store data \\
+  \hline
+\end{tabularx}
+\end{table}
+
+\subsubsection{Bus Interface}
+None.
+
+\subsubsection{Registers}
+None that are memory-mapped. The integer registers are accessed only by
+instructions.
+
+\subsubsection{Related Sections of this Spec}
+\begin{itemize}
+  \item Instruction decoder (\texttt{en\_regWr\_o}, result mux): Section~\ref{sec:decfunc01}.
+  \item Load/store path: Section~\ref{sec:lsufunc01}.
+  \item CPU architecture\onlyB{, hazards and forwarding}: Section~\ref{sec:archcpu}.
+\end{itemize}
+
+%=============================================================
+\subsection{History of the Register File}
+
+\begin{table}[H]
+\caption{History of the Register File Section}
+\label{tab:rfhistory02}
+\centering
+\begin{tabularx}{\textwidth}{|X |X |X|}
+  \hline
+  \multicolumn{3}{|l|}{History} \\
+  \hline
+  \multicolumn{1}{|l}{Target Spec.} &
+  \multicolumn{1}{l}{Current version: 0.1} &
+  \multicolumn{1}{l|}{Author: Claude Code} \\
+  \hline
+  \hline
+  Paragraph (prev.) & Paragraph (current) / date & Changes \\
+  \hline
+  \hline
+  \multicolumn{3}{|l|}{Chapter Version: C0.1; Date: 2026-12-04} \\
+  \hline
+  --- & \ref{sec:rffunc01} / 2026-12-04 & First version (CC) \\
+  \hline
+\end{tabularx}
+\end{table}
+
+%=============================================================
+\subsection{Functional Overview}
+\label{subsec:rffunc01}
+
+\paragraph{Read.} Both read ports are combinational: \texttt{rdata0x\_o}
+follows \texttt{raddr0x\_i} without a clock. Address 0 always reads 0,
+independent of what was written to \texttt{x0} and of the bypass.
+
+\paragraph{Write.} At the rising edge of \texttt{clk\_i} with
+\texttt{we\_i}\,=\,1, \texttt{wdata01\_i} is stored in register
+\texttt{waddr01\_i}. A write to \texttt{x0} has no visible effect.
+
+\paragraph{Read during write.}
+\begin{itemize}
+  \item \texttt{WBR}\,=\,0 (Variant A): until the clock edge the read port
+    returns the old value, after it the new one. \texttt{as\_cpux} reads its
+    operands and writes \texttt{rd} of the same instruction, so it needs the
+    old value until the end of the instruction; the next instruction reads
+    the new value at least two cycles later.
+  \item \texttt{WBR}\,=\,1 (Variant B): if \texttt{we\_i}\,=\,1 and
+    \texttt{waddr01\_i} equals the read address (not 0),
+    \texttt{wdata01\_i} is passed to the read port combinationally. This
+    covers the read-after-write distance of three instructions (WB writes
+    while ID reads), which the forwarding paths do not cover.
+\end{itemize}
+
+\paragraph{Reset.} \texttt{rst\_i} clears all registers asynchronously.
+RISC-V does not require it; it makes simulation and the start-up state
+deterministic (no X propagation from an uninitialised \texttt{sp} or
+\texttt{gp}). Software must not rely on it, as other RISC-V cores do not
+reset their registers.
+
+%=============================================================
+\subsection{Structural Overview}
+
+An array \texttt{regfile\_s[0:31]} of 64-bit flip-flops with asynchronous
+reset, one write decoder and two 32:1 read multiplexers with the
+\texttt{x0} and bypass logic in front of the outputs. \texttt{regfile\_s[0]}
+is written but never read; synthesis removes it. In silicon the register
+file consists of standard-cell flip-flops (31 $\times$ 64 = 1984 flip-flops
+with reset); scan insertion treats them like all other flip-flops.
+
+%=============================================================
+\subsection{Service Requests of the Register File}
+None.
+
+%=============================================================
+\subsection{Verification}
+
+Block test \texttt{ip\_regfile/tb/cc\_regfile\_tb.sv} (xsim and Verilator,
+part of the Variant~A regression) runs one instance with \texttt{WBR}\,=\,0
+and one with \texttt{WBR}\,=\,1 in parallel: reset of all registers, every
+register written and read on both ports, \texttt{x0} (write ignored, no
+bypass), no write with \texttt{we\_i}\,=\,0, read during write for both
+\texttt{WBR} values, asynchronous reset while running, 5000 random
+accesses against a reference array. At CPU level every directed and Sail
+test checks register results\onlyA{; the ISS scoreboard compares the
+register file after every instruction}.

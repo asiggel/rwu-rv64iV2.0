@@ -21,6 +21,7 @@ module as_master_bpi #( parameter addr_width = 64,
                         input  logic [data_width-1:0] dat_from_core_i,
                         output logic [data_width-1:0] dat_to_core_o,
                         input  logic                  wr_i,
+                        input  logic                  req_i,      // load or store in progress
                         // wishbone side
                         output logic [addr_width-1:0] wb_m_addr_o,
                         input  logic [data_width-1:0] wb_m_dat_i,
@@ -44,10 +45,11 @@ module as_master_bpi #( parameter addr_width = 64,
   // SEL: All bytes valid (full data width transfer)
   assign wb_m_sel_o = '1;
   
-  // STB and CYC are always asserted (continuous operation)
-  // For simple synchronous memories, this creates zero wait-state transfers
-  assign wb_m_stb_o = 1'b1;
-  assign wb_m_cyc_o = 1'b1;
+  // STB/CYC only during a real load or store: a slave read can have a side
+  // effect (UART DATA pops the RX FIFO), and the address bus carries the ALU
+  // result of every instruction.
+  assign wb_m_stb_o = req_i;
+  assign wb_m_cyc_o = req_i;
   
   // Read data directly from slave
   assign dat_to_core_o = wb_m_dat_i;

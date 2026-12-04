@@ -6,7 +6,7 @@ import as_pack::*;
 
 module as_instr_decode (input logic [opcode_width-1:0]    instr_opcode_i,       // opcode field
                         input logic [func3_width-1:0]     instr_func3_i,        // func3 field
-                        input logic                       instr_func7b5_i,      // bit 5 of func7 field
+                        input logic [6:0]                 instr_func7_i,        // func7 field, instr[31:25]
                         /* verilator lint_off UNUSEDSIGNAL */ // take_i kept for interface compatibility; branch logic uses pc/imm directly
                         input logic                       take_i,               // branch taken
                         /* verilator lint_on UNUSEDSIGNAL */
@@ -22,6 +22,17 @@ module as_instr_decode (input logic [opcode_width-1:0]    instr_opcode_i,       
                         output br_op_t                    br_op_o,              // Selects the operation in branch ALU
                         output logic                      trap_illegal_instr_o
                      );
+
+  // RV64I has two func7 values for OP/OP-32 (0000000, 0100000); every other
+  // value is reserved or belongs to an extension that is not implemented
+  // (M: 0000001) and must trap, as in the Sail reference.
+  logic f7_zero_s, f7_alt_s, f6_zero_s, f6_alt_s;
+
+  assign f7_zero_s = (instr_func7_i == 7'b0000000);
+  assign f7_alt_s  = (instr_func7_i == 7'b0100000);
+  // OP-IMM shifts: imm[11:6] = func7[6:1], func7[0] is shamt[5] in RV64
+  assign f6_zero_s = (instr_func7_i[6:1] == 6'b000000);
+  assign f6_alt_s  = (instr_func7_i[6:1] == 6'b010000);
 
   always_comb 
   begin
@@ -45,7 +56,11 @@ module as_instr_decode (input logic [opcode_width-1:0]    instr_opcode_i,       
       // ---------------- FENCE ----------------
       // Single-issue CPU with no cache: memory ordering is already total.
       // Decode as legal no-op so software (GCC atomics, barriers) does not trap.
+      // FENCE.I (func3 001) is a no-op as well (Zifencei): the CPU cannot
+      // write the instruction memory, so there is nothing to synchronise.
       OP_FENCE: begin
+                  if (instr_func3_i[2:1] != 2'b00)
+                    trap_illegal_instr_o = 1'b1;
                 end
 
       // ---------------- I-TYPE ----------------
@@ -83,8 +98,11 @@ module as_instr_decode (input logic [opcode_width-1:0]    instr_opcode_i,       
                      3'b100: alu_op_o = ALU_XOR;
                      3'b010: alu_op_o = ALU_SLT;
                      3'b011: alu_op_o = ALU_SLTU;
-                     3'b001: alu_op_o = ALU_SLL;
-                     3'b101: alu_op_o = instr_func7b5_i ? ALU_SRA : ALU_SRL;
+                     3'b001: if (f6_zero_s) alu_op_o = ALU_SLL;
+                             else           trap_illegal_instr_o = 1'b1;
+                     3'b101: if (f6_zero_s)     alu_op_o = ALU_SRL;
+                             else if (f6_alt_s) alu_op_o = ALU_SRA;
+                             else               trap_illegal_instr_o = 1'b1;
                      default: trap_illegal_instr_o = 1'b1;
                    endcase
                  end
@@ -105,8 +123,11 @@ module as_instr_decode (input logic [opcode_width-1:0]    instr_opcode_i,       
                     sel_immSrc_o  = IMM_I;
                     case (instr_func3_i)
                       3'b000: alu_op_o = ALU_ADDW;
-                      3'b001: alu_op_o = ALU_SLLW;
-                      3'b101: alu_op_o = instr_func7b5_i ? ALU_SRAW : ALU_SRLW;
+                      3'b001: if (f7_zero_s) alu_op_o = ALU_SLLW;
+                              else           trap_illegal_instr_o = 1'b1;
+                      3'b101: if (f7_zero_s)     alu_op_o = ALU_SRLW;
+                              else if (f7_alt_s) alu_op_o = ALU_SRAW;
+                              else               trap_illegal_instr_o = 1'b1;
                       default: trap_illegal_instr_o = 1'b1;
                     endcase
                   end
@@ -133,16 +154,19 @@ module as_instr_decode (input logic [opcode_width-1:0]    instr_opcode_i,       
                 mux_aluSrcA_o = SRC_REGA;
                 mux_aluSrcB_o = 1'b0;
                 case (instr_func3_i)
-                  3'b000: alu_op_o = instr_func7b5_i ? ALU_SUB : ALU_ADD;
+                  3'b000: alu_op_o = f7_alt_s ? ALU_SUB : ALU_ADD;
                   3'b111: alu_op_o = ALU_AND;
                   3'b110: alu_op_o = ALU_OR;
                   3'b100: alu_op_o = ALU_XOR;
                   3'b010: alu_op_o = ALU_SLT;
                   3'b011: alu_op_o = ALU_SLTU;
                   3'b001: alu_op_o = ALU_SLL;
-                  3'b101: alu_op_o = instr_func7b5_i ? ALU_SRA : ALU_SRL;
-                  default: trap_illegal_instr_o = 1'b1;
+                  3'b101: alu_op_o = f7_alt_s ? ALU_SRA : ALU_SRL;
+                  default: ;
                 endcase
+                // func7 0100000 only for SUB and SRA
+                if (!(f7_zero_s || (f7_alt_s && (instr_func3_i == 3'b000 || instr_func3_i == 3'b101))))
+                  trap_illegal_instr_o = 1'b1;
               end
 
       // ---------------- U-TYPE ----------------
@@ -159,11 +183,13 @@ module as_instr_decode (input logic [opcode_width-1:0]    instr_opcode_i,       
       OP_OPW: begin
                 en_regWr_o = 1'b1;
                 case (instr_func3_i)
-                  3'b000: alu_op_o = instr_func7b5_i ? ALU_SUBW : ALU_ADDW;
+                  3'b000: alu_op_o = f7_alt_s ? ALU_SUBW : ALU_ADDW;
                   3'b001: alu_op_o = ALU_SLLW;
-                  3'b101: alu_op_o = instr_func7b5_i ? ALU_SRAW : ALU_SRLW;
+                  3'b101: alu_op_o = f7_alt_s ? ALU_SRAW : ALU_SRLW;
                   default: trap_illegal_instr_o = 1'b1;
                 endcase
+                if (!(f7_zero_s || (f7_alt_s && (instr_func3_i == 3'b000 || instr_func3_i == 3'b101))))
+                  trap_illegal_instr_o = 1'b1;
               end
 
       // ---------------- BRANCH ----------------
@@ -187,6 +213,8 @@ module as_instr_decode (input logic [opcode_width-1:0]    instr_opcode_i,       
                  mux_jump_o      = 1'b1;
                  mux_resultSrc_o = RES_PC4;
                  br_op_o         = BR_ALWAYS;
+                 if (instr_func3_i != 3'b000)
+                   trap_illegal_instr_o = 1'b1;
                end
 
       // ---------------- JAL ----------------
@@ -210,6 +238,18 @@ module as_instr_decode (input logic [opcode_width-1:0]    instr_opcode_i,       
                end
 
     endcase
+
+    // An illegal instruction must have no effect on memory, registers or
+    // the program flow; RV_PipelineCacheFwd acts on these enables before the
+    // trap is taken.
+    if (trap_illegal_instr_o)
+    begin
+      en_regWr_o  = 1'b0;
+      en_dMemWr_o = 1'b0;
+      en_dMemRd_o = 1'b0;
+      br_op_o     = BR_NONE;
+      mux_jump_o  = 1'b0;
+    end
   end
 
 endmodule : as_instr_decode

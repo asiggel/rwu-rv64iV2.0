@@ -230,6 +230,8 @@ Table~\ref{tab:asMasterBpiIO} lists all input and output ports of the
   \hline
   \texttt{wr\_i}              & in  & 1  & Write enable from CPU core: 1 = write, 0 = read \\
   \hline
+  \texttt{req\_i}             & in  & 1  & Bus cycle request: data BPI \texttt{dBusReq\_o} (load or store in progress), instruction BPI \texttt{1'b1} \\
+  \hline
   \multicolumn{4}{|l|}{Wishbone bus side:} \\
   \hline
   \texttt{wb\_m\_addr\_o}     & out & 64 & Address to Wishbone bus \\
@@ -242,11 +244,11 @@ Table~\ref{tab:asMasterBpiIO} lists all input and output ports of the
   \hline
   \texttt{wb\_m\_sel\_o}      & out & 8  & Byte select to Wishbone bus (always all-ones) \\
   \hline
-  \texttt{wb\_m\_stb\_o}      & out & 1  & Strobe to Wishbone bus (tied high) \\
+  \texttt{wb\_m\_stb\_o}      & out & 1  & Strobe to Wishbone bus (= \texttt{req\_i}) \\
   \hline
   \texttt{wb\_m\_ack\_i}      & in  & 1  & Acknowledge from Wishbone bus (from selected slave) \\
   \hline
-  \texttt{wb\_m\_cyc\_o}      & out & 1  & Cycle to Wishbone bus (tied high) \\
+  \texttt{wb\_m\_cyc\_o}      & out & 1  & Cycle to Wishbone bus (= \texttt{req\_i}) \\
   \hline
 \end{tabularx}
 \end{table}
@@ -278,17 +280,21 @@ without any registered state:
   \texttt{wb\_m\_dat\_o}  &= \texttt{dat\_from\_core\_i} \\
   \texttt{wb\_m\_we\_o}   &= \texttt{wr\_i} \\
   \texttt{wb\_m\_sel\_o}  &= \texttt{8'hFF} \quad \text{(all bytes always valid)} \\
-  \texttt{wb\_m\_stb\_o}  &= 1 \\
-  \texttt{wb\_m\_cyc\_o}  &= 1 \\
+  \texttt{wb\_m\_stb\_o}  &= \texttt{req\_i} \\
+  \texttt{wb\_m\_cyc\_o}  &= \texttt{req\_i} \\
   \texttt{dat\_to\_core\_o} &= \texttt{wb\_m\_dat\_i}
 \end{align*}
 
-Because \texttt{STB} and \texttt{CYC} are continuously asserted, a new
-Wishbone transfer is initiated on every clock cycle as long as a slave is
-present on the bus.
+On the instruction bus \texttt{STB} and \texttt{CYC} are continuously
+asserted, so a new Wishbone transfer is initiated on every clock cycle.
+On the data bus they follow \texttt{req\_i}, i.e.\ they are asserted only
+while a load or store executes: the address bus carries the ALU result of
+every instruction, and a slave with a read side effect (UART0 DATA pops the
+RX FIFO) must not see a transfer for an instruction that does not access
+memory (fixed 2026-12-04, Section~\ref{subsec:decbusbug}).
 The transfer completes when the slave returns \texttt{ACK}.
 In the zero-wait-state case (slave BPI also combinatorial), ACK arrives
-in the same cycle as STB, so every clock cycle is a completed transfer.
+in the same cycle as STB, so every cycle with STB is a completed transfer.
 
 \textbf{\texttt{wb\_m\_ack\_i} is not used.} The master BPI has no
 acknowledge output towards the CPU, and \texttt{as\_cpux} does not wait for
@@ -319,7 +325,7 @@ Figure~\ref{fig:asMasterBpi01} shows the internal signal flow of the master BPI.
   \node[align=center] at (5,7.7) {\small Combinatorial};
   \node[align=center] at (5,7.2) {\small Passthrough};
   \node[draw,fill=white,align=center,font=\small] at (5,6.0)
-    {SEL = 8'hFF \\ STB = 1'b1 \\ CYC = 1'b1};
+    {SEL = 8'hFF \\ STB = req\_i \\ CYC = req\_i};
   % Wishbone side (right)
   \filldraw[fill=lightgray, draw=black] (9,0) rectangle (10,8);
   \node[align=center] at (9.7,7.5) {\small Wishbone};

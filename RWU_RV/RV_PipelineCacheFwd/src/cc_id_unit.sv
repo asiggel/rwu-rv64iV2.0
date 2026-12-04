@@ -54,7 +54,7 @@ module cc_id_unit (
   as_instr_decode control (
     .instr_opcode_i      (instr_i[6:0]),
     .instr_func3_i       (instr_i[14:12]),
-    .instr_func7b5_i     (instr_i[30]),
+    .instr_func7_i       (instr_i[31:25]),
     .take_i              (1'b0),
     .mux_resultSrc_o     (resultSrc_o),
     .en_dMemWr_o         (dMemWr_o),

@@ -4,7 +4,7 @@
   make_sail_config.py sailtest/sail/share/sail-riscv/config/rv64d_v128_e64.json \\
                       <out>/sail.json
 
-The DUT: RV64I + Zicsr, machine mode only, no CLINT, no PMP, misaligned
+The DUT: RV64I + Zicsr + Zifencei, machine mode only, no CLINT, no PMP, misaligned
 loads/stores/fetches trap. Memory as in sailtest/env/link.ld: RAM 0x0 to
 0x400000 (I-Mem from 0x0, D-Mem data from 0x200000). Sail boots from its
 ROM at dtb_address, which jumps to the ELF entry 0x0; the ROM is moved to
@@ -20,7 +20,8 @@ import sys
 # Zicntr: the DUT has cycle/instret (not time, see csr-illegal-01); Sail
 # needs a CLINT for it, which the tests never use (Sail boot sets mtimecmp
 # to all ones, so MTIP stays 0 as on the DUT, whose MTIP input is tied 0).
-KEEP = {"Zicsr", "Zicntr"}
+# Zifencei: FENCE.I is a no-op on the DUT (the CPU cannot write the I-Mem).
+KEEP = {"Zicsr", "Zicntr", "Zifencei"}
 ROM_BASE = 0x400000
 RAM_BASE = 0x0
 RAM_SIZE = 0x400000

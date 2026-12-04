@@ -51,6 +51,7 @@ module as_top_mem (input logic                       clk_i,
   logic [reg_width-1:0]	  dBusDataWr3_s;
   logic [daddr_width-1:0] dBusAddr3_s;
   logic                   dMemWr3_s;
+  logic                   dBusReq3_s;  // load/store bus cycle from the CPU
   
   // instruction bus
   logic [instr_width-1:0] iBusDataRd_s; // data out from imem = Instruction
@@ -339,6 +340,7 @@ module as_top_mem (input logic                       clk_i,
               .dBusDataWr_o(dBusDataWr3_s),
               .dBusDataRd_i(dBusDataRd3_s),
               .dBusWe_o(dMemWr3_s),
+              .dBusReq_o(dBusReq3_s),
                // cache interfaces (disabled until asMemTop is wired)
               .icpu_if(icpu_if_s),
               .dcpu_if(dcpu_if_s),
@@ -365,6 +367,7 @@ module as_top_mem (input logic                       clk_i,
                                    .dat_from_core_i('b0),         // not connected
                                    .dat_to_core_o(iBusDataRd3_s), // Data (Instruction): between BPI and CPU
                                    .wr_i(1'b0),                   // not connected
+                                   .req_i(1'b1),                  // STB/CYC not connected
                                    .wb_m_addr_o(iBusAddr_s),      // Address: between BPI and I-Mem
                                    .wb_m_dat_i(iBusDataRd_s),     // Data (Instruction): between BPI and I-Mem
                                    .wb_m_dat_o(),                 // not connected
@@ -414,6 +417,7 @@ module as_top_mem (input logic                       clk_i,
                                    .dat_from_core_i(dBusDataWr3_s), // X Data to D-Mem (Logic - BPI)
                                    .dat_to_core_o(dBusDataRd3_s),   // X Data from D-Mem (BPI - Logic)
                                    .wr_i(dMemWr3_s),// X Write enable (= not read)
+                                   .req_i(dBusReq3_s),
                                    .wb_m_addr_o(dBusAddr_s),     // X Address to D-Mem (BPI - Mem)
                                    .wb_m_dat_i(dBusDataRd_s),    // X Data from Mem (Mem - BPI)
                                    .wb_m_dat_o(dBusDataWr_s),    // X Data to D-Mem (BPI - Mem)

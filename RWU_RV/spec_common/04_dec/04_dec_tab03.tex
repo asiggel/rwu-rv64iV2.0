@@ -18,7 +18,7 @@ bi-directional, tristate or open drain pin.
   \hline
   instr\_func3\_i & in & 3 & The func3 field (instruction bits [14:12]); further selects the operation within an opcode. \\
   \hline
-  instr\_func7b5\_i & in & 1 & Bit 5 of the func7 field (instruction bit [30]); distinguishes e.g.\ ADD/SUB and the logical/arithmetic shift variants. \\
+  instr\_func7\_i & in & 7 & The func7 field (instruction bits [31:25]). Bit 5 distinguishes ADD/SUB and the logical/arithmetic shifts; all other bits must be 0 (OP, OP-32, SLLIW/SRLIW/SRAIW) or, for the RV64 shifts SLLI/SRLI/SRAI, bits [6:1] must be 0 (bit 0 is shamt[5]). Every other value raises \texttt{trap\_illegal\_instr\_o}. \\
   \hline
   take\_i & in & 1 & Branch-taken feedback. Not read by the decoder's combinational logic (kept only for interface compatibility with an earlier design iteration; marked \texttt{UNUSEDSIGNAL} for Verilator). \\
   \hline
@@ -54,13 +54,13 @@ bi-directional, tristate or open drain pin.
   \hline
   br\_op\_o & out & 3 & \texttt{br\_op\_t} enum (Table~\ref{tab:asBrOp}); \texttt{BR\_ALWAYS} for JAL/JALR. Selects the comparison of ALUb. \\
   \hline
-  trap\_illegal\_instr\_o & out & 1 & Asserted (combinationally) for any \texttt{instr\_opcode\_i}\slash\texttt{instr\_func3\_i} combination that is not a valid RV64I encoding. The CPU's synchronous illegal-instruction exception (\texttt{mcause}\,=\,2) is sourced directly from this signal; see Section~\ref{subsec:irqconcept} and Table~\ref{tab:asDecPer02} (HW Interfaces). \\
+  trap\_illegal\_instr\_o & out & 1 & Asserted (combinationally) for any \texttt{instr\_opcode\_i}\slash\texttt{instr\_func3\_i}\slash\texttt{instr\_func7\_i} combination that is not a valid RV64I\_Zicsr\_Zifencei encoding; then all enables are 0 (no register write, no memory access, no branch or jump). The CPU's synchronous illegal-instruction exception (\texttt{mcause}\,=\,2) is sourced directly from this signal; see Section~\ref{subsec:irqconcept} and Table~\ref{tab:asDecPer02} (HW Interfaces). \\
   \hline
 \end{tabularx}
 \end{table}
 \noindent\footnotesize The following ports from an earlier design
 iteration no longer exist on \texttt{as\_instr\_decode}: \texttt{opcode\_i},
-\texttt{func3\_i}, \texttt{func7b5\_i} (renamed to the \texttt{instr\_*}
+\texttt{func3\_i}, \texttt{func7\_i} (renamed to the \texttt{instr\_*}
 forms above), \texttt{zero\_i} (branch-taken detection now lives entirely
 in ALUb\,/\,the \texttt{br\_op\_o} path, not the decoder),
 \texttt{PCSrc\_o} (superseded by \texttt{br\_op\_o}\,=\,\texttt{BR\_ALWAYS}

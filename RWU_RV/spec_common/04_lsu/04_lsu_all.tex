@@ -1,0 +1,305 @@
+% 04_lsu_all.tex -- Load/Store Path (shared by Variant A and B, \onlyA/\onlyB)
+\label{sec:lsufunc01}
+
+%=============================================================
+% System Integration
+%=============================================================
+\subsection{System Integration of the Load/Store Path}
+
+\subsubsection{History}
+
+\begin{table}[H]
+\caption{Load/Store Path Authors}
+\label{tab:lsuauth01}
+\centering
+\begin{tabularx}{\textwidth}{|X |X |X|}
+  \hline
+  Author & Department & From \\
+  \hline
+  \hline
+  Andreas Siggelkow (RTL) & Fac. E & February 2025 \\
+  \hline
+  Claude Code (this section) & -- & December 2026 \\
+  \hline
+\end{tabularx}
+\end{table}
+
+\begin{table}[H]
+\caption{Load/Store Path Section History}
+\label{tab:lsuhistory01}
+\centering
+\begin{tabularx}{\textwidth}{|X |X |X|}
+  \hline
+  Date & Name & Content Changes \\
+  \hline
+  \hline
+  \multicolumn{3}{|l|}{Version of this document: V0.1} \\
+  \hline
+  2026-12-04 & Claude Code & First version, written from the RTL;
+    data bus STB/CYC only during loads and stores (fix) \\
+  \hline
+\end{tabularx}
+\end{table}
+
+\subsubsection{Functional Configuration of the Load/Store Path}
+
+The load/store path is not a separate module. It is the part of the CPU
+that computes the data address, sends the access to the memory or a
+peripheral, and writes load data back to the register file. The standard
+features are described in Section~\ref{subsec:lsufunc01}.
+
+\begin{table}[H]
+\caption{Load/Store Path Feature Set}
+\label{tab:asLsuFeat}
+\centering
+\begin{tabularx}{\textwidth}{|l |l |X|}
+  \hline
+   & Feature & Details \\
+  \hline
+  \hline
+  yes & Instructions & \texttt{LB}, \texttt{LH}, \texttt{LW}, \texttt{LD},
+    \texttt{LBU}, \texttt{LHU}, \texttt{LWU}; \texttt{SB}, \texttt{SH},
+    \texttt{SW}, \texttt{SD} \\
+  \hline
+  yes & Addressing & \texttt{rs1} + sign-extended 12-bit immediate, computed by the ALU \\
+  \hline
+  no  & Misaligned accesses & trap: load address misaligned (cause 4),
+    store address misaligned (cause 6), \texttt{mtval} = address; the access
+    is not sent \\
+  \hline
+  \onlyA{no}\onlyB{yes} & Access fault & \onlyA{an address without a slave is not
+    reported (store ignored, load returns 0)}\onlyB{an AXI4 error response
+    (\texttt{dc\_err}) raises a load (cause 5) or store (cause 7) access
+    fault (Section~\ref{sec:memsysfunc01})} \\
+  \hline
+  \onlyA{no}\onlyB{yes} & Caches & \onlyA{none; D-Mem0 and the peripherals
+    directly on the Wishbone data bus}\onlyB{D-cache for the memory region,
+    uncached AXI4 path for the peripherals (Section~\ref{sec:memsysfunc01})} \\
+  \hline
+  \onlyA{no}\onlyB{yes} & Pipelining & \onlyA{one access at a time; the
+    CPU waits in a fixed number of cycles (no ACK)}\onlyB{MEM stage of the
+    5-stage pipeline, stalls until the response} \\
+  \hline
+\end{tabularx}
+\end{table}
+
+\subsubsection{HW Interfaces}
+
+\begin{table}[H]
+\caption{HW Interfaces of the Load/Store Path}
+\label{tab:asLsuHw}
+\centering
+\begin{tabularx}{\textwidth}{|l |l |X|}
+  \hline
+   & Module port & Connection \\
+  \hline
+  \hline
+\onlyA{
+  Address & \texttt{dBusAddr\_o}[63:0] & \texttt{as\_cpux} $\to$ \texttt{mDataBpi} $\to$ \texttt{dBusAddr\_s} (address decoder, D-Mem0, peripherals) \\
+  \hline
+  Write data & \texttt{dBusDataWr\_o}[63:0] & \texttt{rs2}, unchanged (64 bit) \\
+  \hline
+  Read data & \texttt{dBusDataRd\_i}[63:0] & read mux in \texttt{as\_top\_mem} (one-hot \texttt{csx\_s}) \\
+  \hline
+  Write enable & \texttt{dBusWe\_o} & store in \texttt{EXEC\_ST} without exception \\
+  \hline
+  Bus cycle & \texttt{dBusReq\_o} & Wishbone STB/CYC of \texttt{mDataBpi}: load or store in \texttt{EXEC\_ST}\slash\texttt{EXECLD\_ST} without exception \\
+  \hline
+  Side band & \texttt{ir\_o}[31:0] & \texttt{opcode}/\texttt{func3} to D-Mem0 (access size, sign extension) \\
+  \hline
+}
+\onlyB{
+  D-cache & \texttt{dcpu\_if} (\texttt{as\_dcache\_if}) & \texttt{dc\_req}, \texttt{dc\_wr}, \texttt{dc\_size} (= \texttt{func3}), \texttt{dc\_addr}, \texttt{dc\_wdata}, \texttt{dc\_wstrb}; response \texttt{dc\_rvalid}, \texttt{dc\_err}, \texttt{dc\_rdata} \\
+  \hline
+}
+\end{tabularx}
+\end{table}
+
+\subsubsection{Bus Interface}
+
+\onlyA{The CPU is the only master of the Wishbone data bus. It reaches the
+bus through \texttt{mDataBpi} (\texttt{as\_master\_bpi},
+Section~\ref{subsec:asMasterBpi}). STB and CYC are driven by
+\texttt{dBusReq\_o}, i.e.\ only while a load or store executes; SEL is
+always \texttt{8'hFF}; ACK is not evaluated.}%
+\onlyB{The MEM stage (\texttt{cc\_mem\_unit}) sends one request per load or
+store to the memory system (\texttt{cc\_memtop\_axi},
+Section~\ref{sec:memsysfunc01}): cached accesses to the memory region,
+uncached AXI4 accesses to the peripheral region (address bit 32\,=\,1).}
+
+\subsubsection{Registers}
+
+None. The load/store path has no software-visible registers; its exceptions
+are reported in \texttt{mcause}\slash\texttt{mtval} (Table~\ref{tab:asTrapCause}).
+
+\subsubsection{Related Sections of this Spec}
+\begin{itemize}
+  \item Instruction decoder (enables, immediate, result mux): Section~\ref{sec:decfunc01}.
+  \item Register file: Section~\ref{sec:rffunc01}.
+  \item Trap causes: Table~\ref{tab:asTrapCause}.
+  \onlyA{\item D-Mem0 (lane placement, sign extension, timing): Section~\ref{sec:dmemfunc01}.}
+  \onlyA{\item Wishbone master BPI: Section~\ref{subsec:asMasterBpi}; memory map: Table~\ref{tab:sysmap}.}
+  \onlyB{\item Memory system (D-cache, uncached AXI4 path): Section~\ref{sec:memsysfunc01}.}
+\end{itemize}
+
+%=============================================================
+\subsection{History of the Load/Store Path}
+
+\begin{table}[H]
+\caption{History of the Load/Store Path Section}
+\label{tab:lsuhistory02}
+\centering
+\begin{tabularx}{\textwidth}{|X |X |X|}
+  \hline
+  \multicolumn{3}{|l|}{History} \\
+  \hline
+  \multicolumn{1}{|l}{Target Spec.} &
+  \multicolumn{1}{l}{Current version: 0.1} &
+  \multicolumn{1}{l|}{Author: Claude Code} \\
+  \hline
+  \hline
+  Paragraph (prev.) & Paragraph (current) / date & Changes \\
+  \hline
+  \hline
+  \multicolumn{3}{|l|}{Chapter Version: C0.1; Date: 2026-12-04} \\
+  \hline
+  --- & \ref{sec:lsufunc01} / 2026-12-04 & First version (CC) \\
+  \hline
+\end{tabularx}
+\end{table}
+
+%=============================================================
+\subsection{Functional Overview}
+\label{subsec:lsufunc01}
+
+\paragraph{Address.} The decoder selects \texttt{ALU\_ADD} with the
+I-immediate (loads) or the S-immediate (stores); the ALU result
+\texttt{rs1}\,+\,imm is the byte address of the access.
+
+\paragraph{Alignment check.} \texttt{func3[1:0]} gives the access size
+(B, H, W, D). An address that is not a multiple of the size raises a load
+(cause 4) or store (cause 6) address-misaligned exception with
+\texttt{mtval} = address. The access is suppressed\onlyA{: no bus cycle
+(\texttt{dBusReq\_o}\,=\,0), no write (\texttt{dBusWe\_o}\,=\,0), no
+register write}\onlyB{: \texttt{cc\_mem\_unit} sends no \texttt{dc\_req}}.
+Reserved \texttt{func3} values are illegal instructions (decoder,
+Section~\ref{sec:decfunc01}) and do not access memory either.
+
+\paragraph{Store.}
+\onlyA{\texttt{rs2} goes to the bus unchanged (64 bit). D-Mem0 places the
+byte, halfword or word in its lane and writes only those bytes, using
+\texttt{opcode}/\texttt{func3} from the instruction register
+(Section~\ref{sec:dmemfunc01}). A peripheral register receives all 64 bits
+of \texttt{rs2} for every store size: \texttt{sb x10, 16(x1)} to GPIO DATA
+writes the whole \texttt{x10}. Peripherals are accessed with \texttt{sd}.}%
+\onlyB{The EX stage computes the byte strobes (\texttt{8'h01},
+\texttt{8'h03}, \texttt{8'h0F} or \texttt{8'hFF} shifted by the address);
+the data are placed in their lanes, the request carries
+\texttt{dc\_size}\,=\,\texttt{func3} and \texttt{dc\_wstrb}.}
+
+\paragraph{Load.}
+\onlyA{D-Mem0 selects and extends the requested bytes
+(Table~\ref{tab:asDmemLoad}). A peripheral returns its 64-bit register
+value unchanged: there is no lane selection and no sign extension for
+peripheral loads, so peripherals are read with \texttt{ld}.}%
+\onlyB{The memory system returns the extended value for both regions; the
+uncached path (\texttt{cc\_axi4\_uncached}) selects and extends the bytes
+like the D-cache.}
+The result mux writes the load data (\texttt{RES\_MEM}) to \texttt{rd}.
+
+\paragraph{Bus cycles only for loads and stores.}
+\onlyA{The address bus carries the ALU result of \emph{every} instruction.
+STB and CYC are therefore driven only during a load or store
+(\texttt{dBusReq\_o}); otherwise a slave would see a read whenever an ALU
+result happens to equal one of its addresses. This matters for registers
+with a read side effect: until 2026-12-04 STB/CYC were constantly 1, and an
+instruction such as \texttt{addi t1, t0, 0x28} with \texttt{t0} = UART0 base
+popped a byte from the UART0 RX FIFO (test \texttt{uart\_rx\_aluaddr}).}%
+\onlyB{A request is sent only by a load or store in the MEM stage
+(\texttt{dc\_req}), once per instruction, and not for a younger
+instruction while a trap or MRET is taken in WB.}
+
+%=============================================================
+\subsection{Structural Overview}
+
+\onlyA{The load/store path consists of the following parts of
+\texttt{as\_cpux} and \texttt{as\_top\_mem}:
+\begin{itemize}
+  \item ALU \texttt{alua}: address \texttt{dBusAddr\_s}.
+  \item Misalignment check (\texttt{misal\_ld\_s}, \texttt{misal\_st\_s})
+    and exception priority (\texttt{exc\_s}).
+  \item \texttt{dBusReq\_o}, \texttt{dBusWe\_o}: bus cycle and write enable.
+  \item \texttt{mDataBpi}, address decoder \texttt{as\_decode}, read mux.
+  \item D-Mem0 (\texttt{as\_dmem\_top}) with lane placement and extension.
+  \item Result mux (\texttt{RES\_MEM}) and register file write enable
+    \texttt{regWr\_final\_s}.
+\end{itemize}}%
+\onlyB{EX stage (\texttt{cc\_ex\_unit}: address, misalignment check,
+byte strobes), EX/MEM register, MEM stage (\texttt{cc\_mem\_unit}: request,
+response buffer), MEM/WB register and WB stage (\texttt{cc\_wb\_unit}:
+result, precise trap). The hazard unit stalls the pipeline until the
+response arrives and forwards load data (Section~\ref{sec:archcpu}).}
+
+\begin{table}[H]
+\caption{\onlyA{Timing of Loads and Stores (Variant A)}\onlyB{Load/Store Stages (Variant B)}}
+\label{tab:asLsuTiming}
+\centering
+\begin{tabularx}{\textwidth}{|l |X |X|}
+  \hline
+\onlyA{
+  State & Load & Store \\
+  \hline
+  \hline
+  \texttt{FETCH0\_ST}, \texttt{FETCH1\_ST} & instruction fetch & instruction fetch \\
+  \hline
+  \texttt{EXEC\_ST} & address on the bus, STB/CYC = 1; D-Mem0 reads the word at the end of the cycle & address and \texttt{rs2} on the bus, STB/CYC/WE = 1; written at the end of the cycle; \texttt{rd} not written \\
+  \hline
+  \texttt{EXECLD\_ST} & STB/CYC = 1, data extended, written to \texttt{rd} at the end of the cycle & -- (not entered) \\
+  \hline
+  Cycles & 4 & 3 \\
+  \hline
+}
+\onlyB{
+  Stage & Load & Store \\
+  \hline
+  \hline
+  EX & address, misalignment check & address, misalignment check, byte strobes \\
+  \hline
+  MEM & \texttt{dc\_req}, stall until \texttt{dc\_rvalid}/\texttt{dc\_err} & \texttt{dc\_req}, stall until the response \\
+  \hline
+  WB & \texttt{rd} written, trap taken & trap taken \\
+  \hline
+}
+\end{tabularx}
+\end{table}
+
+%=============================================================
+\subsection{Service Requests of the Load/Store Path}
+
+Synchronous exceptions only (Table~\ref{tab:asTrapCause}): load address
+misaligned (4), store address misaligned (6)\onlyB{, load/store access
+fault from \texttt{dc\_err}}. No interrupts.
+
+%=============================================================
+\subsection{Verification}
+
+\begin{itemize}
+  \item Directed tests \texttt{instr01loadbyte} \ldots\ \texttt{instr05loadhalfu},
+    \texttt{instr16sb} \ldots\ \texttt{instr18sw}, \texttt{filldmem} with the
+    ISS scoreboard\onlyA{ (Section~\ref{sec:isstest})}.
+  \item Sail reference tests of riscv-arch-test (all loads and stores,
+    misaligned accesses in the privilege tests).
+  \onlyA{\item D-Mem0 block test \texttt{cc\_dmem\_tb} (Section~\ref{sec:dmemfunc01}).}
+  \onlyA{\item \texttt{uart\_rx\_aluaddr}: the UART0 DATA address as ALU
+    result of a non-memory instruction must not pop the RX FIFO.}
+\end{itemize}
+
+%=============================================================
+\subsection{Limitations}
+\begin{itemize}
+  \onlyA{\item Peripheral loads are not extended and peripheral stores write
+    64 bits for every size: use \texttt{ld}/\texttt{sd} for peripherals.}
+  \onlyA{\item No access fault for unmapped addresses.}
+  \item Misaligned accesses are not emulated in hardware; a trap handler
+    may emulate them.
+\end{itemize}

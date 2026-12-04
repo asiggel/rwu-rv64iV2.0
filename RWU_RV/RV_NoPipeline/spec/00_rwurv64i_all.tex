@@ -215,6 +215,13 @@
 \subsection{Registers}
 \input{\TEXTalu 04_alu_text09}
 
+% Register File and Load/Store Path
+\section{Register File}
+\input{\COMMON 04_regfile/04_regfile_all}
+
+\section{Load/Store Path}
+\input{\COMMON 04_lsu/04_lsu_all}
+
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 % C: Peripherals
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
@@ -356,17 +363,17 @@ chapter after this one.
   \hline
   \textbf{No.} & \textbf{Method} & \textbf{What is checked} & \textbf{Reference} & \textbf{Status} \\
   \hline
-  1 & Directed system tests (Section~\ref{sec:dirtests}) & one instruction or one peripheral function per test; JTAG load and DFT tests & expected GPIO value, written into each test & 78 of 78 pass \\
+  1 & Directed system tests (Section~\ref{sec:dirtests}) & one instruction or one peripheral function per test; JTAG load and DFT tests & expected GPIO value, written into each test & 79 of 79 pass \\
   \hline
   2 & ISS scoreboard (Section~\ref{sec:isstest}) & register file after every instruction of the directed tests; trap and interrupt timing & own Python ISS (\texttt{iss.py}) & 59 programs and trap tests pass \\
   \hline
-  3 & Architecture tests against Sail (Section~\ref{sec:sailtest}) & RV64I and Zicsr privilege tests of RISC-V International, own CSR, WFI and interrupt tests & Sail RISC-V model & 73 of 74 pass, 1 known deviation \\
+  3 & Architecture tests against Sail (Section~\ref{sec:sailtest}) & RV64I and Zicsr privilege tests of RISC-V International, own CSR, WFI and interrupt tests & Sail RISC-V model & 74 of 75 pass, 1 known deviation \\
   \hline
   4 & Random programs (Section~\ref{sec:riscvdv}) & random instruction streams, trace compared step by step & Sail RISC-V model & 10 programs pass, generator limited \\
   \hline
   5 & Code coverage (Section~\ref{sec:coverage}) & which RTL lines method~1 executes & --- & report per regression \\
   \hline
-  6 & Block tests & each IP alone (\texttt{ip\_*/tb}: UART, ICU, JTAG, GPIO, FIFO, CGU, \ldots) & expected values in the testbench & JTAG, GPIO, CGU, ICU, D-Mem, I-Mem, trap CSR in the regression (\texttt{sim\_blocktests}); others manual \\
+  6 & Block tests & each IP alone (\texttt{ip\_*/tb}: UART, ICU, JTAG, GPIO, FIFO, CGU, \ldots) & expected values in the testbench & JTAG, GPIO, CGU, ICU, D-Mem, I-Mem, decoder, register file, trap CSR in the regression (\texttt{sim\_blocktests}); others manual \\
   \hline
   7 & Gate-level simulation & netlist after synthesis and layout & directed tests & lab (Cadence), open \\
   \hline
@@ -471,7 +478,7 @@ For each test the script
     simulation define \texttt{ARCHTEST\_MEM} (I-Mem 2\,MiB, D-Mem window
     4\,MiB); the CPU is unchanged,
   \item runs Sail with a configuration that describes this CPU
-    (RV64I, Zicsr, M-mode only, misaligned accesses trap, \texttt{ebreak}
+    (RV64I, Zicsr, Zifencei, M-mode only, misaligned accesses trap, \texttt{ebreak}
     writes \texttt{mtval}\,=\,0),
   \item compares the signatures (memory areas written by the test) word by
     word.
@@ -493,6 +500,8 @@ For each test the script
   \texttt{csr-01} & all CSR instruction forms; WARL/WLRL fields of \texttt{mtvec}, \texttt{mepc}, \texttt{mcause}, \texttt{mie}, \texttt{mip}, \texttt{mstatus}; \texttt{misa} and ID CSRs; \texttt{minstret} counting and write priority; \texttt{mcycle} runs; \texttt{mhpmcounter}/\texttt{mhpmevent} read-only zero; \texttt{mcountinhibit} stops the counters & pass \\
   \hline
   \texttt{csr-illegal-01} & writes to read-only CSRs, CSRs that must not exist in an M-mode-only hart, reserved SYSTEM encodings: illegal-instruction exception with \texttt{mcause}, \texttt{mepc}, \texttt{mtval} & pass \\
+  \hline
+  \texttt{decode-illegal-01} & encodings outside RV64I\_Zicsr\_Zifencei next to legal ones: M-extension instructions, reserved \texttt{func7} of OP/OP-32, reserved shift immediates, JALR with \texttt{func3}\,$\neq$\,0, reserved FENCE \texttt{func3}; \texttt{fence.i} is a no-op & pass \\
   \hline
   \texttt{csr-impl-01} & \texttt{time}, where the DUT knowingly differs (Table~\ref{tab:saildev}) & known deviation \\
   \hline
@@ -639,6 +648,28 @@ spare interrupt sent the handler to the wrong source while the request
 stayed pending. Fixed: the first pending source is always taken. The ICU
 chapter also stated that the ICU and peripheral clears may come in either
 order; only ``ICU0\_ICR first'' is loss-free (Section~\ref{subsec:icufunc02}).
+
+\subsection{Decoder and Data Bus (Fixed 2026-12-04)}
+\label{subsec:decbusbug}
+The review of decoder, load/store path and register file found two errors:
+\begin{itemize}
+  \item \textbf{Data bus read strobe for every instruction.} STB and CYC of
+    the data bus master were constantly 1 and the address bus carries the
+    ALU result of every instruction. When an ALU result equalled the UART0
+    DATA address (e.g.\ \texttt{addi t1, t0, 0x28} with \texttt{t0} = UART0
+    base), UART0 saw a read and popped a received byte. Fixed: STB/CYC only
+    during loads and stores (\texttt{dBusReq\_o}, Section~\ref{sec:lsufunc01});
+    test \texttt{uart\_rx\_aluaddr}.
+  \item \textbf{Incomplete decode.} The decoder evaluated only bit~30 of
+    \texttt{func7}: M-extension instructions (\texttt{mul}, \texttt{div},
+    \ldots) ran as \texttt{add}, \texttt{srl}, \ldots, reserved shift
+    immediates and JALR with \texttt{func3}\,$\neq$\,0 were executed
+    instead of raising an illegal-instruction exception as Sail does.
+    Fixed in the shared decoder (both variants); \texttt{fence.i} stays a
+    no-op and the ISA string is now RV64I\_Zicsr\_Zifencei
+    (Section~\ref{sec:decfunc01}). Tests: exhaustive block test
+    \texttt{cc\_instr\_decode\_tb}, Sail test \texttt{decode-illegal-01}.
+\end{itemize}
 
 \subsection{Missing Counter CSRs (Fixed 2026-12-04)}
 \label{subsec:csrhpmbug}

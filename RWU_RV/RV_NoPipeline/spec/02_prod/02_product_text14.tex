@@ -215,7 +215,8 @@ memory nor \texttt{rd}), vectored \texttt{mtvec} and \texttt{wfi}.
     \texttt{instret} exist, \texttt{time} raises an illegal-instruction
     exception, because \texttt{time} is the read-only shadow of the CLINT
     register \texttt{mtime}, which this chip does not have. The ISA string
-    is therefore RV64I\_Zicsr (without Zicntr). Software measures time with
+    is therefore RV64I\_Zicsr\_Zifencei (without Zicntr; \texttt{fence.i} is a
+    no-op, because the CPU cannot write the instruction memory). Software measures time with
     \texttt{cycle} (or \texttt{mcycle}) and the known core clock; a trap
     handler may emulate \texttt{time} from \texttt{mcycle}. This is the only
     known difference to the Sail reference model

@@ -21,5 +21,7 @@ Regulations for history table:
   \hline
   2026-11-20 & Claude Code & Reserved load (\texttt{func3}=111) and store (\texttt{func3}=1xx) encodings now raise \texttt{trap\_illegal\_instr\_o} and clear the memory/register enables (CC) \\
   \hline
+  2026-12-04 & Claude Code & Full func7 check (M extension and reserved shift encodings trap), JALR func3, FENCE.I legal no-op (Zifencei), FENCE func3 010..111 trap; illegal encodings inert; exhaustive block test \texttt{cc\_instr\_decode\_tb} (CC) \\
+  \hline
 \end{tabularx}
 \end{table}

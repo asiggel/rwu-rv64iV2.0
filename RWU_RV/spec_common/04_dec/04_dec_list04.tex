@@ -15,10 +15,13 @@ only lists the outputs it changes from that default).
     \begin{itemize}
       \item opcode=15 (\texttt{0x0F}, \texttt{fence}\slash\texttt{fence.i}):
       \begin{itemize}
-        \item All outputs stay at their default value (no register write,
-          no D-Mem access, \texttt{ALU\_ADD}\slash\texttt{BR\_NONE},
-          \texttt{trap\_illegal\_instr\_o}=0). Decoded purely on opcode;
-          \texttt{instr\_func3\_i} is not inspected.
+        \item \texttt{func3}\,=\,000 (\texttt{fence}) and 001
+          (\texttt{fence.i}, Zifencei): all outputs stay at their default
+          value (no register write, no D-Mem access). Both are no-ops: the
+          CPU executes in order, and it cannot write the instruction memory,
+          so \texttt{fence.i} has nothing to synchronise.
+          \texttt{func3}\,=\,010\ldots111 is reserved and sets
+          \texttt{trap\_illegal\_instr\_o}=1.
       \end{itemize}
       \item opcode=3 (loads):
       \begin{itemize}
@@ -34,7 +37,7 @@ only lists the outputs it changes from that default).
       \item opcode=19 (immediate arithmetic/logic/shift):
       \begin{itemize}
         \item en\_regWr\_o=1; mux\_aluSrcB\_o=1; sel\_immSrc\_o=IMM\_I;
-          alu\_op\_o selected by \texttt{instr\_func3\_i}\slash\texttt{instr\_func7b5\_i}
+          alu\_op\_o selected by \texttt{instr\_func3\_i}\slash\texttt{instr\_func7\_i}[5]
           (see below); \texttt{trap\_illegal\_instr\_o} cannot be set here
           -- all 8 \texttt{func3} values are decoded.
       \end{itemize}
@@ -64,7 +67,7 @@ only lists the outputs it changes from that default).
       \begin{itemize}
         \item en\_regWr\_o=1; mux\_aluSrcA\_o=SRC\_REGA; mux\_aluSrcB\_o=0
           (register); alu\_op\_o selected by \texttt{instr\_func3\_i}/
-          \texttt{instr\_func7b5\_i} (see below); all 8 \texttt{func3}
+          \texttt{instr\_func7\_i}[5] (see below); all 8 \texttt{func3}
           values decoded, \texttt{trap\_illegal\_instr\_o} cannot be set here.
       \end{itemize}
       \item opcode=55 (lui):
@@ -89,6 +92,8 @@ only lists the outputs it changes from that default).
       \begin{itemize}
         \item en\_regWr\_o=1; sel\_immSrc\_o=IMM\_I; mux\_jump\_o=1;
           mux\_resultSrc\_o=RES\_PC4; br\_op\_o=BR\_ALWAYS
+        \item Only \texttt{func3}\,=\,000 is valid; any other value sets
+          \texttt{trap\_illegal\_instr\_o}=1.
       \end{itemize}
       \item opcode=111 (jal):
       \begin{itemize}
@@ -114,6 +119,14 @@ only lists the outputs it changes from that default).
         \item trap\_illegal\_instr\_o=1; all other outputs stay at their
           default (inert) value.
       \end{itemize}
+      \item Every illegal encoding, also under a valid opcode: after the
+        \texttt{case}, \texttt{trap\_illegal\_instr\_o}=1 forces
+        en\_regWr\_o, en\_dMemWr\_o, en\_dMemRd\_o and mux\_jump\_o to 0
+        and br\_op\_o to \texttt{BR\_NONE}, so the instruction has no effect
+        before the trap is taken (\onlyA{\texttt{as\_cpux} also gates the
+        register and memory writes with the exception}\onlyB{in
+        \texttt{cc\_cpupipefwd} the enables travel down the pipeline before
+        the trap is taken in WB}).
     \end{itemize}
   \end{itemize}
   \item Signal: \texttt{instr\_func3\_i}
@@ -124,28 +137,28 @@ only lists the outputs it changes from that default).
       \texttt{alu\_op\_o} (opcodes 19/27/51/59) or \texttt{br\_op\_o}
       (opcode 99); checks the reserved load/store encodings (opcodes 3/35,
       see above); also gates \texttt{en\_regWr\_o} for opcode 115.
-    \item Explanation (\texttt{alu\_op\_o} selection; \texttt{instr\_func7b5\_i}
+    \item Explanation (\texttt{alu\_op\_o} selection; \texttt{instr\_func7\_i}[5]
       distinguishes the two rows sharing the same \texttt{func3}):
     \begin{itemize}
       \item opcode=19 (immediate, 64-bit width): func3=000 $\to$
         \texttt{ALU\_ADD}; 001 $\to$ \texttt{ALU\_SLL}; 010 $\to$
         \texttt{ALU\_SLT}; 011 $\to$ \texttt{ALU\_SLTU}; 100 $\to$
         \texttt{ALU\_XOR}; 101 $\to$ \texttt{ALU\_SRL}
-        (\texttt{func7b5\_i}=0) or \texttt{ALU\_SRA} (=1); 110 $\to$
+        (\texttt{func7[5]}=0) or \texttt{ALU\_SRA} (=1); 110 $\to$
         \texttt{ALU\_OR}; 111 $\to$ \texttt{ALU\_AND}
       \item opcode=27 (immediate, word width): func3=000 $\to$
         \texttt{ALU\_ADDW}; 001 $\to$ \texttt{ALU\_SLLW}; 101 $\to$
-        \texttt{ALU\_SRLW} (\texttt{func7b5\_i}=0) or \texttt{ALU\_SRAW} (=1)
+        \texttt{ALU\_SRLW} (\texttt{func7[5]}=0) or \texttt{ALU\_SRAW} (=1)
       \item opcode=51 (register, 64-bit width): func3=000 $\to$
-        \texttt{ALU\_ADD} (\texttt{func7b5\_i}=0) or \texttt{ALU\_SUB} (=1);
+        \texttt{ALU\_ADD} (\texttt{func7[5]}=0) or \texttt{ALU\_SUB} (=1);
         001 $\to$ \texttt{ALU\_SLL}; 010 $\to$ \texttt{ALU\_SLT}; 011 $\to$
         \texttt{ALU\_SLTU}; 100 $\to$ \texttt{ALU\_XOR}; 101 $\to$
-        \texttt{ALU\_SRL} (\texttt{func7b5\_i}=0) or \texttt{ALU\_SRA} (=1);
+        \texttt{ALU\_SRL} (\texttt{func7[5]}=0) or \texttt{ALU\_SRA} (=1);
         110 $\to$ \texttt{ALU\_OR}; 111 $\to$ \texttt{ALU\_AND}
       \item opcode=59 (register, word width): func3=000 $\to$
-        \texttt{ALU\_ADDW} (\texttt{func7b5\_i}=0) or \texttt{ALU\_SUBW} (=1);
+        \texttt{ALU\_ADDW} (\texttt{func7[5]}=0) or \texttt{ALU\_SUBW} (=1);
         001 $\to$ \texttt{ALU\_SLLW}; 101 $\to$ \texttt{ALU\_SRLW}
-        (\texttt{func7b5\_i}=0) or \texttt{ALU\_SRAW} (=1)
+        (\texttt{func7[5]}=0) or \texttt{ALU\_SRAW} (=1)
     \end{itemize}
     \item Explanation (\texttt{br\_op\_o} selection, opcode=99): func3=000
       $\to$ \texttt{BR\_EQ} (\texttt{beq}); 001 $\to$ \texttt{BR\_NE}
@@ -154,14 +167,25 @@ only lists the outputs it changes from that default).
       (\texttt{bltu}); 111 $\to$ \texttt{BR\_GEU} (\texttt{bgeu}); 010/011
       $\to$ \texttt{trap\_illegal\_instr\_o}=1 (reserved encodings).
   \end{itemize}
-  \item Signal: \texttt{instr\_func7b5\_i}
+  \item Signal: \texttt{instr\_func7\_i}
   \begin{itemize}
-    \item Width: 1\,bit, unsigned
-    \item Source: Instruction from \onlyA{I-Mem}\onlyB{I-Cache} (instruction bit [30]).
-    \item Destination: the \texttt{alu\_op\_o} case branches listed above.
-    \item Explanation: distinguishes ADD/SUB and the logical/arithmetic
-      shift variants (SRL/SRA, SRLI/SRAI, SRLW/SRAW, SRLIW/SRAIW) that
-      share the same \texttt{func3} encoding.
+    \item Width: 7\,bit, unsigned
+    \item Source: Instruction from \onlyA{I-Mem}\onlyB{I-Cache} (instruction bits [31:25]).
+    \item Destination: the \texttt{alu\_op\_o} case branches listed above and
+      the reserved-encoding check.
+    \item Explanation: bit 5 distinguishes ADD/SUB and the logical/arithmetic
+      shifts (SRL/SRA, SRLI/SRAI, SRLW/SRAW, SRLIW/SRAIW). Legal values:
+      \begin{itemize}
+        \item OP (51), OP-32 (59): 0000000; 0100000 only for SUB/SRA
+          (SUBW/SRAW). Everything else is reserved or belongs to an
+          extension that is not implemented, e.g.\ M (\texttt{mul},
+          \texttt{div}, 0000001), and traps.
+        \item OP-IMM (19) shifts: \texttt{func7[6:1]} = 000000 (SLLI, SRLI)
+          or 010000 (SRAI); \texttt{func7[0]} is \texttt{shamt[5]}.
+        \item OP-IMM-32 (27) shifts: 0000000 (SLLIW, SRLIW) or 0100000
+          (SRAIW); \texttt{shamt[5]}\,=\,1 is reserved.
+        \item All other opcodes: not inspected (immediate bits).
+      \end{itemize}
   \end{itemize}
   \item Signal: \texttt{mux\_resultSrc\_o}
   \begin{itemize}
@@ -241,7 +265,7 @@ only lists the outputs it changes from that default).
   \begin{itemize}
     \item Width: 6\,bit declared (\texttt{alu\_op\_t}), 15 values used
     \item Source: generated from the opcode and, where applicable,
-      \texttt{instr\_func3\_i}\slash\texttt{instr\_func7b5\_i} (see above).
+      \texttt{instr\_func3\_i}\slash\texttt{instr\_func7\_i}[5] (see above).
     \item Destination: Algorithmic ALU operation select.
     \item Explanation: \[ \begin{array}{ll}
                                               0 \Rightarrow & \texttt{ALU\_ADD} \mbox{ (ADD, ADDI, loads, stores, jal/jalr target, auipc, lui, default)} \\

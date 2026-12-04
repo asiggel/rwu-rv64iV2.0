@@ -16,6 +16,7 @@ module as_cpux #(parameter logic [63:0] HART_ID = 64'd0) // -> mhartid
                output logic [reg_width-1:0]          dBusDataWr_o,   // data to dmem
                input  logic [reg_width-1:0]          dBusDataRd_i,   // data from dmem
                output logic                          dBusWe_o,       // write enable fo dmem
+               output logic                          dBusReq_o,      // load/store bus cycle (Wishbone STB/CYC)
                // Cache interfaces (disabled: tied to 0 until as_top_mem connects asMemTop)
                as_icache_if.cpu                      icpu_if,
                as_dcache_if.cpu                      dcpu_if,
@@ -142,6 +143,7 @@ module as_cpux #(parameter logic [63:0] HART_ID = 64'd0) // -> mhartid
 
   // A store that traps must not reach memory (precise exception).
   assign dBusWe_o     = dMemWr_s && exec_phase_s && !exc_s;
+  assign dBusReq_o    = (dMemRd_s || dMemWr_s) && (exec_phase_s || execld_phase_s) && !exc_s;
   assign dBusAddr_o   = dBusAddr_s;
   assign dBusDataWr_o = dBusDataWr_s;
   assign dBusDataRd_s = dBusDataRd_i;
@@ -354,7 +356,7 @@ module as_cpux #(parameter logic [63:0] HART_ID = 64'd0) // -> mhartid
   //--------------------------------------------
   as_instr_decode control (.instr_opcode_i(ir_s[6:0]),
                            .instr_func3_i(ir_s[14:12]),
-                           .instr_func7b5_i(ir_s[30]),
+                           .instr_func7_i(ir_s[31:25]),
                            .take_i(take_s),                 // branch taken
                            .mux_resultSrc_o(resultSrcx_s),  // sel for mux which writes data to the RegFile
                            .en_dMemWr_o(dMemWr_s),          // D-Mem write enable

@@ -1,4 +1,12 @@
 The Instruction Decoder decodes all RV64I instructions and delivers the control signals to all design elements in the CPU.
 
-
-
+\paragraph{Verification.}
+Block test \texttt{ip\_instrdec/tb/cc\_instr\_decode\_tb.sv} (xsim and
+Verilator, part of the Variant~A regression) applies all $2^{17}$
+combinations of opcode, \texttt{func3} and \texttt{func7} and compares
+every output with a table written from the RV64I base encoding (7576 legal
+encodings). For every other encoding it checks the trap and that all enables
+are 0. At CPU level the Sail test \texttt{decode-illegal-01} compares the
+trap behaviour (M-extension instructions, reserved shift and \texttt{func7}
+encodings, JALR \texttt{func3}, \texttt{fence.i}, reserved FENCE) with the
+Sail model\onlyB{ (run on Variant~A; the decoder is shared)}.
