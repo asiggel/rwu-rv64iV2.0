@@ -3,7 +3,7 @@
 #TB_TOP := tb_dr_cell
 #TB_TOP := tb_ir_reg
 #TB_TOP := tb_dr_reg
-TB_TOP := tb_jtag
+TB_TOP := cc_jtag_tb
 
 SOURCES_SV := \
 	../src/as_pack.sv \
@@ -21,7 +21,7 @@ SOURCES_SV := \
 	../tb/tb_ir_reg.sv \
 	../tb/tb_dr_reg.sv \
 	../tb/tb_tap_fsm.sv \
-	../tb/tb_jtag.sv
+	../tb/cc_jtag_tb.sv
 
 COMP_OPTS_SV := \
 	--incr \
