@@ -366,7 +366,7 @@ chapter after this one.
   \hline
   \textbf{No.} & \textbf{Method} & \textbf{What is checked} & \textbf{Reference} & \textbf{Status} \\
   \hline
-  1 & Directed system tests (Section~\ref{sec:dirtests}) & one instruction or one peripheral function per test; JTAG load and DFT tests & expected GPIO value, written into each test & 79 of 79 pass \\
+  1 & Directed system tests (Section~\ref{sec:dirtests}) & one instruction or one peripheral function per test; JTAG load and DFT tests & expected GPIO value, written into each test & 80 of 80 pass \\
   \hline
   2 & ISS scoreboard (Section~\ref{sec:isstest}) & register file after every instruction of the directed tests; trap and interrupt timing & own Python ISS (\texttt{iss.py}) & 59 programs and trap tests pass \\
   \hline
@@ -374,9 +374,9 @@ chapter after this one.
   \hline
   4 & Random programs (Section~\ref{sec:riscvdv}) & random instruction streams, trace compared step by step & Sail RISC-V model & 10 programs pass, generator limited \\
   \hline
-  5 & Code coverage (Section~\ref{sec:coverage}) & which RTL lines method~1 executes & --- & report per regression \\
+  5 & Code coverage (Section~\ref{sec:coverage}) & which RTL lines methods 1, 3 and 6 execute & --- & 0 unexplained lines (2026-12-04) \\
   \hline
-  6 & Block tests & each IP alone (\texttt{ip\_*/tb}: UART, ICU, JTAG, GPIO, FIFO, CGU, \ldots) & expected values in the testbench & JTAG, GPIO, CGU, ICU, D-Mem, I-Mem, decoder, register file, trap CSR in the regression (\texttt{sim\_blocktests}); others manual \\
+  6 & Block tests & each IP alone (\texttt{ip\_*/tb}: UART, ICU, JTAG, GPIO, FIFO, CGU, \ldots) & expected values in the testbench & JTAG, GPIO, CGU, ICU, D-Mem, I-Mem, decoder, register file, FIFO, UART, trap CSR in the regression (\texttt{sim\_blocktests}) \\
   \hline
   7 & Gate-level simulation & netlist after synthesis and layout & directed tests & lab (Cadence), open \\
   \hline
@@ -603,16 +603,70 @@ cmake -S . -B build_cov -DSIMULATOR=xsim -DCOVERAGE=ON
 cmake --build build_cov --target collect_errors
 cmake --build build_cov --target coverage_report
 \end{verbatim}
-Every test of the regression writes an xsim code-coverage database
+The directed tests, the sailtest programs (\texttt{run\_sailtest.py
+--cov-report}) and the xsim block tests (\texttt{run\_blocktests.cmake}
+with \texttt{COV\_DIR}) each write an xsim code-coverage database
 (statement, branch, condition, toggle). \texttt{coverage\_report} creates
-one report per test and merges them with \texttt{scripts/cov\_merge.py}
-into \texttt{build\_cov/coverage/uncovered.txt}: all RTL lines of
-\texttt{src/} and \texttt{ip\_*} that no test executed (\texttt{xcrg}~2024.2
-crashes when it merges more than one database itself).
-Findings of the first run (2026-12-04): \texttt{wfi} was never executed in
-the regression (now covered by \texttt{wfi-01}, Section~\ref{sec:sailtest}),
-the TAP states Pause-DR/IR and Exit2-DR/IR were never visited, several
-ICU, trap-CSR and instruction-decode lines were not reached.
+one \texttt{xcrg} report per run and merges them with
+\texttt{scripts/cov\_merge.py} into
+\texttt{build\_cov/coverage/uncovered.txt}: per RTL file below
+\texttt{src/} the statement score and every line that no run executed
+(\texttt{xcrg}~2024.2 crashes when it merges more than one database
+itself). The trap-CSR block test runs only with Verilator and is not
+included; its lines are covered by the system tests. Xsim has no FSM
+coverage; FSM coverage needs Xcelium/IMC in the lab.
+
+\paragraph{Evaluation 2026-12-04.} 152 runs (75 directed tests, 67
+sailtest programs, 10 block tests in xsim). Every remaining unexecuted line is
+explained in Table~\ref{tab:covrest}; all others were closed by new tests.
+
+\begin{table}[H]
+\caption{Code Lines Not Executed by the Regression (2026-12-04)}
+\label{tab:covrest}
+\centering
+\begin{tabularx}{\textwidth}{|p{3.4cm} |X |X|}
+  \hline
+  File: lines & Code & Reason \\
+  \hline
+  \hline
+  \texttt{asCPUx.sv}: 307, 323, 352 & \texttt{default} of the immediate, operand-A and result multiplexers & unreachable: the enum selects are fully decoded \\
+  \hline
+  \texttt{asInstrDecode.sv}: 106 & \texttt{default} of the OP-IMM \texttt{func3} case & unreachable: all eight \texttt{func3} values have their own branch \\
+  \hline
+  \texttt{asDecode.sv}: 15, \texttt{asTopMem.sv}: 176 & QSPI address range, read mux & Variant~A has no QSPI; the range reads 0 \\
+  \hline
+  \texttt{asDMemBack.sv}: 98, \texttt{asDMemFront.sv}: 161--162 & \texttt{default} for reserved load/store \texttt{func3} & unreachable: the decoder traps these encodings, no access is made \\
+  \hline
+  \texttt{as\_fifo.sv}: 107--111 & \texttt{\$fatal} parameter checks & only for illegal parameter values \\
+  \hline
+  \texttt{jtag.sv}: 211--213, 229 & \texttt{default} of the TDI/TDO chain select & unreachable: \texttt{ir\_decode} selects only chains 0--4 \\
+  \hline
+  \texttt{cc\_trap\_csr.sv}: 181 & interrupt code 3 (MSI) & Variant~A has no CLINT, \texttt{irq\_m\_soft\_i} = 0; covered by \texttt{cc\_trap\_csr\_tb} T5 (Verilator) \\
+  \hline
+\end{tabularx}
+\end{table}
+
+\paragraph{Findings.} The coverage evaluation found:
+\begin{itemize}
+  \item First run (directed tests only): \texttt{wfi} never executed (now
+    \texttt{wfi-01}), TAP states Pause/Exit2 never visited (now
+    \texttt{cc\_jtag\_tb}).
+  \item \texttt{irq-01} steps 4 and 5 never raised an interrupt, because
+    the \texttt{arch\_test.h} handler clears the \texttt{mie} bit of the
+    interrupt it served; the vectored interrupt entry
+    (\texttt{cc\_trap\_csr.sv} line 190) was never executed. Two checks
+    after \texttt{ecall} were skipped, because the handler resumes at
+    \texttt{mepc}\,+\,8. All four are fixed; step~4 then found the
+    interrupt-after-\texttt{mret} error (Section~\ref{subsec:mretirqbug}).
+  \item The FIFO and UART block tests were in no regression. The FIFO
+    testbench contained its own outdated copy of \texttt{as\_fifo} and
+    tested that copy, and its data check printed FAIL without counting it.
+    Against the real FIFO it found an error (Section~\ref{subsec:fifobug}).
+  \item UART: two stop bits (TX), break detection and the RX timeout
+    interrupt were never exercised; new UART tests T16--T18.
+  \item CGU0 was never accessed through the bus; new directed test
+    \texttt{readcguid}.
+\end{itemize}
 
 \section{Bugs Found by Simulation}
 \label{sec:bugsfound}
@@ -673,6 +727,18 @@ The review of decoder, load/store path and register file found two errors:
     (Section~\ref{sec:decfunc01}). Tests: exhaustive block test
     \texttt{cc\_instr\_decode\_tb}, Sail test \texttt{decode-illegal-01}.
 \end{itemize}
+
+\subsection{FIFO Read While Empty (Fixed 2026-12-04)}
+\label{subsec:fifobug}
+\texttt{as\_fifo} (UART0 TX/RX FIFO, QSPI FIFOs in Variant~B) is a
+first-word-fall-through FIFO: \texttt{data\_rd\_o} shows the head without
+latency. When it was empty and a read and a write came in the same cycle,
+the read was accepted: the reader got a stale word and the written word
+was lost (level stayed 0). UART0 is not affected, because it never reads
+an empty FIFO; the QSPI of Variant~B can (AXI4 RX pop). Fixed: a read of
+an empty FIFO is ignored. The header comment that described a registered
+read output was corrected. Found by block test \texttt{as\_fifo\_tb}
+Test~11, after its own copy of the FIFO had been removed.
 
 \subsection{Interrupt after MRET (Fixed 2026-12-04)}
 \label{subsec:mretirqbug}

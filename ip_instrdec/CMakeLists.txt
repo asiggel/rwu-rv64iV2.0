@@ -3,6 +3,8 @@ project(ip_instrdec_sim LANGUAGES NONE)
 
 # cmake -S . -B build [-DSIMULATOR=verilator]; cmake --build build --target simulate
 set(SIMULATOR "xsim" CACHE STRING "xsim or verilator")
+set(XELAB_COV "" CACHE STRING "extra xelab options (code coverage from run_blocktests.cmake)")
+separate_arguments(XELAB_COV_LIST UNIX_COMMAND "${XELAB_COV}")
 set(TB_TOP cc_instr_decode_tb)
 set(PROJECT_ROOT ${CMAKE_CURRENT_SOURCE_DIR})
 set(REPO_ROOT ${PROJECT_ROOT}/..)
@@ -31,7 +33,7 @@ else()
   add_custom_command(
       OUTPUT ${SNAPSHOT}
       COMMAND xvlog --sv -d LOGIC_SV ${SOURCES_SV}
-      COMMAND xelab -debug typical -top ${TB_TOP} -snapshot ${TB_TOP}_snapshot
+      COMMAND xelab -debug typical ${XELAB_COV_LIST} -top ${TB_TOP} -snapshot ${TB_TOP}_snapshot
       DEPENDS ${SOURCES_SV}
       WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
       COMMENT "Compiling ${TB_TOP} (xsim)")

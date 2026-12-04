@@ -112,7 +112,7 @@ def write_images(elf, tdir):
                 f.write("%016x\n" % int.from_bytes(img[i:i+8], "little"))
 
 
-def build_sim(out):
+def build_sim(out, cov_report=""):
     sim = os.path.join(out, "sim")
     os.makedirs(sim, exist_ok=True)
     dummy = os.path.join(sim, "dummy.mem")
@@ -122,7 +122,11 @@ def build_sim(out):
              "-DRV64_MEM=" + dummy,
              "-DTB_FILE=" + os.path.join(PROJECT_ROOT, "tb",
                                          "tb_rv64i_sailtest.sv"),
-             "-DSIMULATOR=xsim", "-DSIM_DEFINES=ARCHTEST_MEM"])
+             "-DSIMULATOR=xsim", "-DSIM_DEFINES=ARCHTEST_MEM"] +
+            # Relative cc_dir: every test writes its coverage data into its
+            # own run directory (xsim has no run-time cc_db option).
+            (["-DCOVERAGE=ON", "-DCOV_DIR=cov", "-DCOV_NAME=sail"]
+             if cov_report else ["-DCOVERAGE=OFF"]))
     if r.returncode:
         sys.exit(r.stdout)
     r = run(["cmake", "--build", sim, "--target", "elaborate"],
@@ -157,7 +161,7 @@ def prepare(name, src, out, env_dirs):
     return None
 
 
-def simulate(name, out, sim):
+def simulate(name, out, sim, cov_report=""):
     tdir = os.path.join(out, name)
     elf = os.path.join(tdir, name + ".elf")
     sym = symbols(elf)
@@ -167,6 +171,10 @@ def simulate(name, out, sim):
     snap = os.path.join(tdir, "xsim.dir")
     shutil.rmtree(snap, ignore_errors=True)
     shutil.copytree(os.path.join(sim, "xsim.dir"), snap)
+    cov = os.path.join(tdir, "cov")
+    if cov_report:
+        shutil.rmtree(cov, ignore_errors=True)
+        shutil.copytree(os.path.join(sim, "cov"), cov)
     args = ["xsim", "tb_rv64i_snapshot", "-R",
             "--testplusarg", "DMEM_FILE=" + os.path.join(tdir, "dmem.mem"),
             "--testplusarg", "SIG_FILE=" + os.path.join(tdir, "DUT.signature"),
@@ -174,6 +182,11 @@ def simulate(name, out, sim):
             "--testplusarg", "SIG_BEGIN=%x" % sym["begin_signature"],
             "--testplusarg", "SIG_END=%x" % sym["end_signature"]]
     r = run(args, cwd=tdir, log=os.path.join(tdir, "sim.log"))
+    if cov_report:
+        rep = os.path.join(cov_report, "sail_" + name)
+        os.makedirs(rep, exist_ok=True)
+        run(["xcrg", "-cc_dir", cov, "-cc_db", "sail", "-cc_report", rep,
+             "-log", os.path.join(tdir, "xcrg.log")], cwd=tdir)
     if "TIMEOUT" in r.stdout:
         return "TIMEOUT"
     if not os.path.exists(os.path.join(tdir, "DUT.signature")):
@@ -230,6 +243,9 @@ def main():
     ap.add_argument("--ref", default="")
     ap.add_argument("--sail", default=DEF_SAIL)
     ap.add_argument("--jobs", type=int, default=os.cpu_count())
+    ap.add_argument("--cov-report", default="",
+                    help="collect xsim code coverage; one xcrg report per "
+                         "test into this directory (for scripts/cov_merge.py)")
     ap.add_argument("--report", default="",
                     help="also write one line per test in the format of the "
                          "CMake regression (error.txt)")
@@ -249,7 +265,10 @@ def main():
     for n in skipped:
         del srcs[n]
 
-    sim = build_sim(out)
+    cov_report = os.path.abspath(a.cov_report) if a.cov_report else ""
+    if cov_report:
+        shutil.rmtree(cov_report, ignore_errors=True)
+    sim = build_sim(out, cov_report)
     ref = a.ref
     if a.ref:
         a.sail = ""
@@ -266,7 +285,7 @@ def main():
             if err:
                 result[n] = err
             else:
-                sims[n] = ex.submit(simulate, n, out, sim)
+                sims[n] = ex.submit(simulate, n, out, sim, cov_report)
                 if a.sail:
                     sails[n] = ex.submit(sail_run, n, out,
                                          os.path.abspath(a.sail), cfg)

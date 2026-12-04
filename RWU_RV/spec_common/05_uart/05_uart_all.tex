@@ -1367,7 +1367,10 @@ values above 16 make rx\_ready never true. Software uses 1\ldots16.
 The following RTL deviations were found while completing this chapter and
 fixed on the same day. The block testbench
 \texttt{ip\_uart\_v2/tb/tb\_uart\_top.sv} checks them in T13\ldots T15;
-all three tests fail with the previous RTL.
+all three tests fail with the previous RTL. Since 2026-12-04 the block
+test is part of the Variant~A regression (\texttt{sim\_blocktests}); the
+coverage evaluation added T16 (two stop bits), T17 (break detection) and
+T18 (RX timeout interrupt), which were not exercised before.
 
 \begin{table}[H]
 \caption{UART0 Closed Items (RTL deviations, found and fixed 2026-12-03)}

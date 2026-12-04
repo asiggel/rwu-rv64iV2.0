@@ -32,7 +32,8 @@
 //   almost_full_o  - Fill level > AF_LEVEL
 //   half_full_o    - Fill level >= FIFO_DEPTH/2  (RX_HALF / TX_HALF source)
 //   rd_en_i        - Read enable
-//   data_rd_o      - Read data (registered, one-cycle latency)
+//   data_rd_o      - Head of the FIFO, combinational (first-word fall-through);
+//                    rd_en_i removes it at the next clock edge
 //   empty_o        - FIFO empty
 //   almost_empty_o - Fill level < AE_LEVEL
 //   half_empty_o   - Fill level <  FIFO_DEPTH/2  (TX_HALF source)
@@ -168,7 +169,9 @@ module as_fifo #(
       // -- Read path --
       // Read is accepted only when FIFO is not empty.
       // A simultaneous write fills a slot, so read is also accepted then.
-      if (rd_en_i && (!empty_s || wr_en_i)) begin
+      // First-word fall-through: an empty FIFO has no head to read, so a
+      // read in the cycle of the first write is ignored (the word is kept).
+      if (rd_en_i && !empty_s) begin
         rd_ptr_r <= (rd_ptr_r == PTR_WIDTH'(FIFO_DEPTH-1))
                     ? '0
                     : rd_ptr_r + 1'b1;
@@ -181,7 +184,7 @@ module as_fifo #(
       //   both write and read        → unchanged  (simultaneous push/pop)
       //   neither                    → unchanged
       unique case ({wr_en_i & (!full_s | rd_en_i),
-                    rd_en_i & (!empty_s | wr_en_i)})
+                    rd_en_i & !empty_s})
         2'b10:   cnt_r <= cnt_r + 1'b1;  // write only
         2'b01:   cnt_r <= cnt_r - 1'b1;  // read only
         default: cnt_r <= cnt_r;          // both or neither
@@ -190,7 +193,7 @@ module as_fifo #(
   end : fifo_proc
 
   // ---------------------------------------------------------------------------
-  // Read data output (registered, one-cycle latency after rd_en_i)
+  // Read data output: head of the FIFO, no latency (first-word fall-through)
   // The read pointer is already advanced on the same clock edge as rd_en_i,
   // so we expose the *current* read pointer's content combinatorially:
   // ---------------------------------------------------------------------------

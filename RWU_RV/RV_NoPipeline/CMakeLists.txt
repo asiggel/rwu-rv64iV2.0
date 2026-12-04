@@ -51,6 +51,7 @@ set(ASM_TESTS
     instr99bscan
     instr99loadimem
     readgpioid
+    readcguid
     uart_tx
     uart_rx
     uart_rx_aluaddr
@@ -184,6 +185,8 @@ set(INSTR_TB_CONFIG
   "instr58fence"     "fence"       "58"
   "instr59ecall"     "ecall"       "59"
   "instr60ebreak"    "ebreak"      "60"
+  # Peripherals on the data bus
+  "readcguid"        "readcguid"   "67"
 )
 
 list(LENGTH INSTR_TB_CONFIG _cfg_len)
@@ -270,12 +273,17 @@ if(SAILTEST AND SIMULATOR STREQUAL "xsim" AND NOT WAVES)
     find_package(Python3 REQUIRED COMPONENTS Interpreter)
     set(SAILTEST_OUT ${CMAKE_BINARY_DIR}/sailtest/sim)
     set(SAILTEST_SCRIPT ${CMAKE_BINARY_DIR}/run_sailtest.cmake)
+    set(_SAIL_COV_ARG "")
+    if(COVERAGE)
+        set(_SAIL_COV_ARG "--cov-report \"${COV_DIR}/report_sail\"")
+    endif()
     file(WRITE ${SAILTEST_SCRIPT}
         "file(REMOVE_RECURSE \"${SAILTEST_OUT}\")\n"
         "file(MAKE_DIRECTORY \"${SAILTEST_OUT}\")\n"
         "execute_process(COMMAND \"${Python3_EXECUTABLE}\"\n"
         "    \"${PROJECT_ROOT}/sailtest/run_sailtest.py\"\n"
         "    --out \"${SAILTEST_OUT}\" --report \"${SAILTEST_OUT}/error.txt\"\n"
+        "    ${_SAIL_COV_ARG}\n"
         "    OUTPUT_FILE \"${SAILTEST_OUT}/../sailtest.log\"\n"
         "    ERROR_FILE \"${SAILTEST_OUT}/../sailtest.log\")\n")
     add_custom_target(sim_sailtest
@@ -291,7 +299,7 @@ if(SAILTEST AND SIMULATOR STREQUAL "xsim" AND NOT WAVES)
 # Ergebnis in build/blocktests/sim/error.txt, Logs je IP daneben.
 # -------------------------------------------------
 option(BLOCKTESTS "Blocktests der IPs in der Regression" ON)
-set(BLOCKTEST_IPS ip_jtag ip_gpio ip_cgu ip_icu ip_dmem ip_imem ip_instrdec ip_regfile ip_trapcsr)
+set(BLOCKTEST_IPS ip_jtag ip_gpio ip_cgu ip_icu ip_dmem ip_imem ip_instrdec ip_regfile ip_fifo ip_uart_v2 ip_trapcsr)
 if(BLOCKTESTS AND NOT WAVES)
     list(JOIN BLOCKTEST_IPS "," BLOCKTEST_CSV)
     add_custom_target(sim_blocktests
@@ -300,6 +308,7 @@ if(BLOCKTESTS AND NOT WAVES)
                 -DOUT_DIR=${CMAKE_BINARY_DIR}/blocktests/sim
                 -DSIMULATOR=${SIMULATOR}
                 -DBLOCKTESTS=${BLOCKTEST_CSV}
+                -DCOV_DIR=$<$<BOOL:${COVERAGE}>:${COV_DIR}>
                 -P ${PROJECT_ROOT}/scripts/run_blocktests.cmake
         COMMENT "AS-TOP: block tests ${BLOCKTEST_CSV} [${SIMULATOR}]"
     )
@@ -346,13 +355,25 @@ if(COVERAGE)
                           -cc_report ${COV_DIR}/report/${TEST}
                           -log ${COV_DIR}/report/${TEST}.log > /dev/null)
     endforeach()
+    # sailtest writes one xcrg report per test (run_sailtest.py --cov-report)
+    # block tests: one xcrg report per IP (run_blocktests.cmake with COV_DIR)
+    set(_SAIL_COV_CMD "")
+    if(TARGET sim_sailtest)
+        set(_SAIL_COV_CMD COMMAND ${CMAKE_COMMAND} -E copy_directory
+                          ${COV_DIR}/report_sail ${COV_DIR}/report)
+    endif()
+    if(TARGET sim_blocktests)
+        list(APPEND _SAIL_COV_CMD COMMAND ${CMAKE_COMMAND} -E copy_directory
+                          ${COV_DIR}/report_block ${COV_DIR}/report)
+    endif()
     add_custom_target(coverage_report
         COMMAND ${CMAKE_COMMAND} -E rm -rf ${COV_DIR}/report
         COMMAND ${CMAKE_COMMAND} -E make_directory ${COV_DIR}/report
         ${_XCRG_CMDS}
+        ${_SAIL_COV_CMD}
         COMMAND ${Python3_EXECUTABLE} ${PROJECT_ROOT}/scripts/cov_merge.py
                 ${COV_DIR}/report ${COV_DIR}/uncovered.txt
-                /src/ /ip_
+                /src/
         WORKING_DIRECTORY ${COV_DIR}
         COMMENT "AS-TOP: Code coverage report per test (xcrg) and merge"
     )

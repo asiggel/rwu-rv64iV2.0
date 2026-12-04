@@ -10,6 +10,8 @@
 // T13 RX 5/6/7 data bits right-aligned (UART-RX-006)
 // T14 Break keeps the TX FIFO content (UART-TX-005)
 // T15 One RX FIFO pop per multi-cycle DATA read (UART-FI-009)
+// T16 TX with two stop bits      T17 RX break detection
+// T18 RX timeout interrupt
 // =============================================================================
 `timescale 1ns/1ps
 
@@ -548,12 +550,96 @@ module tb_uart_top;
     end
 
     // ────────────────────────────────────────────────────────────────────────
+    // T16: two stop bits: back-to-back frames start 11 bit times apart
+    // ────────────────────────────────────────────────────────────────────────
+    begin
+      logic [63:0] rd;
+      realtime t0, t1;
+      $display("\nT16  TX with two stop bits");
+      wb_write(OFF_LCR, 64'h13);                 // 8 data bits, no parity, 2 stop
+      // The transmitter starts on the first write: watch the line from now on
+      fork
+        begin
+          @(negedge tx_s); t0 = $realtime;       // start bit of frame 1
+          #(BIT_PERIOD * 19 / 2);                // centre of stop bit 1
+          check(tx_s == 1'b1, "stop bit 1 high");
+          #(BIT_PERIOD);                         // centre of stop bit 2
+          check(tx_s == 1'b1, "stop bit 2 high");
+          @(negedge tx_s); t1 = $realtime;       // start bit of frame 2
+        end
+        begin
+          wb_write(OFF_DATA, 64'h55);
+          wb_write(OFF_DATA, 64'h55);
+        end
+      join
+      check((t1 - t0) > (11 * BIT_PERIOD - BIT_PERIOD / 8) &&
+            (t1 - t0) < (11 * BIT_PERIOD + BIT_PERIOD / 8),
+            $sformatf("frame period %0.0f ns = 11 bit times", t1 - t0));
+      wait (tx_s == 1'b1);
+      #(BIT_PERIOD * 11);
+      wb_write(OFF_LCR, 64'h03);
+    end
+
+    // ────────────────────────────────────────────────────────────────────────
+    // T17: break: rx held low for a whole frame (data 0, stop bit 0)
+    // ────────────────────────────────────────────────────────────────────────
+    begin
+      logic [63:0] rd;
+      $display("\nT17  RX break detection");
+      wb_write(OFF_CTRL, 64'h4);                 // rx_flush
+      wb_write(OFF_ICR, 64'h7F);
+      rx_s = 1'b0; #(BIT_PERIOD * 12);
+      rx_s = 1'b1; #(BIT_PERIOD * 2);
+      repeat(6) @(posedge clk_s);
+      wb_read(OFF_RIS, rd);
+      check(rd[6] == 1'b1, "RIS.break_det set");
+      check(rd[3] == 1'b1, "RIS.frame_err set with the break");
+      wb_read(OFF_STATUS, rd); check(rd[7] == 1'b1, "STATUS sticky break flag");
+      wb_write(OFF_ICR, 64'h48);
+      repeat(2) @(posedge clk_s);
+      wb_read(OFF_RIS, rd); check(rd[6] == 1'b0, "RIS.break_det cleared");
+      // A normal frame with a bad stop bit is a frame error, not a break
+      rx_send_frame_err(8'h01, 8);
+      repeat(6) @(posedge clk_s);
+      wb_read(OFF_RIS, rd);
+      check(rd[3] == 1'b1 && rd[6] == 1'b0, "frame error without break");
+      wb_write(OFF_ICR, 64'h7F);
+      wb_write(OFF_CTRL, 64'h4);
+    end
+
+    // ────────────────────────────────────────────────────────────────────────
+    // T18: RX timeout: a byte below the threshold stays in the FIFO for
+    // TIMEOUT_TICKS = 768 baud16 ticks (48 bit times)
+    // ────────────────────────────────────────────────────────────────────────
+    begin
+      logic [63:0] rd;
+      $display("\nT18  RX timeout interrupt");
+      wb_write(OFF_CTRL, 64'h4);
+      wb_write(OFF_RXTHRES, 64'd8);
+      wb_write(OFF_ICR, 64'h7F);
+      wb_write(OFF_IMSC, 64'h4);                 // rx_timeout only
+      rx_send(8'h3C, 8, 0, 1);
+      #(BIT_PERIOD * 40);
+      wb_read(OFF_RIS, rd); check(rd[2] == 1'b0, "no timeout after 40 bit times");
+      check(!irq_s, "no IRQ yet");
+      #(BIT_PERIOD * 10);
+      wb_read(OFF_RIS, rd); check(rd[2] == 1'b1, "RIS.rx_timeout after 50 bit times");
+      check(irq_s, "IRQ on rx_timeout");
+      wb_read(OFF_DATA, rd); check(rd[7:0] == 8'h3C, "byte read");
+      wb_write(OFF_ICR, 64'h4);
+      #(BIT_PERIOD * 60);
+      wb_read(OFF_RIS, rd); check(rd[2] == 1'b0, "empty FIFO: no new timeout");
+      wb_write(OFF_IMSC, 64'h0);
+    end
+
+    // ────────────────────────────────────────────────────────────────────────
     // Summary
     // ────────────────────────────────────────────────────────────────────────
     $display("\n====================================");
     $display("  PASS: %0d   FAIL: %0d", pass_cnt, fail_cnt);
+    $display("tb_uart_top: %0d PASS, %0d FAIL", pass_cnt, fail_cnt);
     $display("====================================");
-    if (fail_cnt == 0) $display("  ALL TESTS PASSED");
+    if (fail_cnt == 0) $display("RESULT: ALL TESTS PASSED");
     else               $display("  *** FAILURES DETECTED ***");
     $finish;
   end

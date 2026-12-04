@@ -4,6 +4,8 @@
 //     instruction, mcause = 0x8...0b, MPIE/MIE handling, mret
 //  3. pending, MIE = 1, MEIE = 0: no trap; csrs mie: trap after it
 //  4. MIE enabled by mret (MPIE = 1): trap at the mret target
+//  (steps 4 and 5 set mie.MEIE again: the arch_test.h handler clears the
+//  mie bit of the interrupt it served)
 //  5. vectored mtvec: the interrupt goes to base + 4*11, an exception
 //     (ecall) to base
 //  6. ecall while an interrupt is pending but disabled: only the exception
@@ -84,8 +86,11 @@ irq4_tgt:
   csrw  mtvec, t0
   li    x29, 0
   ecall
+  nop                 // the handler resumes at mepc + 8
   SIGD(x29)
   li    x29, 0
+  li    t0, 0x800
+  csrs  mie, t0
   RVMODEL_SET_MEXT_INT
   csrsi mstatus, 8
   nop
@@ -97,6 +102,7 @@ irq4_tgt:
   RVMODEL_SET_MEXT_INT
   li    x29, 0
   ecall
+  nop                 // the handler resumes at mepc + 8
   csrr  t2, mcause;   SIGD(t2)
   csrr  t2, mip;      SIGD(t2)
   RVMODEL_CLR_MEXT_INT

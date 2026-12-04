@@ -6,6 +6,8 @@
 # with "<tb>: <n> PASS, <m> FAIL" and "RESULT: ALL TESTS PASSED".
 # Writes OUT_DIR/error.txt in the format of the directed tests and
 # OUT_DIR/<ip>.log. ip_trapcsr only builds with Verilator (its own CMake).
+# -DCOV_DIR=<dir> (xsim): statement/branch/condition/toggle coverage per IP,
+# one xcrg report per IP in <dir>/report_block/blk_<ip> for cov_merge.py.
 
 foreach(var IP_ROOT OUT_DIR SIMULATOR BLOCKTESTS)
     if(NOT DEFINED ${var})
@@ -19,10 +21,21 @@ file(MAKE_DIRECTORY ${OUT_DIR})
 string(TIMESTAMP DATE "%m/%d/%y")
 set(REPORT "")
 
+set(COV OFF)
+if(DEFINED COV_DIR AND NOT COV_DIR STREQUAL "" AND SIMULATOR STREQUAL "xsim")
+    set(COV ON)
+    file(REMOVE_RECURSE ${COV_DIR}/report_block ${COV_DIR}/blk)
+    file(MAKE_DIRECTORY ${COV_DIR}/report_block)
+endif()
+
 foreach(IP ${IP_LIST})
     set(BDIR ${OUT_DIR}/${IP})
+    set(COV_ARG "")
+    if(COV)
+        set(COV_ARG "-DXELAB_COV=-cc_type sbct -cc_dir ${COV_DIR}/blk -cc_db ${IP}")
+    endif()
     execute_process(
-        COMMAND ${CMAKE_COMMAND} -S ${IP_ROOT}/${IP} -B ${BDIR} -DSIMULATOR=${SIMULATOR}
+        COMMAND ${CMAKE_COMMAND} -S ${IP_ROOT}/${IP} -B ${BDIR} -DSIMULATOR=${SIMULATOR} ${COV_ARG}
         OUTPUT_VARIABLE CFG_OUT ERROR_VARIABLE CFG_OUT RESULT_VARIABLE CFG_RC)
     set(SIM_OUT "")
     if(CFG_RC EQUAL 0)
@@ -32,6 +45,14 @@ foreach(IP ${IP_LIST})
             TIMEOUT 1800)
     endif()
     file(WRITE ${OUT_DIR}/${IP}.log "${CFG_OUT}\n${SIM_OUT}")
+    if(COV AND EXISTS ${COV_DIR}/blk/xsim.codeCov/${IP})
+        file(MAKE_DIRECTORY ${COV_DIR}/report_block/blk_${IP})
+        execute_process(
+            COMMAND xcrg -cc_dir ${COV_DIR}/blk -cc_db ${IP}
+                    -cc_report ${COV_DIR}/report_block/blk_${IP}
+                    -log ${COV_DIR}/report_block/blk_${IP}.log
+            OUTPUT_QUIET ERROR_QUIET)
+    endif()
 
     string(REGEX MATCH "([A-Za-z0-9_]+): ([0-9]+) PASS, ([0-9]+) FAIL" COUNTS "${SIM_OUT}")
     set(NPASS "${CMAKE_MATCH_2}")
