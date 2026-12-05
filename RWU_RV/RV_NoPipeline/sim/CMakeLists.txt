@@ -117,7 +117,7 @@ if(SIMULATOR STREQUAL "xsim")
         COMMAND xvlog --sv --incr --relax -d LOGIC_SV ${_XVLOG_DEFINES} ${SOURCES_SV}
         COMMAND ${CMAKE_COMMAND} -E copy ${RV64_MEM} riscvtest.mem
         COMMAND ${CMAKE_COMMAND} -E touch compile.stamp
-        DEPENDS ${RV64_MEM}
+        DEPENDS ${RV64_MEM} ${SOURCES_SV}
         COMMENT "AS-sim: Compiling SystemVerilog (xvlog)"
     )
     add_custom_target(compile DEPENDS compile.stamp)
@@ -190,7 +190,7 @@ elseif(SIMULATOR STREQUAL "verilator")
                 --top-module ${TB_TOP}
                 ${PROJECT_ROOT}/sim/tb_waivers.vlt
                 ${SOURCES_SV}
-        DEPENDS ${RV64_MEM}
+        DEPENDS ${RV64_MEM} ${SOURCES_SV}
         COMMENT "AS-sim: Verilating and building ${TB_TOP}\n : verilator\n --cc\n --exe ${PROJECT_ROOT}/sim/sim_main.cpp\n --build\n --sv\n --timing\n -Wall\n -Wno-fatal\n -Wno-DECLFILENAME\n -Wno-PINCONNECTEMPTY\n -Wno-IMPORTSTAR\n --Mdir ${CMAKE_CURRENT_BINARY_DIR}/obj_dir\n -DLOGIC_SV\n --trace-fst\n --top-module ${TB_TOP}\n ${PROJECT_ROOT}/sim/tb_waivers.vlt\n ${SOURCES_SV}"
     )
     add_custom_target(verilate DEPENDS ${VERILATOR_OUT})
