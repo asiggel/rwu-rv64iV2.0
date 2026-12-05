@@ -1,0 +1,295 @@
+% Electrical Characteristics (shared by Variant A and B)
+\label{ch:elec}
+
+The values in this chapter are preliminary. The operating range follows the
+characterization corners of the X-FAB XH018 libraries used for synthesis and
+timing (standard cells \texttt{D\_CELLS\_HD}, I/O cells
+\texttt{IO\_CELLS\_3V}, SPRAM macros): slow 1.62\,V\,/\,125\,\textdegree C,
+typical 1.80\,V\,/\,25\,\textdegree C, fast 1.98\,V\,/\,$-$40\,\textdegree C
+(\texttt{scripts/xh018\_paths\_template.tcl}). Values marked \emph{TBC} are
+typical for a 0.18\,\textmu m 1.8\,V/3.3\,V process and still have to be
+confirmed against the X-FAB data sheets (NDA) before tape-out. The die is
+mounted chip-on-board, without a package
+(\onlyA{Section~\ref{subsec:padRingA}}\onlyB{Section~\ref{subsec:padRingB}}).
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Absolute Maximum Ratings}
+\label{sec:elecAbsMax}
+
+Stresses beyond the values in Table~\ref{tab:elecAbsMax} may damage the
+chip permanently. They are stress ratings only; operation is specified only
+under the conditions of Section~\ref{sec:elecOpCond}.
+
+\begin{table}[H]
+\centering
+\caption{Absolute maximum ratings}
+\label{tab:elecAbsMax}
+\begin{tabularx}{\textwidth}{|l|X|r|r|l|}
+  \hline
+  \textbf{Symbol} & \textbf{Parameter} & \textbf{Min} & \textbf{Max} & \textbf{Unit} \\
+  \hline
+  $V_{DD}$  & core supply (\texttt{VDD} to \texttt{GND}) & $-$0.5 & 2.2 & V (TBC) \\
+  \hline
+  $V_{DDO}$ & I/O supply (\texttt{VDDO} to \texttt{GND}) & $-$0.5 & 4.0 & V (TBC) \\
+  \hline
+  $V_{IO}$  & voltage on any signal pad & $-$0.5 & $V_{DDO}$\,+\,0.5, $\le$\,4.0 & V (TBC) \\
+  \hline
+  $I_{IO}$  & DC current into/out of one signal pad & & $\pm$\,20 & mA (TBC) \\
+  \hline
+  $T_J$     & junction temperature & & 150 & \textdegree C (TBC) \\
+  \hline
+  $T_{STG}$ & storage temperature (bare die / COB) & $-$55 & 150 & \textdegree C (TBC) \\
+  \hline
+  $V_{ESD}$ & ESD, human body model, all pads & & $\pm$\,2000 & V (TBC) \\
+  \hline
+\end{tabularx}
+\end{table}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Operating Conditions}
+\label{sec:elecOpCond}
+
+\begin{table}[H]
+\centering
+\caption{Recommended operating conditions}
+\label{tab:elecOpCond}
+\begin{tabularx}{\textwidth}{|l|X|r|r|r|l|}
+  \hline
+  \textbf{Symbol} & \textbf{Parameter} & \textbf{Min} & \textbf{Typ} & \textbf{Max} & \textbf{Unit} \\
+  \hline
+  $V_{DD}$  & core supply & 1.62 & 1.80 & 1.98 & V \\
+  \hline
+  $V_{DDO}$ & I/O supply & 2.97 & 3.30 & 3.63 & V (TBC) \\
+  \hline
+  $T_J$     & junction temperature & $-$40 & 25 & 125 & \textdegree C \\
+  \hline
+  $V_{IH}$  & input high level (CMOS/Schmitt inputs, GPIO) & 2.0 & & $V_{DDO}$\,+\,0.3 & V (TBC) \\
+  \hline
+  $V_{IL}$  & input low level & $-$0.3 & & 0.8 & V (TBC) \\
+  \hline
+  $I_{OH}$, $I_{OL}$ & output current per 4\,mA pad & & & 4 & mA \\
+  \hline
+  $C_L$     & load capacitance per output pad & & & 10 & pF \\
+  \hline
+  $f_{clk}$ & \texttt{clk\_i} frequency (SDC period 10\,ns) & & 100 & 100 & MHz \\
+  \hline
+  $f_{core}$ & core clock $f_{clk}/80$, observable on \texttt{clk\_core\_o} & & 1.25 & 1.25 & MHz \\
+  \hline
+  $f_{TCK}$ & \texttt{tck\_i} frequency (SDC period 100\,ns) & & & 10 & MHz \\
+  \hline
+\end{tabularx}
+\end{table}
+
+No supply sequence is specified (TBC with the X-FAB I/O cell data);
+\texttt{rst\_i} must stay high until both
+supplies and \texttt{clk\_i} are stable.\onlyA{ The TAP is held in reset with
+\texttt{trst\_i} = 0 at power-up (Section~\ref{subsubsec:jtagNormalOp}).}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{External Components}
+\label{sec:elecExt}
+
+Table~\ref{tab:elecBoard} lists the board connection of every signal pin.
+No pad has an internal pull resistor, so every input that is not driven
+at all times needs one on the board. All resistor values are from the E12
+series; pull-ups go to \texttt{VDDO} (3.3\,V).
+
+\begin{table}[H]
+\centering
+\caption{Board recommendations per pin}
+\label{tab:elecBoard}
+{\small
+\begin{tabularx}{\textwidth}{|p{0.22\textwidth}|l|>{\raggedright\arraybackslash}p{0.30\textwidth}|>{\raggedright\arraybackslash}X|}
+  \hline
+  \textbf{Pin} & \textbf{Dir.} & \textbf{Component} & \textbf{Reason} \\
+  \hline
+  \hline
+  \texttt{clk\_i}  & in & 100\,MHz 3.3\,V CMOS oscillator,
+                     33\,$\Omega$ series resistor at the oscillator
+                   & short trace; the series resistor damps reflections \\
+  \hline
+  \texttt{rst\_i}  & in & 10\,k$\Omega$ pull-up; reset supervisor or
+                     test controller pulls it low
+                   & active high: the chip is in reset at power-up and
+                     whenever nothing drives the pin \\
+  \hline
+  \texttt{trst\_i} & in & 10\,k$\Omega$ pull-down
+                   & TRST\# active low: the TAP stays in Test-Logic-Reset
+                     without a JTAG probe (Section~\ref{sec:elecModes}) \\
+  \hline
+  \texttt{tms\_i}  & in & 10\,k$\Omega$ pull-up
+                   & TMS\,=\,1 keeps the TAP in Test-Logic-Reset
+                     (IEEE~1149.1 recommends a pull-up) \\
+  \hline
+  \texttt{tdi\_i}  & in & 10\,k$\Omega$ pull-up
+                   & IEEE~1149.1: an open TDI shifts in 1s (BYPASS opcode) \\
+  \hline
+  \texttt{tck\_i}  & in & 10\,k$\Omega$ pull-down
+                   & no spurious TCK edges without a probe \\
+  \hline
+  \texttt{tdo\_o}  & out & none (optional 33\,$\Omega$ series resistor to
+                     the JTAG connector)
+                   & high impedance outside Shift-IR/Shift-DR; the probe
+                     defines the level \\
+  \hline
+  \texttt{uart0\_rx\_i} & in & 10\,k$\Omega$ pull-up
+                   & UART idle level is 1: without a cable no false start
+                     bit and no break condition \\
+  \hline
+  \texttt{uart0\_tx\_o}, \texttt{cs\_o} & out & none & always driven \\
+  \hline
+  \texttt{gpio\_io[7:0]} & bidi & 47\,k$\Omega$ pull-down, one per pin
+                   & inputs after reset; defined level and defined output
+                     value after the direction change
+                     (Section~\ref{subsec:elecGpioPd}) \\
+  \hline
+  \texttt{clk\_core\_o}, \texttt{rst\_core\_o} & out & test points,
+                     33\,$\Omega$ series resistor if routed to a connector;
+                     load $\le$\,10\,pF
+                   & test outputs for the tester and the bring-up;
+                     may stay open in the application \\
+  \hline
+\onlyB{
+  \texttt{sck\_o}  & out & 33\,$\Omega$ series resistor at the pad
+                   & QSPI clock to the Flash, damps reflections \\
+  \hline
+  \texttt{flash\_cs\_o} & out & 10\,k$\Omega$ pull-up
+                   & Flash deselected (CS\# = 1) during power-up, before
+                     the chip drives the pin \\
+  \hline
+  \texttt{flash\_data\_io[3:2]} & bidi & 10\,k$\Omega$ pull-up
+                   & IO2/IO3 are WP\#/HOLD\# of the Flash in single/dual
+                     mode: must not float low \\
+  \hline
+  \texttt{flash\_data\_io[1:0]} & bidi & 47\,k$\Omega$ pull-up
+                   & defined level while neither side drives (turnaround,
+                     reset) \\
+  \hline
+}
+\end{tabularx}
+}
+\end{table}
+
+\subsection{GPIO Pull-Down Resistors}
+\label{subsec:elecGpioPd}
+
+Every GPIO pad \texttt{gpio\_io[7:0]} must have a pull-down resistor to
+\texttt{GND} on the board:
+
+\begin{center}
+  $R_{PD}$ = 47\,k$\Omega$ (E12), tolerance 5\,\% or better, one per pin.
+\end{center}
+
+\paragraph{Why.} The bidirectional pad \texttt{cc\_pad\_bidir} has no
+internal pull resistor, and all GPIO pins are inputs after reset
+(\asgpioDirRegExt = 0xFF, Section~\ref{subsec:gpiofunc02}). While a pin is
+an input, \asgpioDatRegExt loads the synchronized pad level in every cycle;
+a bus write does not change these bits. When the software switches the pin
+to output, the pin first drives the level last sampled, until the software
+writes \asgpioDatRegExt. An open pin would thus give
+\begin{itemize}
+  \item a floating CMOS input: undefined level, cross current in the input
+    stage, spurious edge interrupts;
+  \item an undefined output level directly after the direction change.
+\end{itemize}
+With the pull-down an unconnected pin reads 0, and an output pin starts
+with 0. In RTL simulation an open pin is \texttt{z}, the synchronizer turns it into
+\texttt{X}, and \asgpioDatRegExt and \texttt{gpio\_o} show \texttt{X} until
+the first write; the testbenches therefore model the board resistor with a
+\texttt{pulldown} on every GPIO pin.
+
+\paragraph{Sizing.}
+\begin{itemize}
+  \item Leakage (upper limit): with an input leakage of $\pm$1\,\textmu A
+    (TBC) the low level is 47\,mV, far below $V_{IL}$ = 0.8\,V.
+  \item Driven high (lower limit): an output pin that drives 3.3\,V loads the
+    resistor with $3.3\,V / 47\,k\Omega = 70$\,\textmu A, 0.56\,mA for all
+    eight pins -- negligible against the 4\,mA drive and the supply
+    budget. 10\,k$\Omega$ would also work but draws 330\,\textmu A per pin.
+  \item External driver: an external source must deliver at least
+    $V_{IH}/R_{PD}$ = 43\,\textmu A at the high level; every CMOS output can.
+  \item Settling: with about 10\,pF pin and board capacitance
+    $\tau = R_{PD} \cdot C$ = 0.47\,\textmu s; after an external driver
+    releases the pin the level is below $V_{IL}$ after about 1\,\textmu s,
+    i.e.\ about one core clock period (0.8\,\textmu s). The reset phase at
+    power-up is much longer.
+\end{itemize}
+Higher values (100\,k$\Omega$ and more) make the pin more sensitive to
+leakage and coupled noise and slow down the settling; lower values only
+waste current.
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Pin Conditions in Operating and Test Modes}
+\label{sec:elecModes}
+
+\begin{table}[H]
+\centering
+\caption{Pin conditions per mode}
+\label{tab:elecModes}
+{\footnotesize
+\begin{tabularx}{\textwidth}{|>{\raggedright\arraybackslash}p{0.15\textwidth}|p{0.085\textwidth}|c|c|c|c|>{\raggedright\arraybackslash}X|}
+  \hline
+  \textbf{Mode} & \textbf{CLK} & \textbf{RST} & \textbf{TRST\#} &
+  \textbf{TMS} & \textbf{TCK, TDI} & \textbf{Remarks} \\
+  \hline
+  \hline
+  Power-up & x & 1 & 0 & 1 & x & until supplies are stable; CLK runs before RST falls \\
+  \hline
+  Normal operation & 100\,MHz & 0 & 0 & 1 & x &
+     JTAG in reset\onlyA{ (Sec.~\ref{subsubsec:jtagNormalOp})}; core out of
+     reset 2.4\,\textmu s after RST falls (2nd \texttt{clk\_core\_o} edge) \\
+  \hline
+  Reset & 100\,MHz & 1 & 0 & 1 & x & \texttt{clk\_core\_o} stands at 1, \texttt{rst\_core\_o}\,=\,1 \\
+  \hline
+  IDCODE, BYPASS & 100\,MHz & x & 1 & JTAG & JTAG & core runs, pins functional; then TRST\#\,=\,0, TMS\,=\,1 \\
+  \hline
+\onlyA{
+  I-Mem load (\texttt{I\_MEM}) & x & 1 & 1 & JTAG & JTAG &
+     RST\,=\,1 for the whole load (core clock stops, I-Mem clock mux
+     switches safely); then TRST\#\,=\,0, TMS\,=\,1, then RST\,=\,0
+     (Sec.~\ref{subsec:imemLoad}) \\
+  \hline
+  SAMPLE\slash PRELOAD & 100\,MHz & x & 1 & JTAG & JTAG & chip works normally \\
+  \hline
+  EXTEST & x & x & 1 & JTAG & JTAG & pins from the BSR (PRELOAD first); core not involved \\
+  \hline
+  INTEST & tester & tester & 1 & JTAG & JTAG & core inputs from the BSR; core clocked/reset through CLK/RST \\
+  \hline
+  Scan test (\texttt{SCANTEST}) & 0 & 1 & 1 & JTAG & JTAG &
+     core clock = gated TCK, core reset masked; CLK/RST constant
+     (\texttt{atpg.assign}, Sec.~\ref{sec:dftscan}) \\
+  \hline
+}
+\end{tabularx}
+}
+\end{table}
+Table~\ref{tab:elecModes} gives the levels of the control pins for every
+operating and test mode (CLK = \texttt{clk\_i}, RST = \texttt{rst\_i},
+TRST\# = \texttt{trst\_i}, TMS = \texttt{tms\_i}, TCK = \texttt{tck\_i},
+TDI = \texttt{tdi\_i}). ``JTAG'' means the pin follows the IEEE~1149.1
+protocol of the mode (TCK $\le$ 10\,MHz, SDC period 100\,ns); ``x'' means
+any level; BSR = boundary-scan register. The board resistors of Table~\ref{tab:elecBoard} produce the
+column ``Normal operation'' without any external driver.
+
+\paragraph{Other inputs.}
+\texttt{uart0\_rx\_i} and the GPIO inputs follow the application; in all
+test modes they stay at their board level (pull-up/pull-down), so that the
+test results do not depend on open pins.\onlyA{ In EXTEST and INTEST the
+boundary-scan register captures them.}
+\onlyB{Variant~B has the same TAP, but SCANTEST, boundary scan and the
+I-Mem load are not connected (the program comes from the QSPI Flash);
+only the modes up to IDCODE/BYPASS apply.}
+
+\paragraph{Bring-up sequence (first silicon).}
+\begin{enumerate}
+  \item Power-up with the levels of the first row; check the supply
+    currents.
+  \item \texttt{trst\_i}\,=\,1, read IDCODE (TAP alive).
+\onlyA{  \item Boundary scan: SAMPLE/PRELOAD and EXTEST (pads and bonding).
+  \item Scan test with the ATPG patterns (core logic).
+  \item \texttt{rst\_i}\,=\,1, load a program through \texttt{I\_MEM}.}
+  \item \texttt{trst\_i}\,=\,0, \texttt{tms\_i}\,=\,1, release
+    \texttt{rst\_i}; observe \texttt{clk\_core\_o} (1.25\,MHz) and the
+    synchronous release on \texttt{rst\_core\_o}, then the program output
+    on the GPIOs and \texttt{cs\_o}.
+\end{enumerate}

@@ -8,9 +8,11 @@ a '0' an output (\texttt{gpio\_oe\_o} = NOT \asgpioDirRegExt). After reset
 them, so an external driver on the board cannot conflict with the chip
 before the software has set the direction. Software that uses a pin as an
 output first writes \asgpioDirRegExt.
-\texttt{cc\_pad\_bidir} has no pull resistor: the board must give every
-pin a defined level (driver or pull resistor) while it is an input,
-including the time from power-up until the software has set the direction.
+\texttt{cc\_pad\_bidir} has no pull resistor: every pin needs a
+47\,k$\Omega$ pull-down on the board (Section~\ref{subsec:elecGpioPd}).
+While a pin is an input, \asgpioDatRegExt follows the pad, so after the
+switch to output the pin drives the last sampled level -- 0 with the
+pull-down -- until the software writes \asgpioDatRegExt.
 
 \paragraph{Output.} An output pin drives bit $n$ of \asgpioDatRegExt.
 Reading \asgpioDatRegExt returns the written value for output pins.

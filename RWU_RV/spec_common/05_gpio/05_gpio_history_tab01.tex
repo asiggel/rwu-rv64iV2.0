@@ -11,7 +11,7 @@ Regulations for history table:
 \caption{History}
 \label{tab:gpiohistory01a}
 \centering
-\begin{tabularx}{\textwidth}{|X |X |X |}
+\begin{tabularx}{\textwidth}{|l |p{2 cm} |X |}
   \hline
   Date & Name & Content Changes \\
   \hline
@@ -26,6 +26,8 @@ Regulations for history table:
   2026-11-21 & Claude & Tri-state moved out of the kernel: gpio\_io replaced by gpio\_o, gpio\_oe\_o, gpio\_i; the driver is in the pad (Variant~A pad ring, TECH-04). \\
   \hline
   2026-12-04 & Claude & Review spec vs.\ RTL vs.\ tests: 2-FF input synchronizer; edge detector follows the pad (no stale interrupt after a direction change); all pins inputs after reset (DIR = 0xFF); GPIO\_ID read-only 0x0001\_0000\_0000\_C001; DIR/DATA register description; clock, FIFO, RUN\_CTRL and CLC text removed (not implemented); block test cc\_gpio\_tb. \\
+  \hline
+  2026-12-05 & Claude & GPIO pins need a 47\,k$\Omega$ board pull-down (chapter Electrical Characteristics); output level after the direction change explained; testbenches model the pull-down. \\
   \hline
 \end{tabularx}
 \end{table}

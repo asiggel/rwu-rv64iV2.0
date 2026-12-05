@@ -58,6 +58,7 @@ module tb_flash_wrap (
     for (gp = 0; gp < nr_gpios; gp++)
     begin : g_gpio_pin
       assign gpio_io[gp] = gpio_oe_s[gp] ? gpio_o_s[gp] : 1'bz;
+      pulldown pd (gpio_io[gp]); // board pull-down (spec: Electrical Characteristics)
     end
   endgenerate
 
