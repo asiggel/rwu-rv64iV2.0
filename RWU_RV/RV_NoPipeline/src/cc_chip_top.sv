@@ -23,7 +23,10 @@ module cc_chip_top (input  logic                clk_i,
                     output tri                  cs_o,
                     // UART0
                     output tri                  uart0_tx_o,
-                    input  logic                uart0_rx_i
+                    input  logic                uart0_rx_i,
+                    // Test outputs, no boundary-scan cells (BSDL: linkage)
+                    output tri                  clk_core_o,
+                    output tri                  rst_core_o
                    );
 
   logic                clk_s;
@@ -40,6 +43,8 @@ module cc_chip_top (input  logic                clk_i,
   logic                cs_s;
   logic                uart0_tx_s;
   logic                uart0_rx_s;
+  logic                clk_core_s;
+  logic                rst_core_s;
 
   // ---- GPIO pads --------------------------------------------------------
   genvar g;
@@ -86,6 +91,8 @@ module cc_chip_top (input  logic                clk_i,
   cc_pad_out pad_tdo     (.a_i(tdo_s),      .oe_i(tdo_oe_s), .pad_o(tdo_o));
   cc_pad_out pad_cs      (.a_i(cs_s),       .oe_i(1'b1),     .pad_o(cs_o));
   cc_pad_out pad_uart_tx (.a_i(uart0_tx_s), .oe_i(1'b1),     .pad_o(uart0_tx_o));
+  cc_pad_out pad_clk_core (.a_i(clk_core_s), .oe_i(1'b1),    .pad_o(clk_core_o));
+  cc_pad_out pad_rst_core (.a_i(rst_core_s), .oe_i(1'b1),    .pad_o(rst_core_o));
 
   // ---- Core -------------------------------------------------------------
   as_top_mem core (.clk_i(clk_s),
@@ -101,7 +108,9 @@ module cc_chip_top (input  logic                clk_i,
                    .gpio_i(gpio_i_s),
                    .cs_o(cs_s),
                    .uart0_tx_o(uart0_tx_s),
-                   .uart0_rx_i(uart0_rx_s)
+                   .uart0_rx_i(uart0_rx_s),
+                   .clk_core_o(clk_core_s),
+                   .rst_core_o(rst_core_s)
                   );
 
 endmodule : cc_chip_top

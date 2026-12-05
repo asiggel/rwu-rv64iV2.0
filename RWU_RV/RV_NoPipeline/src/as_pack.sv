@@ -301,9 +301,6 @@ package as_pack;
   //localparam logic [63:0]       dmem_id_reg_addr_offs_c        =  0;                       // unused (Verilator UNUSEDPARAM)
   //localparam logic [63:0]       dmem_id_reg_addr_rst_c         = 64'h00000000_00000011;    // unused (Verilator UNUSEDPARAM)
 
-  //IRQ
-  //localparam int       irq_total_num_c                =  8;  // unused (Verilator UNUSEDPARAM)
-  localparam int       irq_total_num_ext_c            =  8;
 
 endpackage
 

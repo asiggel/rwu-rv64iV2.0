@@ -6,7 +6,7 @@
 -- Spec: Section "Boundary Scan -- Variant A" (DFT-02)
 --
 -- Open (VERIFY):
---   * PIN_MAP DIE26: die pad numbers 1..26, counter-clockwise from the lower
+--   * PIN_MAP DIE28: die pad numbers 1..28, counter-clockwise from the lower
 --     left corner (spec: pin plan; scripts/02_rv64_floorplan_pnr.tcl,
 --     PAD_ORDER). No package: the die is bonded chip-on-board, so these are
 --     the final pin numbers.
@@ -16,7 +16,7 @@
 
 entity cc_chip_top is
 
-  generic (PHYSICAL_PIN_MAP : string := "DIE26");
+  generic (PHYSICAL_PIN_MAP : string := "DIE28");
 
   port (
     clk_i      : in      bit;
@@ -30,6 +30,8 @@ entity cc_chip_top is
     cs_o       : out     bit;
     uart0_tx_o : out     bit;
     uart0_rx_i : in      bit;
+    clk_core_o : linkage bit;                  -- test output, no BS cell
+    rst_core_o : linkage bit;                  -- test output, no BS cell
     VDD        : linkage bit_vector(1 to 2);   -- core supply 1.8 V
     VDDO       : linkage bit_vector(1 to 2);   -- IO supply 3.3 V
     GND        : linkage bit_vector(1 to 4)    -- common ground (core + IO)
@@ -41,11 +43,12 @@ entity cc_chip_top is
 
   attribute PIN_MAP of cc_chip_top : entity is PHYSICAL_PIN_MAP;
 
-  constant DIE26 : PIN_MAP_STRING :=
-    "clk_i:19, rst_i:16, tck_i:20, trst_i:21, tms_i:22, tdi_i:25, " &
-    "tdo_o:26, gpio_io:(1,2,3,6,7,8,9,12), " &
-    "cs_o:13, uart0_tx_o:14, uart0_rx_i:15, " &
-    "VDD:(17,23), VDDO:(4,10), GND:(5,11,18,24)";
+  constant DIE28 : PIN_MAP_STRING :=
+    "clk_i:21, rst_i:18, tck_i:22, trst_i:23, tms_i:24, tdi_i:27, " &
+    "tdo_o:28, gpio_io:(1,2,3,6,7,8,9,14), " &
+    "cs_o:15, uart0_tx_o:16, uart0_rx_i:17, " &
+    "clk_core_o:10, rst_core_o:13, " &
+    "VDD:(19,25), VDDO:(4,11), GND:(5,12,20,26)";
 
   attribute TAP_SCAN_IN    of tdi_i  : signal is true;
   attribute TAP_SCAN_MODE  of tms_i  : signal is true;

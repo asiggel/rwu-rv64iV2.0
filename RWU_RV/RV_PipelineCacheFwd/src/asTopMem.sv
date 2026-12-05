@@ -35,8 +35,10 @@ module as_top_mem (
     // UART0
     output logic                    uart0_tx_o,
     input  logic                    uart0_rx_i,
-    // Clock for testbench (= clk_div_s = clk_core_s)
-    output logic                    clk_div_o
+    // Test outputs: core clock (also the testbench clock) and core reset,
+    // to see the synchronous reset release at the tester
+    output logic                    clk_core_o,
+    output logic                    rst_core_o
 );
 
   // ── localparams ─────────────────────────────────────────────────
@@ -93,7 +95,10 @@ module as_top_mem (
   // ── assign statements ───────────────────────────────────────────
   // Scan clock mux: no scan chain in this variant (RV_NoPipeline only)
   assign clk_div_s = dr_cap_s ? clk_i : clk_core_s;
-  assign clk_div_o = clk_div_s;
+  // TEST OUTPUT: clock and reset tapped for observation only; no logic in
+  // the clock or reset path.
+  assign clk_core_o = clk_div_s;
+  assign rst_core_o = rst_core_s;
   assign cs_o      = asGpioCs_s;
 
   assign bs_tdo_s = 1'b0;

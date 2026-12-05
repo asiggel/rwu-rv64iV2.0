@@ -8,7 +8,7 @@ import as_pack::*;
 // Wishbone slave: ICU (Interrupt Control Unit)
 //
 // Aggregates NUM_SOURCES peripheral interrupt lines into the single external
-// interrupt bit consumed by the CPU (irq_ext_i[7] on both as_cpux and
+// interrupt input irq_ext_i of the CPU (as_cpux and
 // cc_cpupipefwd), with per-source masking, software-configurable priority,
 // and a cause-identification register so firmware does not have to poll
 // every peripheral's own MIS register to find out who interrupted.

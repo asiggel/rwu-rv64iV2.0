@@ -22,8 +22,7 @@ A CLINT only has to drive these two level signals.
 
 \paragraph{Peripheral-to-CPU path.}
 The CPU has \textbf{one} external interrupt input, \texttt{irq\_ext\_i}
-(1~bit); the 8-bit vector of Variant~A
-(\texttt{irq\_total\_num\_ext\_c}\,=\,8, only bit~7 used) is not needed,
+(1~bit), as in Variant~A; a wider vector is not needed,
 because all peripheral interrupts are collected in ICU0.
 \texttt{cc\_trap\_csr} synchronises \texttt{irq\_ext\_i} (like
 \texttt{irq\_m\_soft\_i} and \texttt{irq\_m\_timer\_i}) through a

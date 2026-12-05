@@ -32,7 +32,9 @@ module tb_rv64i ();
     .gpio_o(gpio_o_s), .gpio_oe_o(gpio_oe_s), .gpio_i(gpio_s),
     .cs_o(cs_s),
     .uart0_tx_o(),
-    .uart0_rx_i(uart0_rx_s)
+    .uart0_rx_i(uart0_rx_s),
+    .clk_core_o(),
+    .rst_core_o()
   );
 
   // GPIO pins: the tri-state driver is in the pad ring (cc_chip_top)

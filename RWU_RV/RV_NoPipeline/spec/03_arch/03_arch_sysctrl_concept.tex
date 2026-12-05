@@ -106,6 +106,12 @@ assign rst_core_s = rst_sync_s & ~sc01_mode_s;
     the release (\texttt{clk\_core\_div} = 80); the core leaves reset with
     the second \texttt{clk\_core} edge. A single synchronizer for both
     domains is not possible: the CGU would wait for its own output clock.
+  \item \textbf{Observation}: the test outputs \texttt{clk\_core\_o}
+    (\texttt{clk\_div\_s}) and \texttt{rst\_core\_o} (\texttt{rst\_core\_s})
+    bring the core clock and the core reset to pads
+    (Section~\ref{subsec:padRingA}), so that the tester sees the
+    synchronous release: \texttt{rst\_core\_o} falls right after the second
+    rising \texttt{clk\_core\_o} edge after \texttt{rst\_i} = 0.
   \item The static timing analysis checks each release as a timed path
     within one clock domain (recovery and removal). With one
     \texttt{clk\_i} synchronizer for the core as well, the reset tree to

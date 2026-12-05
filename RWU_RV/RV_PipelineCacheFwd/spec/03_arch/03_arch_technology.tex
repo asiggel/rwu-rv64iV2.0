@@ -85,8 +85,11 @@ Table~\ref{tab:asTechOpenB}.
 \label{subsec:padRingB}
 
 Variant~B has the pins of Variant~A plus the six QSPI pins of the external
-NOR Flash (Table~\ref{tab:asPadsB}). The testbench output
-\texttt{clk\_div\_o} of \texttt{as\_top\_mem} gets no pad.
+NOR Flash (Table~\ref{tab:asPadsB}), including the two test outputs
+\texttt{clk\_core\_o} (core clock \texttt{clk\_div\_s}) and
+\texttt{rst\_core\_o} (core reset \texttt{rst\_core\_s}); they are plain
+taps without boundary-scan cells, as in Variant~A. \texttt{clk\_core\_o}
+also clocks the testbenches.
 
 \begin{table}[H]
 \caption{Variant B -- Signal Pads (planned)}
@@ -118,14 +121,20 @@ NOR Flash (Table~\ref{tab:asPadsB}). The testbench output
   \texttt{flash\_data\_io[3:0]} & bidi & 4\,mA bidirectional & QSPI data; needs
     separate \texttt{\_o}/\texttt{\_oe}/\texttt{\_i} ports in \texttt{as\_top\_mem} \\
   \hline
-  \multicolumn{3}{|l|}{Signal pads} & 24 \\
+  \texttt{clk\_core\_o}, \texttt{rst\_core\_o} & out & 4\,mA output & test
+    outputs: core clock and core reset (synchronous release), no
+    boundary-scan cell \\
+  \hline
+  \multicolumn{3}{|l|}{Signal pads} & 26 \\
   \hline
 \end{tabularx}
 \end{table}
 
 \paragraph{Supply pads.}
-Variant~B has 17 outputs with 4\,mA drive (Variant~A: 11), i.e.\ at most
-68\,mA DC on \texttt{VDDO}. With the rule of Variant~A (margin of more than
+Variant~B has 17 functional outputs with 4\,mA drive (Variant~A: 11), i.e.\ at most
+68\,mA DC on \texttt{VDDO}; the two test outputs add no relevant DC load
+(\texttt{rst\_core\_o} is static, \texttt{clk\_core\_o} draws about
+0.04\,mA into 10\,pF at 1.25\,MHz). With the rule of Variant~A (margin of more than
 two per supply pad, 43\,mA per IO supply pad) two \texttt{VDDO} pads are no
 longer sufficient. Proposal:
 \begin{itemize}
@@ -136,7 +145,7 @@ longer sufficient. Proposal:
   \item \texttt{GND}: 4 pads -- 340\,mA (ring) against at most about
     90\,mA.
 \end{itemize}
-Ten supply pads and 24 signal pads give 34 pads plus 4 corner cells.
+Ten supply pads and 26 signal pads give 36 pads plus 4 corner cells.
 As in Variant~A, the die is core-limited: a ring around a core of about
 2\,mm side length has room for more than 100 pads.
 The pin plan (pad order and coordinates) is made after the first floorplan
@@ -187,7 +196,7 @@ two chips can be told apart on the board.
               the scripts of Variant~A (file list, SDC, MMMC views, SRAM
               macro placement, power grid); first Genus run. \\
   \hline
-  TECH-B-03 & Chip top \texttt{cc\_chip\_top} with 34 pads
+  TECH-B-03 & Chip top \texttt{cc\_chip\_top} with 36 pads
               (Section~\ref{subsec:padRingB}); split
               \texttt{flash\_data\_io} into \texttt{\_o}/\texttt{\_oe}/\texttt{\_i}
               in \texttt{as\_top\_mem} and the QSPI controller; pin plan

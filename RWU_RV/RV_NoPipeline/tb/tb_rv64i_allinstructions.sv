@@ -44,7 +44,9 @@ module tb_rv64i ();
               .gpioAddr_o(gpioAddr_s),
               .cs_o(cs_s),
               .uart0_tx_o(),
-              .uart0_rx_i(1'b1)
+              .uart0_rx_i(1'b1),
+              .clk_core_o(),
+              .rst_core_o()
              );
   // read instructions
   initial

@@ -24,6 +24,8 @@ module tb_rv64i ();
   string test_name;
   int    expected;
   int    cs_count;
+  logic    clk_core_o_s, rst_core_o_s;
+  realtime t_clk_core_rise;
 
   as_top_mem DUT (
     .clk_i(clk_s),
@@ -36,7 +38,9 @@ module tb_rv64i ();
     .gpio_o(gpio_o_s), .gpio_oe_o(gpio_oe_s), .gpio_i(gpio_s),
     .cs_o(cs_s),
     .uart0_tx_o(),
-    .uart0_rx_i(1'b1)
+    .uart0_rx_i(1'b1),
+    .clk_core_o(clk_core_o_s),
+    .rst_core_o(rst_core_o_s)
   );
 
   // GPIO pins: the tri-state driver is in the pad ring (cc_chip_top)
@@ -71,6 +75,24 @@ module tb_rv64i ();
     trst_s <= 0; // TRST# active-low: assert reset to keep TAP FSM in reset_st
   end
 
+  // Test outputs: rst_core_o stays high until the second rising clk_core_o
+  // edge after rst_i is released, and falls only right after such an edge.
+  always @(posedge clk_core_o_s) t_clk_core_rise = $realtime;
+
+  initial begin
+    @(negedge rst_s); #1;
+    if (rst_core_o_s !== 1'b1) rst_out_fail("rst_core_o not high at rst_i release");
+    @(posedge clk_core_o_s); #1;
+    if (rst_core_o_s !== 1'b1) rst_out_fail("rst_core_o released after one clk_core_o edge");
+    @(posedge clk_core_o_s); #1;
+    if (rst_core_o_s !== 1'b0) rst_out_fail("rst_core_o not released after two clk_core_o edges");
+    else $display("Test outputs: rst_core_o released at %0t, 2nd clk_core_o edge", t_clk_core_rise);
+  end
+
+  always @(negedge rst_core_o_s)
+    if (rst_s === 1'b0 && $realtime - t_clk_core_rise > 5.0)
+      rst_out_fail("rst_core_o fell without a clk_core_o edge");
+
   always @(negedge clk_core_s)
   begin
     if (cs_s === 1) begin
@@ -100,6 +122,13 @@ module tb_rv64i ();
     $fclose(fd);
     $stop;
   end
+
+  task automatic rst_out_fail(string msg);
+    $display("Simulation %s: %s", test_name, msg);
+    $fdisplay(fd, "%s - %s: Test fail (%s)", get_time(), test_name, msg);
+    $fclose(fd);
+    $stop;
+  endtask
 
   function string get_time();
     int file_pointer;

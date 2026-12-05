@@ -182,3 +182,9 @@ and keep it isolated from all functional RTL.
 may capture `clk_i` or `rst_i` as data on the pin side (`cc_bscan.sv`). Mark the
 line with `// BOUNDARY SCAN:`, never put a mux into the clock or reset path,
 and keep it out of the functional RTL.
+
+**Exception — test output:** The internal core clock and core reset may be
+tapped unchanged to an output pad for observation at the tester
+(`clk_core_o`, `rst_core_o` in `as_top_mem`). Mark the line with
+`// TEST OUTPUT:`, use a plain `assign` with no logic in the path, and give
+the pins no boundary-scan cell (BSDL: `linkage`).

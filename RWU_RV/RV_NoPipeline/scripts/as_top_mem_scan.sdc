@@ -35,4 +35,4 @@ create_generated_clock -name tck_scan -source [get_ports tck_i] -divide_by 1 \
   [get_pins core/scan_ckgate/gclk_o]
 # Like tck_i in as_top_mem.sdc: asynchronous to clk_i/clk_core (the pin
 # budgets of GPIO/UART stay on clk_core, see above).
-set_clock_groups -asynchronous -group {clk_i clk_core} -group {tck_i tck_scan}
+set_clock_groups -asynchronous -group {clk_i clk_core clk_core_out} -group {tck_i tck_scan}

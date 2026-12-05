@@ -289,9 +289,9 @@ summary of the same content.
     The ICU \textit{shall} expose exactly one aggregated interrupt output
     line (\texttt{icu\_irq\_o}) to the CPU boundary. &
     Explicitly requested. \texttt{icu\_irq\_o} is the only external
-    interrupt of the CPU (Section~\ref{subsec:irqconcept}): bit~7 of the
-    8-bit \texttt{irq\_ext\_i} in \texttt{as\_cpux} (Variant~A), the 1-bit
-    \texttt{irq\_ext\_i} in \texttt{cc\_cpupipefwd} (Variant~B). \\
+    interrupt of the CPU (Section~\ref{subsec:irqconcept}): the 1-bit
+    \texttt{irq\_ext\_i} of \texttt{as\_cpux} (Variant~A) and
+    \texttt{cc\_cpupipefwd} (Variant~B). \\
   \hline
   ICU-HW-002 &
     \texttt{icu\_irq\_o} \textit{shall} be a level output, asserted for as
@@ -436,8 +436,8 @@ Generic features for ICU0 are listed in Table~\ref{tab:asIcuPer01a}.
 
 \onlyA{\textbf{Behavioural change:} before ICU0
 existed, this variant wired UART0's interrupt output directly to
-\texttt{irq\_external\_s[6]}, a bit \texttt{as\_cpux} never reads (only
-bit~7 is synchronized and consumed, Section~\ref{subsec:irqconcept}) -- a
+bit~6 of the former 8-bit interrupt vector, a bit \texttt{as\_cpux} never
+read (only bit~7 was synchronized and consumed) -- a
 UART0 interrupt had no effect on program flow, by design gap rather than
 intent. Routed through ICU0, UART0 now reaches the CPU for the first time
 once unmasked in \textbf{ICU0\_IMSC}[1].}
@@ -464,7 +464,7 @@ The following table lists all hardware interfaces relevant for normal operation.
   \hline
   Bus & \onlyA{Wishbone slave & Wishbone B4 Classic}\onlyB{AXI4-Lite slave & \texttt{per\_axil[P\_ICU]}} \\
   \hline
-  Interrupt out & icu\_irq\_o & icu\_irq\_s $\to$ \onlyA{\texttt{irq\_ext\_i[7]}}\onlyB{\texttt{irq\_ext\_i}} \\
+  Interrupt out & icu\_irq\_o & icu\_irq\_s $\to$ \texttt{irq\_ext\_i} \\
   \hline
   Interrupt in & irq\_src\_i(7:0) & \{5'b0, qspi\_irq\_s\textsuperscript{(1)},
     irq\_uart\_s, irq\_gpiox\_s\} \\
@@ -595,15 +595,15 @@ ICU0 exposes one bus interface:
 
 ICU0 aggregates up to 8 peripheral interrupt lines into the single
 external interrupt bit both CPU implementations consume
-(\onlyA{\texttt{irq\_ext\_i[7]}}\onlyB{\texttt{irq\_ext\_i}}, Section~\ref{subsec:irqconcept}), with
+(\texttt{irq\_ext\_i}, Section~\ref{subsec:irqconcept}), with
 hardware priority resolution, per-source and global masking, and a cause
 register so firmware does not have to poll every peripheral's own MIS
 register to determine which one interrupted.
 
 \onlyB{It replaces a placeholder that simply OR-combined GPIO0, QSPI0,
 and UART0 with no priority, masking, or cause identification.}%
-\onlyA{It replaces the direct wiring of GPIO0 to
-\texttt{irq\_external\_s[7]} and UART0 to \texttt{irq\_external\_s[6]} --
+\onlyA{It replaces the direct wiring of GPIO0 to bit~7 and UART0 to
+bit~6 of the former 8-bit interrupt vector --
 a bit the CPU never reads, so UART0 interrupts had no effect on program flow.}
 
 \paragraph{General Features:}
@@ -696,7 +696,7 @@ Wishbone}\onlyB{\texttt{cc\_axil\_slave\_bpi}, AXI4-Lite}).
   \hline
   irq\_src\_i(7:0) & in & 8 & Raw peripheral IRQ lines (see Table~\ref{tab:asIcuSrcAssign}). \\
   \hline
-  icu\_irq\_o & out & 1 & Aggregated interrupt, to \onlyA{\texttt{irq\_ext\_i[7]}}\onlyB{\texttt{irq\_ext\_i}}. \\
+  icu\_irq\_o & out & 1 & Aggregated interrupt, to \texttt{irq\_ext\_i}. \\
   \hline
 \end{tabularx}
 \end{table}

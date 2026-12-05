@@ -363,6 +363,63 @@ regression test suite driven by CMake.
 Each test assembles a dedicated firmware program, runs it under xsim, and checks
 the result via GPIO output (0x55\,=\,pass, 0xFF\,=\,fail) or a waveform monitor.
 
+\subsection{Starting the Tests}
+\label{subsec:teststartB}
+
+All commands are given relative to \texttt{RWU\_RV/RV\_PipelineCacheFwd/}
+unless stated otherwise. The xsim runs need the Vivado environment
+(\texttt{source /tools/Xilinx/Vivado/2024.2/settings64.sh}), the cocotb
+runs the Python environment \texttt{\textasciitilde/venvs/cocotb}
+(cocotb~2.1, Verilator). Always delete the build directory before a
+regression: the compile step of a test is not rebuilt when only a
+testbench changed. Variant~B has no sailtest, block-test or coverage
+target in its regression (Variant~A only).
+
+\paragraph{1. Complete regression.}
+All instruction, peripheral, cache and hazard tests; summary in
+\texttt{regression.txt}:
+\begin{verbatim}
+rm -rf build
+cmake -S . -B build -DSIMULATOR=xsim     # or -DSIMULATOR=verilator
+cmake --build build --target collect_errors -j4
+\end{verbatim}
+
+\paragraph{2. One test.}
+Test names as in \texttt{ASM\_TESTS} of \texttt{CMakeLists.txt}
+(\texttt{instr06addi}, \texttt{dcache\_test}, \texttt{hazard\_raw\_load},
+\ldots); result in \texttt{build/<test>/sim/error.txt}:
+\begin{verbatim}
+cmake -S . -B build
+cmake --build build --target sim_dcache_test
+# with waveforms (Vivado GUI), only for single tests:
+cmake -S . -B build_waves -DWAVES=ON
+cmake --build build_waves --target sim_dcache_test
+\end{verbatim}
+
+\paragraph{3. Standalone testbenches.}
+AXI4 cache-error trap test of \texttt{cc\_cpupipefwd} (xsim only) and the
+unit tests of the caches:
+\begin{verbatim}
+cd tb
+cmake -S . -B build && cmake --build build --target simulate
+cd ../../../ip_icache      # likewise ip_dcache
+cmake -S . -B build && cmake --build build --target simulate
+\end{verbatim}
+
+\paragraph{4. ISS scoreboard and trap/interrupt tests, cocotb.}
+Verilator, top level \texttt{tb\_flash\_wrap} (QSPI flash model around
+\texttt{as\_top\_mem}); the trap test bodies come from
+\texttt{RV\_NoPipeline/cocotb/trap\_tests.py}:
+\begin{verbatim}
+cd cocotb
+rm -rf sim_build
+make                                    # all programs + ISS scoreboard
+make COCOTB_TEST_MODULES=test_traps     # traps, interrupts, wfi
+make COCOTB_TEST_MODULES=test_traps COCOTB_TESTCASE=irq_jumps   # one test
+\end{verbatim}
+Both runs take several minutes (every fetch goes through the QSPI flash
+model).
+
 \subsection{UART0 Simulation Tests}
 \label{subsec:uartsimtest}
 
@@ -709,8 +766,7 @@ Table~\ref{tab:irqmap} shows the external interrupt input at the CPU
 boundary. In Variant~B the CPU (\texttt{cc\_cpupipefwd}) has \textbf{one}
 external interrupt line, \texttt{irq\_ext\_i} (1~bit), driven by ICU0.
 All peripheral interrupts are collected in ICU0, so a wider vector is not
-needed. (Variant~A keeps its 8-bit vector \texttt{irq\_ext\_i[7:0]}, of
-which only bit~7 is used.)
+needed. Variant~A has the same 1-bit input.
 
 \begin{table}[H]
 \caption{External Interrupt Map (\texttt{irq\_ext\_i})}

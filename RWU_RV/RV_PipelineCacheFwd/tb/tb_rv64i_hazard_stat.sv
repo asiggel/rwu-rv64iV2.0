@@ -49,7 +49,8 @@ module tb_rv64i ();
     .sck_o(sck_s),
     .flash_cs_o(flash_cs_s),
     .flash_data_io(flash_data_s),
-    .clk_div_o(clk_div_s),
+    .clk_core_o(clk_div_s),
+    .rst_core_o(),
     .uart0_tx_o(),
     .uart0_rx_i(1'b1)
   );
@@ -80,7 +81,7 @@ module tb_rv64i ();
 
   initial begin #2000000000; $display("WATCHDOG: 2ms timeout"); $finish; end
 
-  // ── Cycle counter (counts CPU-clock cycles = clk_div_s = clk_div_o) ──────
+  // ── Cycle counter (counts CPU-clock cycles = clk_div_s = clk_core_o) ──────
   longint unsigned cycle_count;
   longint unsigned rst_deassert_cycle;
 

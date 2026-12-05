@@ -21,9 +21,7 @@ module as_cpux #(parameter logic [63:0] HART_ID = 64'd0) // -> mhartid
                as_icache_if.cpu                      icpu_if,
                as_dcache_if.cpu                      dcpu_if,
                // IRQ
-               /* verilator lint_off UNUSEDSIGNAL */ // only bit 7 (ICU output -> mip.MEIP) implemented; lower bits reserved
-               input logic [irq_total_num_ext_c-1:0] irq_ext_i, // External interrupts, irq_ext_i[7] = ICU0
-               /* verilator lint_on UNUSEDSIGNAL */
+               input logic                           irq_ext_i,     // ICU0 icu_irq_o -> mip.MEIP
                input logic                           irq_m_soft_i,  // CLINT msip  -> mip.MSIP
                input logic                           irq_m_timer_i  // CLINT mtip  -> mip.MTIP
               );
@@ -505,7 +503,7 @@ module as_cpux #(parameter logic [63:0] HART_ID = 64'd0) // -> mhartid
   cc_trap_csr #(.HART_ID(HART_ID), .MTVEC_RST(64'h0000_0000_0000_7F00))
   trap_csr (.clk_i        (clk_i),
             .rst_i        (rst_i),
-            .irq_m_ext_i  (irq_ext_i[7]),
+            .irq_m_ext_i  (irq_ext_i),
             .irq_m_soft_i (irq_m_soft_i),
             .irq_m_timer_i(irq_m_timer_i),
             .rd_instr_i   (ir_s),

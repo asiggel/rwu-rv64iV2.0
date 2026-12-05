@@ -383,6 +383,106 @@ chapter after this one.
 \end{tabularx}}
 \end{table}
 
+\section{Starting the Tests}
+\label{sec:teststart}
+
+All commands are given relative to \texttt{RWU\_RV/RV\_NoPipeline/}
+unless stated otherwise. The xsim runs need the Vivado environment, the
+cocotb runs the Python environment \texttt{\textasciitilde/venvs/cocotb}
+(cocotb~2.1, cocotb-coverage, Verilator):
+\begin{verbatim}
+source /tools/Xilinx/Vivado/2024.2/settings64.sh
+\end{verbatim}
+Always delete the build directory before a regression: the compile
+step of a test is not rebuilt when only a testbench changed, and an old
+\texttt{-DWAVES=ON} setting would open a waveform window per test.
+
+\paragraph{1. Complete regression (methods 1, 3, 6).}
+Directed system tests, sailtest and block tests in one run
+(Section~\ref{sec:dirtests}); summary in \texttt{regression.txt}:
+\begin{verbatim}
+rm -rf build
+cmake -S . -B build -DSIMULATOR=xsim     # or -DSIMULATOR=verilator
+cmake --build build --target collect_errors -j4
+# options: -DSAILTEST=OFF  -DBLOCKTESTS=OFF  (sailtest only with xsim)
+\end{verbatim}
+
+\paragraph{2. One directed test.}
+Test names as in \texttt{ASM\_TESTS} of \texttt{CMakeLists.txt}
+(\texttt{instr06addi}, \texttt{readgpioid}, \texttt{uart\_tx},
+\texttt{instr99bscan}, \ldots); result in
+\texttt{build/<test>/sim/error.txt}:
+\begin{verbatim}
+cmake -S . -B build
+cmake --build build --target sim_instr06addi
+# with waveforms (Vivado GUI), only for single tests:
+cmake -S . -B build_waves -DWAVES=ON
+cmake --build build_waves --target sim_instr06addi
+\end{verbatim}
+
+\paragraph{3. Block tests (method 6).}
+All block tests: target \texttt{sim\_blocktests} of the regression
+(result \texttt{build/blocktests/sim/error.txt}). One IP alone, e.g.\
+GPIO (\texttt{ip\_trapcsr} only with Verilator):
+\begin{verbatim}
+cd ../../ip_gpio
+cmake -S . -B build [-DSIMULATOR=verilator]
+cmake --build build --target simulate
+\end{verbatim}
+
+\paragraph{4. Code coverage (method 5).}
+Section~\ref{sec:coverage}; result \texttt{build\_cov/coverage/uncovered.txt}:
+\begin{verbatim}
+cmake -S . -B build_cov -DSIMULATOR=xsim -DCOVERAGE=ON
+cmake --build build_cov --target collect_errors
+cmake --build build_cov --target coverage_report
+\end{verbatim}
+
+\paragraph{5. Architecture tests against Sail (method 3).}
+Also part of the regression (target \texttt{sim\_sailtest}); alone
+(Section~\ref{sec:sailtest}):
+\begin{verbatim}
+python3 sailtest/run_sailtest.py --out <work dir>
+\end{verbatim}
+
+\paragraph{6. Random programs (method 4).}
+Section~\ref{sec:riscvdv}:
+\begin{verbatim}
+cd sailtest/riscvdv
+python3 run_riscvdv.py --out <dir> --python <py>   # generate with pygen
+python3 run_riscvdv.py --out <dir> --asm <asm dir> # programs from elsewhere
+\end{verbatim}
+
+\paragraph{7. ISS scoreboard and trap/interrupt tests, cocotb (method 2).}
+Section~\ref{sec:isstest}; Verilator, top level \texttt{as\_top\_mem}:
+\begin{verbatim}
+cd cocotb
+rm -rf sim_build sim_build_irq01
+make                                    # all programs + ISS scoreboard
+make COCOTB_TEST_MODULES=test_poc       # smoke test (instr06addi)
+make COCOTB_TEST_MODULES=test_traps     # traps, interrupts, wfi
+make COCOTB_TEST_MODULES=test_traps COCOTB_TESTCASE=irq_jumps   # one test
+~/venvs/cocotb/bin/python test_runner_irq01.py       # IRQ white box
+~/venvs/cocotb/bin/python test_runner_irq02_cov.py   # random IRQ timing,
+                                                     # functional coverage
+\end{verbatim}
+
+\paragraph{8. RTL simulation with Xcelium (lab).}
+Same tests as item~2 with Cadence Xcelium; summary in
+\texttt{build\_xcelium/regression.txt}:
+\begin{verbatim}
+./scripts/xcelium/xrun_regression.sh [-c] [test ...]  # batch, one after another
+./scripts/xcelium/xrun_single.sh [-b] [-w] <test>     # one test, GUI default
+\end{verbatim}
+
+\paragraph{9. Gate-level simulation (lab, method 7).}
+\texttt{cc\_chip\_top} netlist from Genus or (with \texttt{-p}) Innovus;
+summary in \texttt{build\_gatesim/regression.txt}:
+\begin{verbatim}
+./scripts/gatesim/gatesim.sh -b <test>       # one test, functional
+./scripts/gatesim/gatesim.sh -r [-s] [-p]    # all tests, -s with SDF
+\end{verbatim}
+
 \section{Directed System Tests}
 \label{sec:dirtests}
 
@@ -755,6 +855,29 @@ interrupt, and step~4 did not set it again. Step~4 now sets it and checks
 the trap PC with four \texttt{nop}s at the target; block test
 \texttt{cc\_trap\_csr\_tb} T9.
 
+\subsection{cocotb Interrupt Tests (Testbench, Fixed 2026-12-05)}
+\label{subsec:cocotbirqfix}
+
+Two cocotb tests failed; the RTL was correct in both cases.
+\begin{itemize}
+  \item \texttt{test\_traps.irq\_jumps}: the first random interrupt was
+    forced into ICU0 (\texttt{ris\_reg\_s}) at 1.27\,\textmu s, while the
+    core was still in reset (release at 1.72\,\textmu s, second
+    \texttt{clk\_core} edge after the CGU start). The reset of the ICU
+    cleared the bit again, the interrupt was lost and the test waited for
+    the trap until its time-out. Only seed~2 has a first gap shorter than
+    the reset phase. \texttt{trap\_tests.py} now waits for the core reset
+    release (port \texttt{rst\_core\_o}, both variants) before the first
+    stimulus.
+  \item \texttt{test\_irq02\_cov}: with the pending bit left set before
+    \texttt{mret}, the test expected the PC to return to \texttt{mepc} and
+    the re-trap afterwards. Since the fix of
+    Section~\ref{subsec:mretirqbug} the interrupt enabled by \texttt{mret}
+    is taken at the \texttt{mret} itself, before its target. The test now
+    expects this re-trap with unchanged \texttt{mepc}; the cross coverage
+    CPU state $\times$ cleared reaches 8 of 8 bins.
+\end{itemize}
+
 \subsection{Missing Counter CSRs (Fixed 2026-12-04)}
 \label{subsec:csrhpmbug}
 
@@ -853,7 +976,7 @@ address; the base address is always aligned to $2^{AW}$ bytes so the lower
   \hline
   \texttt{0x0000\_0001\_0000\_0600} & 512\;B & \textbf{UART0}  & 8 & cs[4]. \\
   \hline
-  \texttt{0x0000\_0001\_0000\_0800} & 512\;B & \textbf{ICU0}   & 8 & cs[5]. Aggregates GPIO0/UART0 IRQs into \texttt{irq\_ext\_i[7]}. See Section~\ref{sec:icufunc01} for the register map. \\
+  \texttt{0x0000\_0001\_0000\_0800} & 512\;B & \textbf{ICU0}   & 8 & cs[5]. Aggregates GPIO0/UART0 IRQs into \texttt{irq\_ext\_i}. See Section~\ref{sec:icufunc01} for the register map. \\
   \hline
 \end{tabularx}}
 \end{table}
@@ -978,12 +1101,11 @@ descriptions are in Section~\ref{sec:uartfunc01}.
 \section{Interrupt Map}
 \label{sec:irqmap}
 
-Table~\ref{tab:irqmap} shows how the peripheral interrupt sources map onto
-the 8-bit \texttt{irq\_ext\_i} vector at the CPU boundary.
-As detailed in Section~\ref{subsec:irqconcept}, \textbf{only bit~7 of
-\texttt{irq\_ext\_i} is synchronised and evaluated by the CPU} (\texttt{as\_cpux}); bits~\texttt{[6:0]} are
-declared \texttt{UNUSEDSIGNAL} in the CPU RTL and have no effect on program
-flow, regardless of what is wired to them at the top level.
+Table~\ref{tab:irqmap} shows the external interrupt input at the CPU
+boundary. The CPU (\texttt{as\_cpux}) has \textbf{one} external interrupt
+line, \texttt{irq\_ext\_i} (1~bit), driven by ICU0. All peripheral
+interrupts are collected in ICU0, so a wider vector is not needed (until
+2026-12-05 the input was an 8-bit vector of which only bit~7 was used).
 
 \begin{table}[H]
 \caption{External Interrupt Map (\texttt{irq\_ext\_i})}
@@ -992,24 +1114,21 @@ flow, regardless of what is wired to them at the top level.
 {\footnotesize
 \begin{tabularx}{\textwidth}{|l |X |X|}
   \hline
-  Bit & Source & Consumed by CPU? \\
+  CPU input & Source & Effect \\
   \hline
   \hline
-  7 & \texttt{icu\_irq\_s}: GPIO0 $\vert$ UART0, arbitrated by ICU0
-    (\texttt{icu\_irq\_o}, Section~\ref{sec:icufunc01}); QSPI0 source tied
-    to 0 (no QSPI0 in this variant) &
-    \textbf{Yes} -- drives \texttt{mip.MEIP} \\
-  \hline
-  6\,--\,0 & tied to 0 &
-    \textbf{No} -- reserved (6 of ICU0's 8 source slots remain
-    unwired, Table~\ref{tab:asIcuSrcAssign}) \\
+  \texttt{irq\_ext\_i} & \texttt{icu\_irq\_s}: GPIO0 $\vert$ UART0, arbitrated by
+    ICU0 (\texttt{icu\_irq\_o}, Section~\ref{sec:icufunc01}); QSPI0 source
+    tied to 0 (no QSPI0 in this variant), 5 further source slots free
+    (Table~\ref{tab:asIcuSrcAssign}) &
+    drives \texttt{mip.MEIP} \\
   \hline
 \end{tabularx}}
 \end{table}
 
 Both GPIO0 and UART0 feed
 ICU0 directly, not \texttt{irq\_ext\_i}; ICU0's own arbitrated output
-\texttt{icu\_irq\_o} is the only signal driving bit~7. Firmware
+\texttt{icu\_irq\_o} is the only external interrupt line of the CPU. Firmware
 determines the interrupt cause by reading \textbf{ICU0\_IRQID}
 (Section~\ref{sec:icufunc01}) instead of polling each peripheral's own
 \texttt{MIS} register -- this was an open item prior to ICU0's

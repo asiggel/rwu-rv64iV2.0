@@ -117,6 +117,24 @@ TDO pad (new port \texttt{tdo\_oe\_o}, active only in Shift-IR/Shift-DR, so
 that TDO is high impedance otherwise, as required by IEEE~1149.1). The core therefore contains no internal tri-state
 net. The testbenches resolve the GPIO tri-state themselves.
 
+\paragraph{Test outputs.}
+Two output pads make the internal core clock and core reset visible at the
+tester: \texttt{clk\_core\_o} carries \texttt{clk\_div\_s} (behind the scan
+clock mux \texttt{core\_ckmux}, i.e.\ the clock of all core flip-flops),
+\texttt{rst\_core\_o} carries \texttt{rst\_core\_s} (output of the reset
+synchronizer \texttt{rst\_sync\_core}, masked by \texttt{sc01\_mode}). The
+tester sees \texttt{rst\_core\_o} fall right after the second rising edge
+of \texttt{clk\_core\_o} after \texttt{rst\_i} is released
+(Section~\ref{subsubsec:resetSync}).
+Both are plain taps (\texttt{// TEST OUTPUT:} in \texttt{asTopMem.sv}):
+no logic is added to the clock or reset path, only the pad load. They
+have no boundary-scan cell -- an output cell would put a multiplexer into
+the clock path -- and appear in the BSDL as \texttt{linkage}; they keep
+running in EXTEST. The SDC defines \texttt{clk\_core\_out} as a generated
+clock on \texttt{clk\_core\_o}; \texttt{rst\_core\_o} has the output delay
+of the functional outputs. The testbench \texttt{tb\_rv64i\_instr.sv} checks the
+release in every instruction test.
+
 \begin{table}[H]
 \caption{Variant A -- Signal Pads}
 \label{tab:asPadsA}
@@ -144,7 +162,13 @@ net. The testbenches resolve the GPIO tri-state themselves.
   \hline
   \texttt{gpio\_io[7:0]} & bidi & 4\,mA bidirectional & 8 pads \\
   \hline
-  \multicolumn{3}{|l|}{Signal pads} & 18 \\
+  \texttt{clk\_core\_o} & out & 4\,mA output & test output: core clock
+    \texttt{clk\_div\_s} (1.25\,MHz; gated TCK in SCANTEST) \\
+  \hline
+  \texttt{rst\_core\_o} & out & 4\,mA output & test output: core reset
+    \texttt{rst\_core\_s}, released synchronously to \texttt{clk\_core\_o} \\
+  \hline
+  \multicolumn{3}{|l|}{Signal pads} & 20 \\
   \hline
 \end{tabularx}
 \end{table}
@@ -167,17 +191,19 @@ the SRAM macros; the library guide advises against splitting it. Separate
 core and IO grounds would only be joined through the substrate, which LVS
 reports and which needs extra anti-parallel ESD diodes.
 The cells for the reduced-noise option (separate VDDR/GNDR pads) and the
-isolated core supply cells are not needed: the chip has eleven 4\,mA
-outputs and a core clock in the MHz range.
+isolated core supply cells are not needed: the chip has eleven functional
+4\,mA outputs plus the two test outputs and a core clock in the MHz range.
 
 Count: the synthesis power estimate is about 5\,mW, i.e.\ a few mA on
 \texttt{VDD}, against 37\,mA per core supply pad. The eleven outputs draw
 at most 44\,mA DC (4\,mA each) against 43\,mA per IO supply pad and 85\,mA
-per ground pad. The peripheral rails of the 4-metal process carry 160\,mA
+per ground pad; the two test outputs add no relevant DC load
+(\texttt{rst\_core\_o} is static, \texttt{clk\_core\_o} draws about
+0.04\,mA into 10\,pF at 1.25\,MHz). The peripheral rails of the 4-metal process carry 160\,mA
 (VDDO/GNDO) and 20\,mA (VDD). Two pads per supply and four ground pads
 leave a margin of more than two, give every side one supply pair for the
 outputs or inputs next to it, and keep the ESD path (4\,kV HBM per supply
-cell) short on every side. Eight supply pads and 18 signal pads give 26
+cell) short on every side. Eight supply pads and 20 signal pads give 28
 pads plus 4 corner cells. The supply pads are instantiated in
 \texttt{cc\_chip\_top} only with \texttt{`define XFAB\_PADS}; corner and
 filler cells are added in place and route.
@@ -192,7 +218,7 @@ counter-clockwise from the lower left corner.
 them in this order, evenly spread over each side on a 1\,\textmu m grid.
 Rules from the library guide: each side has its supply pair in the middle,
 away from the corners (highest bond-wire inductance); the VDDO/GND pairs
-sit among the outputs (GPIO, CS); the VDD/GND pairs sit next to the
+sit among the outputs (GPIO, CS, test outputs); the VDD/GND pairs sit next to the
 asynchronous inputs \texttt{clk\_i}, \texttt{rst\_i} and the JTAG pins,
 which are kept away from the GPIO outputs.
 
@@ -203,7 +229,7 @@ the layout coordinate system: origin in the lower left die corner, die
 tape-out GDS (\texttt{scripts/08\_rv64\_tapeout.tcl}) places the seal ring
 cell of the PDK around this die, so the chip grows by the ring width on
 each side. Pad pitch 268\,\textmu m on the bottom and left side,
-306\,\textmu m on the right and top side.
+238\,\textmu m on the right side, 306\,\textmu m on the top side.
 VERIFY-LAB: compare with the placed pads after the first Innovus run
 (pad orientation on the right and left side).
 
@@ -230,43 +256,47 @@ VERIFY-LAB: compare with the placed pads after the first Innovus run
   \hline
   7 & bottom & \texttt{gpio\_io[4]} & bidir 4\,mA & 2104 & 35 \\
   \hline
-  8 & right & \texttt{gpio\_io[5]} & bidir 4\,mA & 2565 & 535 \\
+  8 & right & \texttt{gpio\_io[5]} & bidir 4\,mA & 2565 & 467 \\
   \hline
-  9 & right & \texttt{gpio\_io[6]} & bidir 4\,mA & 2565 & 841 \\
+  9 & right & \texttt{gpio\_io[6]} & bidir 4\,mA & 2565 & 705 \\
   \hline
-  10 & right & \textbf{VDDO} & IO supply 3.3\,V & 2565 & 1147 \\
+  10 & right & \texttt{clk\_core\_o} & out 4\,mA, test & 2565 & 943 \\
   \hline
-  11 & right & \textbf{GND} & ground & 2565 & 1453 \\
+  11 & right & \textbf{VDDO} & IO supply 3.3\,V & 2565 & 1181 \\
   \hline
-  12 & right & \texttt{gpio\_io[7]} & bidir 4\,mA & 2565 & 1759 \\
+  12 & right & \textbf{GND} & ground & 2565 & 1419 \\
   \hline
-  13 & right & \texttt{cs\_o} & out 4\,mA & 2565 & 2065 \\
+  13 & right & \texttt{rst\_core\_o} & out 4\,mA, test & 2565 & 1657 \\
   \hline
-  14 & top & \texttt{uart0\_tx\_o} & out 4\,mA & 2065 & 2565 \\
+  14 & right & \texttt{gpio\_io[7]} & bidir 4\,mA & 2565 & 1895 \\
   \hline
-  15 & top & \texttt{uart0\_rx\_i} & in CMOS & 1759 & 2565 \\
+  15 & right & \texttt{cs\_o} & out 4\,mA & 2565 & 2133 \\
   \hline
-  16 & top & \texttt{rst\_i} & in Schmitt & 1453 & 2565 \\
+  16 & top & \texttt{uart0\_tx\_o} & out 4\,mA & 2065 & 2565 \\
   \hline
-  17 & top & \textbf{VDD} & core supply 1.8\,V & 1147 & 2565 \\
+  17 & top & \texttt{uart0\_rx\_i} & in CMOS & 1759 & 2565 \\
   \hline
-  18 & top & \textbf{GND} & ground & 841 & 2565 \\
+  18 & top & \texttt{rst\_i} & in Schmitt & 1453 & 2565 \\
   \hline
-  19 & top & \texttt{clk\_i} & in CMOS & 535 & 2565 \\
+  19 & top & \textbf{VDD} & core supply 1.8\,V & 1147 & 2565 \\
   \hline
-  20 & left & \texttt{tck\_i} & in Schmitt & 35 & 2104 \\
+  20 & top & \textbf{GND} & ground & 841 & 2565 \\
   \hline
-  21 & left & \texttt{trst\_i} & in Schmitt & 35 & 1836 \\
+  21 & top & \texttt{clk\_i} & in CMOS & 535 & 2565 \\
   \hline
-  22 & left & \texttt{tms\_i} & in CMOS & 35 & 1568 \\
+  22 & left & \texttt{tck\_i} & in Schmitt & 35 & 2104 \\
   \hline
-  23 & left & \textbf{VDD} & core supply 1.8\,V & 35 & 1300 \\
+  23 & left & \texttt{trst\_i} & in Schmitt & 35 & 1836 \\
   \hline
-  24 & left & \textbf{GND} & ground & 35 & 1032 \\
+  24 & left & \texttt{tms\_i} & in CMOS & 35 & 1568 \\
   \hline
-  25 & left & \texttt{tdi\_i} & in CMOS & 35 & 764 \\
+  25 & left & \textbf{VDD} & core supply 1.8\,V & 35 & 1300 \\
   \hline
-  26 & left & \texttt{tdo\_o} & out 4\,mA, tri-state & 35 & 496 \\
+  26 & left & \textbf{GND} & ground & 35 & 1032 \\
+  \hline
+  27 & left & \texttt{tdi\_i} & in CMOS & 35 & 764 \\
+  \hline
+  28 & left & \texttt{tdo\_o} & out 4\,mA, tri-state & 35 & 496 \\
   \hline
 \end{tabularx}
 \end{table}
@@ -275,8 +305,8 @@ VERIFY-LAB: compare with the placed pads after the first Innovus run
 The core needs about 3.5--4.5\,mm\textsuperscript{2}
 (Table~\ref{tab:asTechAreaA}), i.e.\ a core side of about 2\,mm. With the
 pad ring around it the die side is about 2.5--2.7\,mm. A ring of this size
-has room for more than 100 pads; 26 are needed.
-A die that is just large enough for 26 pads would have a side below 1\,mm.
+has room for more than 100 pads; 28 are needed.
+A die that is just large enough for 28 pads would have a side below 1\,mm.
 \textbf{Variant~A is core-limited}: the SRAM and the logic set the die size,
 the pad ring is mostly filled with filler cells. Additional supply pads
 cost no area.

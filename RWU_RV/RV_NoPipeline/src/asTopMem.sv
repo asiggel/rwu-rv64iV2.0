@@ -30,7 +30,11 @@ module as_top_mem (input logic                       clk_i,
                   output logic                       cs_o,
                   // UART0
                   output logic                       uart0_tx_o,
-                  input  logic                       uart0_rx_i
+                  input  logic                       uart0_rx_i,
+                  // Test outputs (no boundary-scan cells): core clock and
+                  // core reset, to see the synchronous reset release at the tester
+                  output logic                       clk_core_o,
+                  output logic                       rst_core_o
                  );
 
   // data bus
@@ -122,7 +126,6 @@ module as_top_mem (input logic                       clk_i,
   logic	gnt0_s, wbdcycarb_s;
 
   // IRQs
-  logic [irq_total_num_ext_c-1:0] irq_external_s;
   //logic	[nr_gpios-1:0]            irq_gpio_s;
   logic				  irq_gpiox_s;
   //logic				  stall_ir_s;
@@ -146,6 +149,11 @@ module as_top_mem (input logic                       clk_i,
   // (static TAP register, IR = SCANTEST) holds the core reset inactive
   // instead, and Genus sees a controlled asynchronous reset.
   assign rst_core_s = rst_sync_s & ~sc01_mode_s;
+
+  // TEST OUTPUT: clock and reset tapped to pads for observation only; no
+  // logic in the clock or reset path.
+  assign clk_core_o = clk_div_s;
+  assign rst_core_o = rst_core_s;
 
   cc_rst_sync rst_sync_clk  (.clk_i(clk_i),     .rst_i(rst_i), .rst_o(rst_clk_s));
   cc_rst_sync rst_sync_core (.clk_i(clk_div_s), .rst_i(rst_i), .rst_o(rst_sync_s));
@@ -287,11 +295,6 @@ module as_top_mem (input logic                       clk_i,
   // Aggregates GPIO0 + UART0 (+2 tied-off spares, +3 further reserved) into
   // the single external interrupt bit the CPU consumes. QSPI0 does not
   // exist in this variant, so source 2 is permanently tied to 0.
-  // Note: RV_NoPipeline previously wired UART0 to irq_external_s[6], a bit
-  // as_cpux never reads (only bit 7 is consumed) -- UART0 IRQs had no
-  // effect on program flow. Routed through the ICU, UART0 now reaches the
-  // CPU for the first time (once unmasked in the ICU's IMSC); see
-  // ip_icu/README_IMPL.txt section 8.
   //--------------------------------------------
   localparam int ICU0_AW = 8;
   assign wbdstbIcu_s = wbdstb1_s & wbdcycarb_s & csx_s[5];
@@ -321,9 +324,6 @@ module as_top_mem (input logic                       clk_i,
   //--------------------------------------------
   // CPU
   //--------------------------------------------
-  assign irq_external_s[7]   = icu_irq_s;
-  assign irq_external_s[6:0] = 7'b0;
-
   assign wdbAckQspi_s = 1'b0;
 
   assign wdbAckAll_s = (wdbAckDmem_s || wdbAckGpio_s || wdbAckQspi_s ||
@@ -345,7 +345,7 @@ module as_top_mem (input logic                       clk_i,
               .icpu_if(icpu_if_s),
               .dcpu_if(dcpu_if_s),
                // IRQ
-              .irq_ext_i(irq_external_s),
+              .irq_ext_i(icu_irq_s),
               .irq_m_soft_i(1'b0),  // no CLINT in this variant yet
               .irq_m_timer_i(1'b0)
              );

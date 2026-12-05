@@ -164,23 +164,31 @@ async def _run_one(dut, stim: IrqStimulus, iteration: int) -> None:
     if stim.clear_before_mret:
         dut.icu0.ris_reg_s.value = 0   # the ICR write a real ISR would do
 
-    await _wait_until(dut, lambda: int(dut.cpu.PC_instr_r.value) == mepc,
-                       FAST_CLK_CYCLES_PER_POLL, f"{tag}: MRET returns PC to mepc")
-    await _wait_until(dut, lambda: int(trap.mstatus_mie_r.value) == 1,
-                       FAST_CLK_CYCLES_PER_POLL, f"{tag}: MSTATUS.MIE restored after MRET")
-
-    if stim.clear_before_mret:
+        await _wait_until(dut, lambda: int(dut.cpu.PC_instr_r.value) == mepc,
+                           FAST_CLK_CYCLES_PER_POLL, f"{tag}: MRET returns PC to mepc")
+        await _wait_until(dut, lambda: int(trap.mstatus_mie_r.value) == 1,
+                           FAST_CLK_CYCLES_PER_POLL, f"{tag}: MSTATUS.MIE restored after MRET")
         for _ in range(300):
             await RisingEdge(dut.clk_i)
             assert int(dut.cpu.trap_s.value) == 0, \
                 f"{tag}: spurious re-trap despite cleared pending bit"
     else:
-        # Pending bit deliberately left set: hardware must re-trap almost
-        # immediately (mip.MEIP is the level of the ICU output, not a
-        # one-shot pulse -- see cc_trap_csr.sv).
-        await _wait_until(dut, lambda: int(dut.cpu.trap_s.value) == 1,
+        # Pending bit deliberately left set (mip.MEIP is the level of the ICU
+        # output): the interrupt that MRET enables is taken at the MRET
+        # itself, before its target executes (privileged spec, Sail), so the
+        # PC never reaches mepc and mepc stays the same.
+        await _wait_until(dut, lambda: int(dut.cpu.trap_s.value) == 0,
+                           FAST_CLK_CYCLES_PER_POLL, f"{tag}: end of trap entry")
+        await _wait_until(dut, lambda: int(dut.cpu.trap_s.value) == 1
+                                       or int(dut.cpu.PC_instr_r.value) == mepc,
                            FAST_CLK_CYCLES_PER_POLL,
-                           f"{tag}: expected immediate re-trap (pending bit left set)")
+                           f"{tag}: expected re-trap at MRET (pending bit left set)")
+        assert int(dut.cpu.trap_s.value) == 1, \
+            f"{tag}: MRET target executed although the interrupt was still pending"
+        await _wait_until(dut, lambda: int(dut.cpu.PC_instr_r.value) == MTVEC_RESET,
+                           FAST_CLK_CYCLES_PER_POLL, f"{tag}: re-trap redirects to mtvec")
+        assert int(trap.mepc_r.value) == mepc, \
+            f"{tag}: re-trap at MRET changed mepc to 0x{int(trap.mepc_r.value):x}"
 
 
 @cocotb.test()

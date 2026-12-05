@@ -17,7 +17,7 @@
 #
 # Die size and IO-ring depth come from spec section 4.1.3:
 #   - core ~3.5-4.5 mm^2 / ~2 mm side  (measured synth. area: 3.04 mm^2)
-#   - die side ~2.5-2.7 mm, core-limited (26 pads, ring mostly filler)
+#   - die side ~2.5-2.7 mm, core-limited (28 pads, ring mostly filler)
 #   -> die 2600 x 2600 um, IO ring depth = pad cell height (257 um),
 #      51 um between IO ring and core rows: core power ring + guard ring
 #
@@ -108,18 +108,18 @@ puts "AS-pnr: core bbox [get_db current_design .core_bbox], [llength [get_db row
 # ------------------------------------------------------------------------
 # 3. Pad-ring placement (TECH-06, spec section "Pad Ring")
 # ------------------------------------------------------------------------
-# Pad numbers 1..26 run counter-clockwise from the lower left corner:
+# Pad numbers 1..28 run counter-clockwise from the lower left corner:
 # bottom left->right, right bottom->top, top right->left, left top->bottom.
 # Each side has one supply pair in its middle, never next to a corner
 # (bond-wire inductance). The two VDDO/GND pairs sit among the outputs
-# (GPIO, CS), the two VDD/GND pairs next to the asynchronous inputs
+# (GPIO, CS, test outputs), the two VDD/GND pairs next to the asynchronous inputs
 # clk_i, rst_i and the JTAG pins. Entries are the top-level instance
 # names in cc_chip_top; the BSDL PIN_MAP uses the same numbers.
 set PAD_ORDER {
   bottom {g_gpio[0].pad g_gpio[1].pad g_gpio[2].pad pad_vddo_0 pad_gnd_0
           g_gpio[3].pad g_gpio[4].pad}
-  right  {g_gpio[5].pad g_gpio[6].pad pad_vddo_1 pad_gnd_1 g_gpio[7].pad
-          pad_cs}
+  right  {g_gpio[5].pad g_gpio[6].pad pad_clk_core pad_vddo_1 pad_gnd_1
+          pad_rst_core g_gpio[7].pad pad_cs}
   top    {pad_uart_tx pad_uart_rx pad_rst pad_vdd_0 pad_gnd_2 pad_clk}
   left   {pad_tck pad_trst pad_tms pad_vdd_1 pad_gnd_3 pad_tdi pad_tdo}
 }

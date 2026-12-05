@@ -46,7 +46,8 @@ module tb_flash_wrap (
     .sck_o(sck_s),
     .flash_cs_o(flash_cs_s),
     .flash_data_io(flash_data_s),
-    .clk_div_o(clk_div_o),
+    .clk_core_o(clk_div_o),
+    .rst_core_o(),
     .uart0_tx_o(uart0_tx_o),
     .uart0_rx_i(uart0_rx_i)
   );

@@ -47,6 +47,7 @@ class Core:
     def icu(self):   raise NotImplementedError
     def trap(self) -> bool: raise NotImplementedError
     def pc(self) -> int:    raise NotImplementedError
+    def in_reset(self) -> bool: raise NotImplementedError
     def extra_inputs(self): pass
 
     # --- common -------------------------------------------------------------
@@ -75,6 +76,7 @@ class NoPipeline(Core):
     def icu(self):   return self.dut.icu0
     def trap(self):  return bool(int(self.dut.cpu.trap_s.value))
     def pc(self):    return int(self.dut.cpu.PC_instr_r.value)
+    def in_reset(self): return bool(int(self.dut.rst_core_o.value))
 
 
 class Pipeline(Core):
@@ -88,6 +90,7 @@ class Pipeline(Core):
     def icu(self):   return self.dut.DUT.icu0
     def trap(self):  return bool(int(self.dut.DUT.cpu.wb_trap_taken_s.value))
     def pc(self):    return int(self.dut.DUT.cpu.mem_wb_pc_r.value)
+    def in_reset(self): return bool(int(self.dut.DUT.rst_core_o.value))
     def extra_inputs(self): self.dut.uart0_rx_i.value = 1
 
 
@@ -114,6 +117,10 @@ async def start(core: Core, prog: list[int], isr: dict[int, int] | None = None) 
     await ClockCycles(dut.clk_i, 20)
     dut.rst_i.value = 0
     dut.trst_i.value = 0
+    # The core leaves reset only after the CGU has started and two core clock
+    # edges (reset synchronizer); until then the ICU holds RIS at its reset
+    # value, so an interrupt forced earlier would be lost.
+    await wait_for(core, lambda: not core.in_reset(), "core reset release")
 
 
 async def wait_for(core: Core, cond, what: str) -> None:

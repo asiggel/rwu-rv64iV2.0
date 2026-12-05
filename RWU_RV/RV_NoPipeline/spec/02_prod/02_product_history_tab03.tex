@@ -46,9 +46,13 @@
     single core, host link via UART0 (CC) \\
   \hline
   Trap and Interrupt Unit (CSR table, open items) & 2026-12-04 &
-    \texttt{mhpmcounter3..31}/\texttt{mhpmevent3..31} read-only zero instead of
-    illegal; \texttt{mcountinhibit} (CY, IR) implemented; \texttt{time}
+    \texttt{mhpm\-counter3..31}/\texttt{mhpm\-event3..31} read-only zero instead of
+    illegal; \texttt{mcount\-inhibit} (CY, IR) implemented; \texttt{time}
     not implemented, Zicntr partial (CC) \\
+  \hline
+  Interrupt Map, Core ports & 2026-12-05 & CPU external interrupt
+    \texttt{irq\_ext\_i} reduced from 8 bits (only bit~7 used) to 1 bit,
+    as in Variant~B; \texttt{irq\_total\_num\_ext\_c} removed (CC) \\
   \hline
 \end{tabularx}
 \end{table}

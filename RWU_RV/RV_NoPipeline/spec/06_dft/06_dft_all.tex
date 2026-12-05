@@ -333,9 +333,10 @@ the test logic of a chip for board-test and programming tools. The file is
   \hline
   \texttt{port} & 11 signal ports (\texttt{gpio\_io} as
                   \texttt{bit\_vector(0 to 7)}), supplies as \texttt{linkage}
-                  (VDD 2, VDDO 2, GND 4) \\
+                  (VDD 2, VDDO 2, GND 4); test outputs \texttt{clk\_core\_o},
+                  \texttt{rst\_core\_o} as \texttt{linkage} (no cell) \\
   \hline
-  \texttt{PIN\_MAP} (DIE26) & die pad numbers 1\ldots26
+  \texttt{PIN\_MAP} (DIE28) & die pad numbers 1\ldots28
                   (Table~\ref{tab:asPinPlanA}); with chip-on-board
                   assembly they are the final pin numbers \\
   \hline

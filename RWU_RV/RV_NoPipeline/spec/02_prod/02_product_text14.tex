@@ -8,7 +8,7 @@ architectural state and decides \emph{what} happens.
 All three standard machine interrupts are supported:
 \begin{itemize}
   \item \textbf{Machine External Interrupt} (MEI, \texttt{mcause}\,=\,\texttt{0x800...B}):
-    from ICU0 via \texttt{irq\_ext\_i[7]}.
+    from ICU0 via \texttt{irq\_ext\_i}.
   \item \textbf{Machine Software Interrupt} (MSI, \texttt{mcause}\,=\,\texttt{0x800...3}):
     CPU input \texttt{irq\_m\_soft\_i}, intended for the \texttt{msip} bit of
     a CLINT.
@@ -21,14 +21,12 @@ ties the inputs \texttt{irq\_m\_soft\_i} and \texttt{irq\_m\_timer\_i} to 0.
 A CLINT only has to drive these two level signals.
 
 \paragraph{Peripheral-to-CPU path.}
-The top level (\texttt{as\_top\_mem}) presents an 8-bit vector,
-\texttt{irq\_ext\_i} (\texttt{irq\_total\_num\_ext\_c}\,=\,8), to the CPU.
-Of these 8 bits, \textbf{only bit~7 is wired into the CPU's interrupt
-logic}: \texttt{cc\_trap\_csr} synchronises it (like
+The CPU has \textbf{one} external interrupt input, \texttt{irq\_ext\_i}
+(1~bit); a wider vector is not needed, because all peripheral interrupts
+are collected in ICU0. \texttt{cc\_trap\_csr} synchronises it (like
 \texttt{irq\_m\_soft\_i} and \texttt{irq\_m\_timer\_i}) through a
 2-flip-flop synchroniser and shows the result as \texttt{mip.MEIP}.
-Bits~\texttt{[6:0]} are declared but not consumed.
-Bit~7 is driven by \textbf{ICU0} (Section~\ref{sec:icufunc01}), a
+\texttt{irq\_ext\_i} is driven by \textbf{ICU0} (Section~\ref{sec:icufunc01}), a
 Wishbone-addressable interrupt controller that aggregates GPIO0 and UART0 with software-configurable
 priority and per-source masking, plus 5 further source slots reserved for
 future peripherals (Table~\ref{tab:asIcuSrcAssign}). GPIO0's own interrupt
@@ -78,16 +76,16 @@ ignored and they read as the fixed value given.
   0x344 & \texttt{mip}       & 0 & Read-only levels \texttt{MSIP}[3], \texttt{MTIP}[7],
     \texttt{MEIP}[11] of the synchronised inputs. \\
   \hline
-  0x320 & \texttt{mcountinhibit} & 0 & \texttt{CY}[0]\,=\,1 stops \texttt{mcycle},
+  0x320 & \texttt{mcount\-inhibit} & 0 & \texttt{CY}[0]\,=\,1 stops \texttt{mcycle},
     \texttt{IR}[2]\,=\,1 stops \texttt{minstret}; all other bits 0. \\
   \hline
-  0x323\ldots\newline 0x33F & \texttt{mhpmevent3}\ldots\newline \texttt{mhpmevent31} & 0 & Read-only zero, writes are ignored (no event counters). \\
+  0x323\ldots\newline 0x33F & \texttt{mhpm\-event3}\ldots\newline \texttt{mhpm\-event31} & 0 & Read-only zero, writes are ignored (no event counters). \\
   \hline
   0xB00 & \texttt{mcycle}    & 0 & Counts every core clock cycle; writable. \\
   \hline
   0xB02 & \texttt{minstret}  & 0 & Counts retired instructions (not trapping ones); writable. \\
   \hline
-  0xB03\ldots\newline 0xB1F & \texttt{mhpmcounter3}\ldots\newline \texttt{mhpmcounter31} & 0 & Read-only zero, writes are ignored. The privileged
+  0xB03\ldots\newline 0xB1F & \texttt{mhpm\-counter3}\ldots\newline \texttt{mhpm\-counter31} & 0 & Read-only zero, writes are ignored. The privileged
     specification requires these CSRs and allows them to be zero. \\
   \hline
   0xC00\newline 0xC02 & \texttt{cycle}\newline \texttt{instret} & -- & Read-only shadows of

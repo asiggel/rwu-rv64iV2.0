@@ -19,7 +19,7 @@ text, the same way those sections were written from the corresponding RTL.
 
 The ICU is a Wishbone-slave peripheral that aggregates up to 8 peripheral
 interrupt lines into the single external interrupt bit both CPU
-implementations consume (irq_ext_i[7] on as_cpux and cc_cpupipefwd -- see
+implementations consume (irq_ext_i on as_cpux and cc_cpupipefwd -- see
 RWU_RV/RV_NoPipeline/spec/02_prod/02_product_text14.tex, "Peripheral-to-CPU
 path"). It replaces:
 
@@ -210,6 +210,10 @@ peripheral in this file.
 RV_PipelineCacheFwd: irq_combined_s removed; irq_ext_i({icu_irq_s,
 {7{1'b0}}}) replaces irq_ext_i({irq_combined_s, {7{1'b0}}}). wbdstbIcu_s =
 is_periph_req_s & csx_s[5]; periph_rdata_s mux gains a csx_s[5] branch.
+
+2026-12-05: the 8-bit irq_ext_i bus is reduced to one bit on both CPUs
+(as_cpux, cc_cpupipefwd): irq_ext_i = icu_irq_s, irq_external_s and
+as_pack::irq_total_num_ext_c are removed.
 
 --------------------------------------------------------------------------------
 8. BEHAVIOURAL CHANGE ON RV_NoPipeline

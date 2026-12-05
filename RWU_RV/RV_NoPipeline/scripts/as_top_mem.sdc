@@ -32,6 +32,12 @@ create_clock -name tck_i -period $_tck_period [get_ports tck_i]
 create_generated_clock -name clk_core -source [get_ports clk_i] -divide_by 80 \
   [get_pins core/cgu/CGUCore/clk_core_o]
 
+# Test output clk_core_o (pad pad_clk_core) carries clk_div_s off chip: a
+# clock at the port, not a data path, so it gets no output delay. The
+# generated clock lets the tester relate rst_core_o to it (STA report).
+create_generated_clock -name clk_core_out -source [get_pins core/cgu/CGUCore/clk_core_o] \
+  -divide_by 1 [get_ports clk_core_o]
+
 # The scan clock mux core_ckmux (cc_clk_mux2) selects clk_core, with JTAG
 # SCANTEST (sc01_mode_o = 1) tck_i gated by scan_ckgate. sc01_mode_o and the
 # I-Mem clock mux (core/as_jtag/im_mode_o) are fixed per mode in the mode file.
@@ -45,7 +51,7 @@ set_case_analysis 0 [get_pins core/as_jtag/bs_intest_o]
 # JTAG writes the I-Mem with tck_i, the core reads it with clk_core; the
 # software only runs after loading (rst_i = 1 while loading), so there is no
 # functional crossing in either mode.
-set_clock_groups -asynchronous -group {clk_i clk_core} -group {tck_i}
+set_clock_groups -asynchronous -group {clk_i clk_core clk_core_out} -group {tck_i}
 
 # The CGU bus side (BPI, constant ID) runs on clk_div_s like the other
 # Wishbone slaves, so CPU accesses to the CGU stay inside clk_core.
@@ -66,7 +72,9 @@ set_false_path -from [get_ports {rst_i trst_i}]
 # GPIO polled by software); budget 20 % of the core period for the pad path.
 set _core_period 800.000
 set _func_in  [remove_from_collection [all_inputs] [get_ports {clk_i rst_i tck_i trst_i tms_i tdi_i}]]
-set _func_out [remove_from_collection [all_outputs] [get_ports tdo_o]]
+# rst_core_o (test output) comes from the core reset synchronizer, launched
+# by clk_core like the other functional outputs.
+set _func_out [remove_from_collection [all_outputs] [get_ports {tdo_o clk_core_o}]]
 set_input_delay  -clock clk_core [expr {0.2 * $_core_period}] $_func_in
 set_output_delay -clock clk_core [expr {0.2 * $_core_period}] $_func_out
 

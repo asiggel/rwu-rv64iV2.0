@@ -27,7 +27,7 @@ REQ-1  [USER] One ICU design must work for BOTH chip variants (RV_NoPipeline
        and RV_PipelineCacheFwd), not two separate implementations.
        Rationale: the two CPUs (as_cpux, cc_cpupipefwd) already share the
        same CSR/trap semantics and consume the same single external
-       interrupt bit (irq_ext_i[7]); the ICU should be equally shared.
+       interrupt bit (irq_ext_i); the ICU should be equally shared.
 
 REQ-2  [USER] Deliverable location: RTL under ip_icu/src/, testbench under
        ip_icu/tb/, matching the on-disk convention already used by every
