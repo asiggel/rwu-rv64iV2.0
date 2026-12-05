@@ -30,6 +30,8 @@ under the conditions of Section~\ref{sec:elecOpCond}.
   \hline
   $V_{DD}$  & core supply (\texttt{VDD} to \texttt{GND}) & $-$0.5 & 2.2 & V (TBC) \\
   \hline
+  $V_{DD}-V_{DDO}$ & supply difference (\texttt{VDD} above \texttt{VDDO}) & & 0.5 & V \\
+  \hline
   $V_{DDO}$ & I/O supply (\texttt{VDDO} to \texttt{GND}) & $-$0.5 & 4.0 & V (TBC) \\
   \hline
   $V_{IO}$  & voltage on any signal pad & $-$0.5 & $V_{DDO}$\,+\,0.5, $\le$\,4.0 & V (TBC) \\
@@ -40,7 +42,8 @@ under the conditions of Section~\ref{sec:elecOpCond}.
   \hline
   $T_{STG}$ & storage temperature (bare die / COB) & $-$55 & 150 & \textdegree C (TBC) \\
   \hline
-  $V_{ESD}$ & ESD, human body model, all pads & & $\pm$\,2000 & V (TBC) \\
+  $V_{ESD}$ & ESD, human body model, all pads (pad cell rating\onlyA{,
+              Section~\ref{subsec:powerA}}) & & $\pm$\,4000 & V \\
   \hline
 \end{tabularx}
 \end{table}
@@ -80,8 +83,11 @@ under the conditions of Section~\ref{sec:elecOpCond}.
 \end{tabularx}
 \end{table}
 
-No supply sequence is specified (TBC with the X-FAB I/O cell data);
-\texttt{rst\_i} must stay high until both
+Supply sequence: the lower supply must never exceed the higher one by more
+than 0.5\,V, i.e.\ \texttt{VDDO} ramps up before or together with
+\texttt{VDD} and goes down after or together with it\onlyA{
+(Section~\ref{subsec:powerA}, ``Power-up'')}\onlyB{ (as Variant~A,
+Section~\ref{subsec:techFromA})}. \texttt{rst\_i} must stay high until both
 supplies and \texttt{clk\_i} are stable.\onlyA{ The TAP is held in reset with
 \texttt{trst\_i} = 0 at power-up (Section~\ref{subsubsec:jtagNormalOp}).}
 
@@ -282,8 +288,10 @@ only the modes up to IDCODE/BYPASS apply.}
 
 \paragraph{Bring-up sequence (first silicon).}
 \begin{enumerate}
-  \item Power-up with the levels of the first row; check the supply
-    currents.
+  \item Power-up with the levels of the first row: \texttt{VDDO} before or
+    together with \texttt{VDD}, \texttt{VDD} never more than 0.5\,V above
+    \texttt{VDDO} (Section~\ref{sec:elecOpCond}\onlyA{,
+    Section~\ref{subsec:powerA}}); check the supply currents.
   \item \texttt{trst\_i}\,=\,1, read IDCODE (TAP alive).
 \onlyA{  \item Boundary scan: SAMPLE/PRELOAD and EXTEST (pads and bonding).
   \item Scan test with the ATPG patterns (core logic).
