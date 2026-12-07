@@ -6,9 +6,12 @@ characterization corners of the X-FAB XH018 libraries used for synthesis and
 timing (standard cells \texttt{D\_CELLS\_HD}, I/O cells
 \texttt{IO\_CELLS\_3V}, SPRAM macros): slow 1.62\,V\,/\,125\,\textdegree C,
 typical 1.80\,V\,/\,25\,\textdegree C, fast 1.98\,V\,/\,$-$40\,\textdegree C
-(\texttt{scripts/xh018\_paths\_template.tcl}). Values marked \emph{TBC} are
-typical for a 0.18\,\textmu m 1.8\,V/3.3\,V process and still have to be
-confirmed against the X-FAB data sheets (NDA) before tape-out. The die is
+(\texttt{scripts/xh018\_paths\_template.tcl}). The I/O values are taken
+from the X-FAB XH018 IO library user guide (\texttt{IO\_CELLS\_3V}, v5.1.0,
+section 9.1 ``DC electrical characteristics'', company confidential,
+checked 2026-12-07). Values marked \emph{TBC} are not in that document;
+they are typical for a 0.18\,\textmu m 1.8\,V/3.3\,V process and still
+have to be confirmed with X-FAB. The die is
 mounted chip-on-board, without a package
 (\onlyA{Section~\ref{subsec:padRingA}}\onlyB{Section~\ref{subsec:padRingB}}).
 
@@ -28,22 +31,28 @@ under the conditions of Section~\ref{sec:elecOpCond}.
   \hline
   \textbf{Symbol} & \textbf{Parameter} & \textbf{Min} & \textbf{Max} & \textbf{Unit} \\
   \hline
-  $V_{DD}$  & core supply (\texttt{VDD} to \texttt{GND}) & $-$0.5 & 2.2 & V (TBC) \\
+  $V_{DD}$  & core supply (\texttt{VDD} to \texttt{GND}) & $-$0.5 & 2.3 & V \\
   \hline
   $V_{DD}-V_{DDO}$ & supply difference (\texttt{VDD} above \texttt{VDDO}) & & 0.5 & V \\
   \hline
-  $V_{DDO}$ & I/O supply (\texttt{VDDO} to \texttt{GND}) & $-$0.5 & 4.0 & V (TBC) \\
+  $V_{DDO}$ & I/O supply (\texttt{VDDO} to \texttt{GND}) & $-$0.5 & 4.0 & V \\
   \hline
-  $V_{IO}$  & voltage on any signal pad & $-$0.5 & $V_{DDO}$\,+\,0.5, $\le$\,4.0 & V (TBC) \\
+  $V_{IO}$  & voltage on any signal pad (input and output) & $-$0.5 & 4.0 & V \\
   \hline
   $I_{IO}$  & DC current into/out of one signal pad & & $\pm$\,20 & mA (TBC) \\
   \hline
-  $T_J$     & junction temperature & & 150 & \textdegree C (TBC) \\
+  $I_{LU}$  & latch-up immunity (target, at 20\,\% supply overvoltage) & & $\pm$\,200 & mA \\
+  \hline
+  $T_J$     & junction temperature & $-$55 & 185 & \textdegree C \\
   \hline
   $T_{STG}$ & storage temperature (bare die / COB) & $-$55 & 150 & \textdegree C (TBC) \\
   \hline
   $V_{ESD}$ & ESD, human body model, all pads (pad cell rating\onlyA{,
               Section~\ref{subsec:powerA}}) & & $\pm$\,4000 & V \\
+  \hline
+  $V_{MM}$  & ESD, machine model (pad cell target) & & $\pm$\,200 & V \\
+  \hline
+  $V_{CDM}$ & ESD, charged device model (pad cell target; corner pads 750\,V) & & $\pm$\,500 & V \\
   \hline
 \end{tabularx}
 \end{table}
@@ -62,13 +71,29 @@ under the conditions of Section~\ref{sec:elecOpCond}.
   \hline
   $V_{DD}$  & core supply & 1.62 & 1.80 & 1.98 & V \\
   \hline
-  $V_{DDO}$ & I/O supply & 2.97 & 3.30 & 3.63 & V (TBC) \\
+  $V_{DDO}$ & I/O supply & 3.0 & 3.3 & 3.6 & V \\
   \hline
   $T_J$     & junction temperature & $-$40 & 25 & 125 & \textdegree C \\
   \hline
-  $V_{IH}$  & input high level (CMOS/Schmitt inputs, GPIO) & 2.0 & & $V_{DDO}$\,+\,0.3 & V (TBC) \\
+  $V_{IH}$  & input high level, CMOS inputs (\texttt{clk\_i}, \texttt{tms\_i},
+              \texttt{tdi\_i}, \texttt{uart0\_rx\_i}, GPIO) & 0.7\,$V_{DDO}$ & & $V_{DDO}$ & V \\
   \hline
-  $V_{IL}$  & input low level & $-$0.3 & & 0.8 & V (TBC) \\
+  $V_{IL}$  & input low level, CMOS inputs & $-$0.3 & & 0.3\,$V_{DDO}$ & V \\
+  \hline
+  $V_{T+}$  & positive threshold, Schmitt inputs (\texttt{rst\_i},
+              \texttt{tck\_i}, \texttt{trst\_i}), $V_{DDO}$\,=\,3.3\,V & & & 2.4 & V \\
+  \hline
+  $V_{T-}$  & negative threshold, Schmitt inputs, $V_{DDO}$\,=\,3.3\,V & 0.8 & & & V \\
+  \hline
+  $V_{HYS}$ & hysteresis, Schmitt inputs, $V_{DDO}$\,=\,3.3\,V & 0.5 & & & V \\
+  \hline
+  $I_{IH}$, $I_{IL}$ & input leakage ($V_{IN}$\,=\,$V_{DDO}$ or 0\,V; no pull resistors) & $-$10 & & 10 & \textmu A \\
+  \hline
+  $I_{OZ}$  & tri-state leakage (\texttt{tdo\_o}, GPIO as input) & $-$10 & & 10 & \textmu A \\
+  \hline
+  $V_{OH}$  & output high level at $I_{OH}$\,=\,4\,mA & 0.8\,$V_{DDO}$ & & & V \\
+  \hline
+  $V_{OL}$  & output low level at $I_{OL}$\,=\,4\,mA & & & 0.4 & V \\
   \hline
   $I_{OH}$, $I_{OL}$ & output current per 4\,mA pad & & & 4 & mA \\
   \hline
@@ -206,14 +231,17 @@ the first write; the testbenches therefore model the board resistor with a
 
 \paragraph{Sizing.}
 \begin{itemize}
-  \item Leakage (upper limit): with an input leakage of $\pm$1\,\textmu A
-    (TBC) the low level is 47\,mV, far below $V_{IL}$ = 0.8\,V.
+  \item Leakage (upper limit): with the maximum input leakage of
+    $\pm$10\,\textmu A the low level is 0.47\,V (0.49\,V with 5\,\%
+    tolerance), below $V_{IL}$ = 0.3\,$V_{DDO}$ = 0.9\,V at
+    $V_{DDO}$\,=\,3.0\,V. The typical leakage is far lower.
   \item Driven high (lower limit): an output pin that drives 3.3\,V loads the
     resistor with $3.3\,V / 47\,k\Omega = 70$\,\textmu A, 0.56\,mA for all
     eight pins -- negligible against the 4\,mA drive and the supply
     budget. 10\,k$\Omega$ would also work but draws 330\,\textmu A per pin.
   \item External driver: an external source must deliver at least
-    $V_{IH}/R_{PD}$ = 43\,\textmu A at the high level; every CMOS output can.
+    $V_{IH}/R_{PD}$ = 0.7\,$\cdot$\,3.6\,V\,/\,47\,k$\Omega$ = 54\,\textmu A
+    at the high level; every CMOS output can.
   \item Settling: with about 10\,pF pin and board capacitance
     $\tau = R_{PD} \cdot C$ = 0.47\,\textmu s; after an external driver
     releases the pin the level is below $V_{IL}$ after about 1\,\textmu s,

@@ -64,6 +64,12 @@ Static timing covers both modes: constraint mode \texttt{func} for
 \texttt{im\_mode\_o}\,=\,1 (Section~\ref{subsec:techOpenA}, TECH-05). The
 switch itself is not timed; it is safe because \texttt{wr\_i}\,=\,0 while
 the IR changes, so a short clock pulse at the macro can at most cause a read.
+The gate-level simulation with the post-route SDF shows this as the only
+timing check message after power-up: one setup violation of the macro input
+\texttt{CEn} against \texttt{CLK}, a few ns after the falling TCK edge of the
+Update-IR \texttt{I\_MEM}\,$\rightarrow$\,\texttt{BYPASS}. It is expected
+and harmless: \texttt{rst\_i}\,=\,1 and the write bit is already 0, so at
+most one read gives an undefined word that nobody uses.
 The I-Mem has no reset value: every word the program can reach must be
 loaded. The regression test \texttt{instr99loadimem} runs without the
 simulation preload (define \texttt{IMEM\_NO\_PRELOAD}) and loads the whole

@@ -63,7 +63,7 @@ generation). The fault model is stuck-at: every gate pin stuck at 0 or 1.
   \item Muxed-scan flip-flops (\texttt{dft\_scan\_style muxed\_scan});
     Genus maps every DFT-compliant flip-flop to a scan flip-flop and
     connects one chain \texttt{sc01} (\texttt{scripts/01b\_rv64\_syn.tcl}).
-  \item Length: 3838 flip-flops (\texttt{cc\_chip\_top\_scan\_chains.rpt}).
+  \item Length: 3720 flip-flops (\texttt{cc\_chip\_top\_scan\_chains.rpt}).
   \item Scan in: TAP output \texttt{sc01\_tdi\_o} (= TDI in
     \texttt{SCANTEST}); scan out: TAP input \texttt{sc01\_tdo\_i}
     ($\rightarrow$ TDO). In the RTL both are connected directly (chain of
@@ -154,16 +154,17 @@ The patterns are generated with Cadence Modus
   Item & Value \\
   \hline
   \hline
-  Faults (stuck-at) & 158\,265 (chip), 151\,272 in the test mode \\
+  Faults (stuck-at) & 157\,715 (chip), 150\,896 in the test mode \\
   \hline
-  Patterns & 887 (layout with guard ring; 822 before) \\
+  Patterns & 791 \\
   \hline
-  Coverage (ATCov) & 90.1\,\% in the test mode, 86.1\,\% of the chip (run with 822 patterns) \\
+  Coverage (ATCov) & 90.1\,\% in the test mode, 86.2\,\% of the chip \\
   \hline
-  Test time & about 3850 TCK cycles per pattern, about 0.34\,s at
-              10\,MHz for 887 patterns \\
+  Test time & about 3730 TCK cycles per pattern (3720 shift + TAP
+              navigation), 2.95 million cycles, about 0.30\,s at
+              10\,MHz for 791 patterns \\
   \hline
-  Verification & vectors (822 patterns) simulated on the netlist (zero delay and SDF max/min):
+  Verification & vectors (791 patterns) simulated on the netlist (SDF max/min):
                  0 miscompares \\
   \hline
 \end{tabularx}
@@ -184,7 +185,7 @@ and read through them.
     none in Run-Test/Idle; a pseudo-random pattern at TDI appears at TDO
     delayed by the chain length (RTL: 0).
   \item Gate-level test \texttt{scan} (\texttt{scripts/gatesim}): the same
-    check on the netlist with the chain length from Genus (3838).
+    check on the netlist with the chain length from Genus (3720).
   \item ATPG vectors on the netlist (above).
 \end{itemize}
 
