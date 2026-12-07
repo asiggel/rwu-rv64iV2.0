@@ -52,7 +52,7 @@ module as_qspi_top #(
   parameter int FIFO_DEPTH      = 16
 ,
   // "WB": Wishbone slave BPI (Variant A), "AXIL": AXI4-Lite slave BPI (Variant B)
-  parameter string BPI_TYPE = "WB"
+  parameter BPI_TYPE = "WB"
 )(
   input  logic                       rst_i,
   input  logic                       clk_i,

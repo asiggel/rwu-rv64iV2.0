@@ -10,7 +10,7 @@ import as_pack::*;
 module as_gpio_top #( parameter gpioaddr_width = 64,
                       parameter	gpiodata_width = 64 ,
   // "WB": Wishbone slave BPI (Variant A), "AXIL": AXI4-Lite slave BPI (Variant B)
-  parameter string BPI_TYPE = "WB"
+  parameter BPI_TYPE = "WB"
 )
                    ( input  logic                  rst_i,
                      input  logic                  clk_i,

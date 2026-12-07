@@ -6,7 +6,7 @@ import as_pack::*;
 
 module as_cgu_top #(parameter cguaddr_width = 64,
   // "WB": Wishbone slave BPI (Variant A), "AXIL": AXI4-Lite slave BPI (Variant B)
-  parameter string BPI_TYPE = "WB"
+  parameter BPI_TYPE = "WB"
 )
               (input  logic clk_i,    // external clock (Zybo: 125 MHz), drives the dividers only
                // Clock of the Wishbone master (the CPU, clk_div_s). The bus side

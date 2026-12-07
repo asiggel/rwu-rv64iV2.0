@@ -30,7 +30,7 @@ module cc_icu_top #( parameter int ICU_ADDR_WIDTH = 64,
                      parameter int ICU_DATA_WIDTH = 64,
                      parameter int NUM_SOURCES    = icu_num_sources ,
   // "WB": Wishbone slave BPI (Variant A), "AXIL": AXI4-Lite slave BPI (Variant B)
-  parameter string BPI_TYPE = "WB"
+  parameter BPI_TYPE = "WB"
 )
                    ( input  logic                      rst_i,
                      input  logic                      clk_i,

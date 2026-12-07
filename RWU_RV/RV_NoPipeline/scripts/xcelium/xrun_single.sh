@@ -52,7 +52,7 @@ usage() { sed -n '2,/^#====/p' "$0" | sed 's/^# \{0,1\}//; /^====/d'; }
 
 # All tests from ASM_TESTS in CMakeLists.txt (one name per line)
 list_tests() {
-  sed -n '/^set(ASM_TESTS/,/^)/p' "$PROJECT_ROOT/CMakeLists.txt" \
+  sed -n '/^set(ASM_TESTS *$/,/^)/p' "$PROJECT_ROOT/CMakeLists.txt" \
     | grep -v '^set(\|^)' | sed 's/#.*//' | awk 'NF {print $1}'
 }
 
