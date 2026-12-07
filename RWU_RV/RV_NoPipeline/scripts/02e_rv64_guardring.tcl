@@ -82,10 +82,12 @@ while {$pos + 4 <= $n} {
   incr pos $len
 }
 if {$first < 0 || $units eq ""} { error "$GDS: no structure or no UNITS record" }
-if {$GUARD_CELL in [dict keys $structs]} {
+# structs holds triples {name start end}, not a dict
+set structNames [lmap {sn s e} $structs {set sn}]
+if {$GUARD_CELL in $structNames} {
   error "$GDS already holds $GUARD_CELL -- run on the GDS of 02c only"
 }
-if {$DESIGN_TOP ni [dict keys $structs]} { error "$GDS has no cell $DESIGN_TOP" }
+if {$DESIGN_TOP ni $structNames} { error "$GDS has no cell $DESIGN_TOP" }
 binary scan $units a8a8 - mu
 binary scan $mu Wu v
 set e [expr {($v >> 56) & 0x7f}]

@@ -15,6 +15,12 @@ import as_pack::*;
 // memory image to gls_prog.mem (NOT riscvtest.mem, so that the RTL reference
 // run does not preload the I-Mem either).
 //
+// Start-up as in the spec (I-Mem load procedure, JTAG in normal operation):
+// TRST# low at power-up, program through I_MEM, last I-Mem DR with write
+// bit 0, BYPASS, then TRST# = 0 and TMS = 1 before rst_i is released.
+// In MODE=instr and MODE=bscan the test outputs are checked as well:
+// clk_core_o runs at clk_i/80, rst_core_o falls with the 2nd clk_core_o edge.
+//
 // +MODE=instr   (default) instruction test: like tb_rv64i_instr.sv, the test
 //               passes when the GPIO pins show +EXPECTED=<n> while cs_o is 1
 //               (+TEST_NAME=<label>)
@@ -35,12 +41,14 @@ module tb_gls ();
   localparam int c_rst    = c_rx + 1;
   localparam int c_clk    = c_rx + 2;
   localparam int n_pat    = 64;
+  localparam int core_2_t = 80*clk_2_t;  // half clk_core period (CGU clk_i/80)
 
   logic clk_s, rst_s;
   logic tck_s, trst_s, tms_s, tdi_s;
   wire  tdo_s;
   tri   [nr_gpios-1:0] gpio_s;
   wire  cs_s, tx_s;
+  wire  clk_core_s, rst_core_s;
   logic rx_s;
   logic tb_drive_s;                      // TB drives GPIO 7..4 (bscan)
   logic [3:0] tb_gpio_s;
@@ -65,7 +73,9 @@ module tb_gls ();
                    .gpio_io(gpio_s),
                    .cs_o(cs_s),
                    .uart0_tx_o(tx_s),
-                   .uart0_rx_i(rx_s)
+                   .uart0_rx_i(rx_s),
+                   .clk_core_o(clk_core_s),
+                   .rst_core_o(rst_core_s)
                   );
 
   // Board: weak pull-downs, so that an undriven pad reads 0, not Z/X.
@@ -112,13 +122,7 @@ module tb_gls ();
     tb_drive_s = 1'b0;
     tb_gpio_s  = 4'b1001;
     #(20*2*clk_2_t);
-    // TRST# released a quarter period before posedge, away from both TCK
-    // edges: at the negedge it violated the recovery time of the TAP
-    // output registers (negedge TCK) in the SDF simulation.
-    @(negedge tck_s);
-    #(tck_2_t/2);
-    trst_s = 1'b1;
-    jtag_sw_rst();
+    jtag_release_trst();
 
     if (mode == "scan")
       run_scan();
@@ -126,7 +130,15 @@ module tb_gls ();
     begin
       load_program();
       jtag_load_ir(8'hFF);               // leave I_MEM: I-Mem clock back to clk_i
+      // JTAG-KL-01: the IR must not change while the core runs, so the TAP
+      // is held in Test-Logic-Reset before rst_i is released.
+      tms_s  = 1'b1;
+      trst_s = 1'b0;
+      #(2*tck_2_t);
       rst_s = 1'b0;
+      fork
+        check_test_outputs();
+      join_none
       if (mode == "bscan")
         run_bscan();
       // instr: decided by the cs_o monitor below
@@ -155,18 +167,19 @@ module tb_gls ();
     for (int i = 0; i < imemdepth; i++)
       if (prog_s[i] !== '0 && !$isunknown(prog_s[i]))
       begin
-        jtag_imem_write(15'(4*i), prog_s[i]);
+        jtag_imem_dr({15'(4*i), prog_s[i], 1'b1});
         n_words++;
       end
+    // The write bit of the last DR would otherwise stay in the update
+    // register while the IR changes (spec, I-Mem load procedure).
+    jtag_imem_dr('0);
     $display("JTAG: %0d words loaded into the I-Mem", n_words);
   end
   endtask
 
-  // I-Mem chain: {byte address, data, write enable}, MSB shifted first
-  task jtag_imem_write(logic [imem_addr_width-1:0] addr, logic [instr_width-1:0] data);
-    logic [im_scan_length-1:0] dr;
+  // I-Mem chain: {byte address, data, write enable}, LSB shifted first
+  task jtag_imem_dr(logic [im_scan_length-1:0] dr);
   begin
-    dr = {addr, data, 1'b1};
     tdi_s = 0; tms_s = 1; #(2*tck_2_t); // Select-DR-Scan
     tdi_s = 0; tms_s = 0; #(2*tck_2_t); // Capture-DR
     tdi_s = 0; tms_s = 0; #(2*tck_2_t); // Shift-DR
@@ -196,6 +209,27 @@ module tb_gls ();
         finish_test(test_name, 0);
     end
   end
+
+  // ---------------------------------------------------------------------
+  // Test outputs clk_core_o / rst_core_o
+  // ---------------------------------------------------------------------
+  // The pad delays (SDF) shift both outputs by a few ns against each other,
+  // so the levels are sampled a quarter clk_core period after each edge.
+  task check_test_outputs();
+    realtime t1;
+  begin
+    check("rst_core_o high at rst_i release", rst_core_s === 1'b1);
+    @(posedge clk_core_s);
+    t1 = $realtime;
+    #(core_2_t/2);
+    check("rst_core_o still high after the 1st clk_core_o edge", rst_core_s === 1'b1);
+    @(posedge clk_core_s);
+    check($sformatf("clk_core_o period %0.3f ns (clk_i/80)", $realtime - t1),
+          ($realtime - t1) > 2*core_2_t - 1.0 && ($realtime - t1) < 2*core_2_t + 1.0);
+    #(core_2_t/2);
+    check("rst_core_o released after the 2nd clk_core_o edge", rst_core_s === 1'b0);
+  end
+  endtask
 
   // ---------------------------------------------------------------------
   // MODE=scan
@@ -246,6 +280,7 @@ module tb_gls ();
       #(10*clk_2_t);
     #(2000*clk_2_t);                     // program has reached its end loop
     tb_drive_s = 1'b1;
+    jtag_release_trst();
 
     // pre1: GPIO 3..0 enabled = 1010, 7..4 off; cs = 1, tx = 0
     // pre2: GPIO 2..0 enabled = 011, GPIO 3 off (pull-down -> 0, although
@@ -331,6 +366,18 @@ module tb_gls ();
   // ---------------------------------------------------------------------
   // JTAG helpers
   // ---------------------------------------------------------------------
+  // TRST# released a quarter period before posedge, away from both TCK
+  // edges: at the negedge it violated the recovery time of the TAP
+  // output registers (negedge TCK) in the SDF simulation.
+  task jtag_release_trst();
+  begin
+    @(negedge tck_s);
+    #(tck_2_t/2);
+    trst_s = 1'b1;
+    jtag_sw_rst();
+  end
+  endtask
+
   task jtag_sw_rst();
   begin
     tms_s = 1; #(5*2*tck_2_t);
