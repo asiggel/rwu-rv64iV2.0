@@ -783,7 +783,7 @@ routeDesign
 \begin{lstlisting}[style=sh]
 verify_connectivity -type all > cc_chip_top_connectivity.rpt   # in the flow
 verify_drc -limit 100000 -report cc_chip_top_drc.rpt
-verifyProcessAntenna -report cc_chip_top_antenna.rpt
+verify_antenna -report cc_chip_top_antenna.rpt
 \end{lstlisting}
   \begin{itemize}
     \item \cmd{-limit}: by default the DRC stops after a few hundred
@@ -978,7 +978,7 @@ write_db cc_chip_top_routed.db
 \begin{block}{\assubtitle}
 \begin{lstlisting}[style=sh]
 verify_drc -limit 100000 -report cc_chip_top_drc.rpt
-verifyProcessAntenna -report cc_chip_top_antenna.rpt
+verify_antenna -report cc_chip_top_antenna.rpt
 verify_connectivity -type all
 report_timing -max_paths 5
 summaryReport -outfile cc_chip_top_route_summary.rpt

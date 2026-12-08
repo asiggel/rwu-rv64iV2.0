@@ -162,7 +162,7 @@ rm -rf "${DESIGN_TOP}"_{fp,placed,cts,routed,postopt,final}.db "${DESIGN_TOP}"_*
 # Physical checks after routing. catch: a missing check must not hide the
 # result of the flow itself.
 catch { verify_drc -limit 100000 -report ${DESIGN_TOP}_drc.rpt }
-catch { verifyProcessAntenna -report ${DESIGN_TOP}_antenna.rpt }
+catch { verify_antenna -report ${DESIGN_TOP}_antenna.rpt }
 EOF
   fi
   [ "$MODE" = "batch" ] && echo "exit"

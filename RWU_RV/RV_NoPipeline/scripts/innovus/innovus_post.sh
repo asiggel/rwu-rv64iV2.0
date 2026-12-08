@@ -148,7 +148,7 @@ rm -rf "${DESIGN_TOP}"_{postopt,final}.db timing_pre timing_post \
     echo "# Physical checks on the final layout. catch: a missing check must not"
     echo "# hide the result of the flow itself."
     echo "catch { verify_drc -limit 100000 -report ${DESIGN_TOP}_drc.rpt }"
-    echo "catch { verifyProcessAntenna -report ${DESIGN_TOP}_antenna.rpt }"
+    echo "catch { verify_antenna -report ${DESIGN_TOP}_antenna.rpt }"
   fi
   [ "$MODE" = "batch" ] && echo "exit"
 } > run_post.tcl
