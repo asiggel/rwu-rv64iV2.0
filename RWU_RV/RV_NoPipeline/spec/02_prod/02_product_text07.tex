@@ -54,6 +54,10 @@ other figures are estimates until synthesis and place-and-route are done.
 \end{tabularx}
 \end{table}
 
-The I-Mem accounts for about three quarters of the SRAM area. Its size is
-therefore the strongest cost lever. Halving it to 16\,KiB would save roughly
-0.8\,mm\textsuperscript{2}, if the software allows it (TECH-03).
+The I-Mem accounts for about three quarters of the SRAM area. Halving it to
+16\,KiB would save roughly 0.8\,mm\textsuperscript{2}, but no cost:
+Europractice charges an XH018 MPW block for at least 10\,mm\textsuperscript{2}
+(price list 2026), and the die is below this minimum with either I-Mem size.
+The I-Mem therefore stays at 32\,KiB (TECH-03, closed 2026-12-11).
+The die could grow to about $3.16 \times 3.16$\,mm at no extra fabrication
+cost.

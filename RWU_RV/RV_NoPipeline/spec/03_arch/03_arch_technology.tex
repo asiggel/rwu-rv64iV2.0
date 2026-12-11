@@ -508,8 +508,13 @@ pin numbers.
             (\texttt{\$XFAB\_PATHS}, NDA). Not yet run on the Cadence
             workstation. \\
   \hline
-  TECH-03 & Decide the I-Mem size (32\,KiB or 16\,KiB) from the size of the
-            target software. \\
+  TECH-03 & \emph{Closed 2026-12-11:} the I-Mem stays at 32\,KiB
+            (8192 words). Europractice charges an XH018 MPW block for at
+            least 10\,mm\textsuperscript{2} (price list 2026); the die
+            ($2.6 \times 2.6$\,mm $= 6.76$\,mm\textsuperscript{2}) is below
+            this minimum with either I-Mem size, so 16\,KiB would save no
+            cost. The target software (GPIO, UART, software PWM) needs far
+            less than 16\,KiB, so the size is not a software constraint. \\
   \hline
   TECH-04 & \emph{Closed 2026-11-21:} pad ring in \texttt{cc\_chip\_top}
             (Section~\ref{subsec:padRingA}): 18 signal pads, 8 supply pads,
