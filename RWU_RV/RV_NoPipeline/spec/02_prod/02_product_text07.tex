@@ -61,3 +61,48 @@ Europractice charges an XH018 MPW block for at least 10\,mm\textsuperscript{2}
 The I-Mem therefore stays at 32\,KiB (TECH-03, closed 2026-12-11).
 The die could grow to about $3.16 \times 3.16$\,mm at no extra fabrication
 cost.
+
+\paragraph{Cost comparison with GlobalFoundries.}
+Table~\ref{tab:asTechCostA} compares XH018 with the two GlobalFoundries
+technologies that Europractice offers in the same node range, for the same
+design (I-Mem 32\,KiB, D-Mem 8\,KiB, 28 pads). Prices are the discounted
+academic prices of the Europractice price lists 2026/2027 (2026-12-11),
+fabrication only, without packaging and optional process modules.
+
+\begin{itemize}
+  \item XH018: die from the floorplan ($2.6 \times 2.6$\,mm).
+  \item GF180MCU (open PDK): SRAM from 80 macros
+    \texttt{gf180mcu\_fd\_ip\_sram\_\_sram512x8m8wm1}
+    ($431.9 \times 484.9$\,\textmu m, the largest macro of the open PDK),
+    5\,V standard cells, pad ring from the \texttt{gf180mcu\_fd\_io} cell
+    sizes. GF180MCU is in the 2026 price list but not in the 2027 list.
+  \item GF 130BCDLite (Gen2): no open PDK, so the XH018 budget is scaled by
+    $(0.13/0.18)^2 \approx 0.52$. Standard cells and SRAM come from ARM
+    (DesignStart), I/O from GlobalFoundries; core 1.5\,V, I/O 5\,V (no 3.3\,V
+    I/O listed). GF 130\,nm CMOS without BCD is not offered by Europractice.
+\end{itemize}
+
+\begin{table}[H]
+\caption{Variant A -- Fabrication Cost Estimate (Europractice, discounted, 2026-12-11)}
+\label{tab:asTechCostA}
+\centering
+\begin{tabularx}{\textwidth}{|X |l |l |l |l|}
+  \hline
+  Technology & EUR/mm\textsuperscript{2} & Minimum charge & Die (estimate) & Cost \\
+  \hline
+  \hline
+  \textbf{X-FAB XH018 4M, MPW} & 1\,080 & 10\,mm\textsuperscript{2} & 6.76\,mm\textsuperscript{2} & \textbf{$\approx$\,10\,800\,EUR} \\
+  \hline
+  GF 130BCDLite, mini@sic & 2\,800 & 5\,mm\textsuperscript{2} & 3.5--5\,mm\textsuperscript{2} & $\approx$\,14\,000--17\,000\,EUR \\
+  \hline
+  GF 130BCDLite, MPW & 1\,600 & 12\,mm\textsuperscript{2} & 3.5--5\,mm\textsuperscript{2} & $\approx$\,19\,200\,EUR \\
+  \hline
+  GF180MCU (open PDK), MPW & 830 & 6\,mm\textsuperscript{2} & 28--35\,mm\textsuperscript{2} & $\approx$\,23\,000--29\,000\,EUR \\
+  \hline
+\end{tabularx}
+\end{table}
+
+XH018 is the cheapest option, because the die is below its minimum charge.
+In GF180MCU the open-PDK SRAM macros dominate the die (about 80\,\% of the
+area); in GF 130BCDLite the minimum charge dominates, as in XH018, but at a
+higher price per mm\textsuperscript{2}.
